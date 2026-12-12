@@ -107,7 +107,8 @@ jobs:
                       "--scene=floor2 --fates=offer,offer --autoplay" \
                       "--scene=floor2 --fates=defy,defy,defy --autoplay" \
                       "--scene=giant --hp=warrior:3,archer:4 --fates=defy,defy,defy --autoplay" \
-                      "--battle=v2 --autoplay"; do
+                      "--battle=v2 --autoplay" \
+                      "--proto=room --autoplay"; do
             echo "=== $args"
             timeout 400 ~/godot/godot --headless --path . -- --speed=10 --autoguide --guides=reset --nosave --trace --quit-on-end $args > /tmp/auto1.txt 2>&1 || true
             cat /tmp/auto1.txt >> /tmp/auto.txt

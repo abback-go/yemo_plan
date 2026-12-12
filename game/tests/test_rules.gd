@@ -10,6 +10,7 @@ var passes := 0
 var fails := 0
 var D: Dictionary = GameData.D
 var v2_done := false   # tests/test_rules_v2.gd 가 끝까지 돌면 true
+var room_done := false   # tests/test_rules_room.gd(시험판 「그녀의 방」)가 끝까지 돌면 true
 
 
 func check(name: String, ok: bool, detail := "") -> void:
@@ -120,6 +121,8 @@ func _init() -> void:
 	t_settings()
 	t_v2()
 	check("전투 시험판 v2 규칙 시험이 끝까지 돌았다(스크립트 에러 없이)", v2_done)
+	TestRulesRoom.run(self)
+	check("시험판 「그녀의 방」 규칙 시험이 끝까지 돌았다(스크립트 에러 없이)", room_done)
 	print("rules: %d passed, failures: %d" % [passes, fails])
 	quit(1 if fails > 0 else 0)
 

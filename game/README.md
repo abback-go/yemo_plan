@@ -50,6 +50,7 @@
 | (옵션 없음) | **전투는 새 전투(v2 「3D 탁자」)가 기본**(2026-11-22 밤샘 계획 2): 1층 장례 회랑·기도실·무덤지기·가장 깊은 곳(→ 거대한 발) + 2·3층 기사단 납골당·화형대 광장(2026-11-23 C — 운명은 집행자의 죽음 카드, 닿는 순간 받아들인다/거스른다). 판단은 DECISIONS.md 「1층에 새 전투 · 데스신 연결」·「밤샘 계획 2 C」 |
 | `?battle=v1` | 옛 전투(1인칭 손패 — `ui/battle_view.gd`)로 — 지금까지와 같은 옛 게임(헤드리스 `--battle=v1`). 스모크와 CI 의 옛 경로가 쓴다 |
 | `?battle=v2` | 전투 시험판 v2.1 「3D 탁자」 **시험 전투 하나로 바로 가기**(`docs/battle-v2-spec.md` 9장): 타이틀 없이 출전 배치 → 광신도 둘 + 무덤지기(죽음 카드)(헤드리스 `--battle=v2`, `--autoplay` 로 끝까지). 저장하지 않는다. `&seed=N` 이면 같은 전투. 파일 `scenes/board_battle.gd`·`ui/board_table.gd`(3D 탁자)·`core/rules_v2.gd`·`data/battle_v2_data.gd`·`ui/board_hand.gd`·`ui/board_pieces.gd`·`ui/shaders/card3d·table3d·shadow3d` |
+| `?proto=room` | 시험판 「그녀의 방」(`docs/proto-room-spec.md`): 장기·쇼기 같은 4×5 판 + 카드 미니게임 하나로 바로 가기(헤드리스 `--proto=room`, `--autoplay` 면 양쪽 자동으로 끝까지). 저장하지 않는다. `&seed=N` 이면 같은 판(「다시 하기」도 같은 시드). 파일 `scenes/room_proto.gd`·`core/rules_room.gd`·`data/room_data.gd`, 시험 `tests/test_rules_room.gd`(test_rules 가 부름)·`tests/sim_room.gd`(시드별 승률)·`tests/web/room.js`(브라우저). 판단은 DECISIONS.md 「시험판 「그녀의 방」」 |
 | `?anim=off` | 전투 움직임을 그 전 기본(튀어 나가기·흔들림)으로 — 비교용. 옵션이 없으면 A′(2026-11-22부터 기본, `ui/battle_anim.gd`). 예전 `?anim=a`·`c` 는 A′ |
 | `?test=1` | 웹 시험 훅(`window.witch.*`, 스모크가 씀) |
 | `?autoguide=1` · `?autoplay=1` | 대사·안내 자동 넘김 · 자동 진행 |
@@ -62,7 +63,7 @@ Godot 바이너리를 `godot` 라고 쓴다(로컬 예: 스크래치패드의 `g
 1. 가져오기 두 번(처음은 글꼴 경고가 날 수 있다): `godot --headless --path game --import` ×2
 2. 스크립트 검사: `godot --headless --path game -- --check-scripts` → `scripts: N ok, failures: 0`
 3. 규칙 시험: `godot --headless --path game --script res://tests/test_rules.gd` → `rules: N passed, failures: 0`
-4. 헤드리스 자동 진행(처음부터 끝까지): CI 와 같은 13경로(옛 전투 `--battle=v1` 6 + 새 기본 흐름 6 + 시험 전투 `--battle=v2` 1)는 `.github/workflows/witch-web-build.yml` 의 `for args in …`. 한 경로 예(옵션이 없으면 새 전투)
+4. 헤드리스 자동 진행(처음부터 끝까지): CI 와 같은 14경로(옛 전투 `--battle=v1` 6 + 새 기본 흐름 6 + 시험 전투 `--battle=v2` 1 + 시험판 `--proto=room` 1)는 `.github/workflows/witch-web-build.yml` 의 `for args in …`. 한 경로 예(옵션이 없으면 새 전투)
    `godot --headless --path game -- --speed=10 --autoguide --guides=reset --nosave --trace --quit-on-end --scene=camp --rooms=prayer,gravekeeper,buried,corpse,stall,chapel,training,footprints --choice=open,card --fates=defy,defy,defy --autoplay`
    → 기록에 `] result` 가 있고 `SCRIPT ERROR`·`ERROR` 가 없으면 통과.
 5. 스모크(웹 빌드를 Playwright 로 실제 클릭·드래그·터치, 스크린샷):
