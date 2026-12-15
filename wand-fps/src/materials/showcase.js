@@ -270,13 +270,14 @@ export function buildShowcase(ctx) {
   box('stone_cobble', -2.2, -0.3, -9.4, 0.5, 0.006, -6.8);
   box('stone_trim', 0.5, -0.3, -9.4, 0.62, 0.08, -4.5);                       // kerb between beds
   box('dirt', 0.62, -0.3, -9.4, 3.0, 0.03, -6.8);
-  const blob = (cx, cz, r, seed, n = 28) => {
+  const blob = (cx, cz, r, seed, n = 120) => {
     const sh = new THREE.Shape();
     const br = rngFor('blob:' + seed);
-    const a = [br.next() * 6.28, br.next() * 6.28, br.next() * 6.28];
+    const a = [br.next() * 6.28, br.next() * 6.28, br.next() * 6.28, br.next() * 6.28, br.next() * 6.28];
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * Math.PI * 2;
-      const rr = r * (1 + 0.18 * Math.sin(t * 3 + a[0]) + 0.1 * Math.sin(t * 5 + a[1]) + 0.06 * Math.sin(t * 9 + a[2]));
+      // ragged outline (the shader breaks the edge up further from the grime map)
+      const rr = r * (1 + 0.16 * Math.sin(t * 3 + a[0]) + 0.09 * Math.sin(t * 5 + a[1]) + 0.06 * Math.sin(t * 9 + a[2]) + 0.04 * Math.sin(t * 17 + a[3]) + 0.025 * Math.sin(t * 31 + a[4]));
       const x = cx + Math.cos(t) * rr, y = -(cz + Math.sin(t) * rr);
       if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
     }
@@ -287,7 +288,6 @@ export function buildShowcase(ctx) {
   put('grass', blob(1.75, -8.1, 0.95, 'g1'), 0, 0.036, 0);
   put('grass', blob(2.55, -7.35, 0.45, 'g2'), 0, 0.037, 0);
   put('moss', blob(1.0, -7.3, 0.38, 'm1'), 0, 0.034, 0);
-  put('moss', blob(-0.5, -9.0, 0.5, 'm2'), 0, 0.009, 0);
   // water basin
   box('stone_trim', -2.2, 0, -6.8, 0.5, 0.26, -6.6);
   box('stone_trim', -2.2, 0, -4.7, 0.5, 0.26, -4.5);
@@ -321,6 +321,17 @@ export function buildShowcase(ctx) {
       f.normalMatrix.getNormalMatrix(f.modelViewMatrix);
     };
   }
+
+  // world grime map for the gallery: soot over the torch, junction dirt along
+  // the walls / pedestals / kerbs, a worn path from the lookout to the desk
+  M.grime?.fillShowcase?.({
+    origin: O,
+    torches: [{ x: TX - 0.06, y: 2.64, z: TZ }],
+    walls: [[WX, -10, WX + WT, 10], [-7, 10, 8.3, 10.8], [-7, -10.45, 7.5, -9.95], [3.47, -5.75, 3.93, 5.75], [1.88, -3.45, 2.32, 3.45],
+      [6.1, -6.4, 7.5, -2.3], [0.5, -9.4, 0.62, -4.5], [6.25, 8.55, 6.95, 9.25]],
+    paths: [[-6.5, 0.6, 3.2, 0.2, 0.75], [3.2, 0.2, 6.2, -4.0, 0.6], [-2.0, 0.4, -1.2, -6.4, 0.55]],
+    lawn: root.children.filter((o) => o.name === 'showcase:grass' || o.name === 'showcase:moss'),
+  });
 
   // floor collider so the player can stand anywhere in the gallery
   ctx.physics?.addBox?.(new THREE.Vector3(O.x - 7, -0.3, O.z - 10), new THREE.Vector3(O.x + 10, 0, O.z + 10), 'stone');

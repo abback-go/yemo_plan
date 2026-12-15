@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { CATALOGUE, SPECS, TEXSET, BOOK_TINTS } from './catalogue.js';
 import { patchTri, patchUV, patchEmissive } from './shaders.js';
 import { buildTextures } from './textures.js';
+import { createGrimeMap } from './grime.js';
 
 export { CATALOGUE };
 
@@ -32,10 +33,13 @@ const v4 = (a, d = [0, 0, 0, 0]) => new THREE.Vector4(...(a || d).concat(d).slic
 export default async function createMaterials(ctx) {
   const names = Object.keys(CATALOGUE);
   const setNames = [...new Set(names.map((n) => TEXSET[n]).filter(Boolean))];
-  const aniso = Math.min(8, ctx.render?.renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const tex = await buildTextures(ctx, setNames, { aniso });
+  const maxAniso = ctx.render?.renderer?.capabilities?.getMaxAnisotropy?.() || 8;
+  const aniso = Math.min(8, maxAniso);
+  // sets with authored mip chains (stained glass) also get the hardware maximum anisotropy
+  const tex = await buildTextures(ctx, setNames, { aniso, anisoMax: Math.max(aniso, Math.min(16, maxAniso)) });
 
   const uTime = { value: 0 };
+  const grime = createGrimeMap();
   const cache = new Map();
   const uniformsOf = new Map();
   const variants = new Map();
@@ -61,6 +65,14 @@ export default async function createMaterials(ctx) {
       tpMacroA: { value: v4(s.macro) },
       tpTint: { value: new THREE.Vector3(...(s.tint || [1, 1, 1])) },
       tpWet: { value: new THREE.Vector4(...(s.wet || [0, 0, 0.1]), s.macroFreq ?? 0.1) },
+      tpGrime: { value: v4(s.grime) },
+      tpGround: { value: v4(s.ground) },
+      tpMoss: { value: v4(s.moss) },
+      tpPOM: { value: v4(s.pom) },
+      tpAtlas: { value: v4(s.atlas) },
+      tpVary: { value: v4(s.vary) },
+      tpSpill: { value: v4(s.spill) },
+      ...grime.uniforms,
       tpTime: uTime,
     };
     if (s.fam === 'glow') u.tpFlame = { value: v4(s.flame) };
@@ -173,8 +185,11 @@ export default async function createMaterials(ctx) {
     },
     bookTints: BOOK_TINTS.map((c) => new THREE.Color(...c)),
     programFamilies: { ...FAMILY_KEY },
-    stats: { q: tex.q, workers: tex.workers, sets: tex.sets.size, families: Object.keys(FAMILY_KEY).length },
+    stats: { q: tex.q, workers: tex.workers, sets: tex.sets.size, families: Object.keys(FAMILY_KEY).length, grime: grime.stats },
+    /** World grime map (floor height, exposure, soot, traffic, wall proximity). */
+    grime: { get texture() { return grime.texture; }, stats: grime.stats, fillShowcase: (spec) => grime.fillShowcase(spec) },
     start() {
+      grime.build(ctx, { lawn: [get('grass'), get('moss')] });
       const famSeen = new Set();
       for (const n of names) {
         const m = get(n);
