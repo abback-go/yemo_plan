@@ -10,9 +10,9 @@ export const DETAIL_KINDS = ['stone', 'wood', 'metal', 'organic'];
 // Measured single-thread cost at q = 1 (ms, node 22) — only used to schedule
 // the most expensive jobs first so the pool finishes evenly.
 const COST = {
-  stone_cobble: 1100, stone_marble_checker: 860, plaster_wall: 740, stone_ashlar: 670, stone_ashlar_dark: 660,
-  foliage_ivy: 650, glass_stained: 580, grass: 450, stone_roof_slate: 400, stone_trim: 390, wood_oak_carved: 390,
-  stone_column: 390, stone_floor_flag: 370, fabric_rug: 360, fabric_banner_lantern: 280, wood_floor_plank: 240,
+  glass_stained: 2400, fabric_rug: 2200, stone_marble_checker: 1250, stone_cobble: 750, plaster_wall: 740, stone_ashlar: 700, stone_ashlar_dark: 620,
+  foliage_ivy: 650, grass: 600, stone_roof_slate: 400, stone_trim: 390, wood_oak_carved: 390,
+  stone_column: 300, stone_floor_flag: 450, fabric_banner_lantern: 280, wood_floor_plank: 240,
   wood_dark: 230, wood_door: 230, metal_brass: 220, fabric_banner_deep: 200, metal_gold_leaf: 200, moss: 190,
   fabric_banner_thorn: 190, dirt: 180, metal_iron: 180, leather_book: 160, stone_statue: 120, paper_parchment: 80,
   glass_clear: 80, fabric_velvet: 60, water: 50,
@@ -82,22 +82,28 @@ function finishTex(t, aniso) {
   t.unpackAlignment = 4;
   t.needsUpdate = true;
   // the CPU copy is dead weight once uploaded (~4 MB per 1024² layer)
-  t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
+  t.onUpdate = () => { t.image.data = null; for (const m of t.mipmaps || []) m.data = null; t.onUpdate = null; };
   return t;
 }
 
-function tex2D(data, w, h, srgb, aniso, name) {
+function tex2D(data, w, h, srgb, aniso, name, mips = null) {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.name = name;
-  return finishTex(t, aniso);
+  finishTex(t, aniso);
+  if (mips && mips.length) {
+    // authored mip chain (level 0 = base): prefiltered to stop distant shimmer
+    t.mipmaps = [{ data, width: w, height: h }, ...mips.map((m) => ({ data: m.data, width: m.w, height: m.h }))];
+    t.generateMipmaps = false;
+  }
+  return t;
 }
 
 /**
  * Generate every texture set + shared detail/macro textures.
  * @returns {Promise<{sets: Map<string,{t0,t1,w,h}>, detail: Object<string,THREE.Texture>, macro: THREE.Data3DTexture, q:number, workers:number}>}
  */
-export async function buildTextures(ctx, setNames, { aniso = 8 } = {}) {
+export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso } = {}) {
   const q = pickQuality(ctx);
   const names = setNames.filter((n) => GENERATORS[n]);
   const jobs = makeJobs(names, q);
@@ -124,10 +130,11 @@ export async function buildTextures(ctx, setNames, { aniso = 8 } = {}) {
   for (const j of jobs) {
     const r = out[j.id];
     if (j.kind === 'set') {
+      const an = r.mips ? anisoMax : aniso;
       sets.set(j.name, {
         w: r.w, h: r.h,
-        t0: tex2D(r.alb, r.w, r.h, true, aniso, j.name + ':t0'),
-        t1: tex2D(r.nrm, r.w, r.h, false, aniso, j.name + ':t1'),
+        t0: tex2D(r.alb, r.w, r.h, true, an, j.name + ':t0', r.mips && r.mips.map((m) => ({ data: m.alb, w: m.w, h: m.h }))),
+        t1: tex2D(r.nrm, r.w, r.h, false, an, j.name + ':t1', r.mips && r.mips.map((m) => ({ data: m.nrm, w: m.w, h: m.h }))),
       });
     } else if (j.kind === 'detail') {
       detail[j.name] = tex2D(r.nrm, r.w, r.h, false, aniso, 'detail:' + j.name);
