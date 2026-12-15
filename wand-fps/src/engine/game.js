@@ -31,7 +31,9 @@ export class Game {
     const uiRoot = document.getElementById('ui');
     const events = new EventBus();
     const input = new Input(container, { live: this.mode === 'play' });
-    const time = { tick: 0, t: 0, dt: SIM_DT, frame: 0, frameDt: FRAME_DT, frameT: 0 };
+    // alpha: fraction of a tick elapsed since the last tick (live loop only;
+    // always 1 in deterministic modes = render the latest simulated state).
+    const time = { tick: 0, t: 0, dt: SIM_DT, frame: 0, frameDt: FRAME_DT, frameT: 0, alpha: 1 };
     const ctx = {
       game: this,
       mode: this.mode,
@@ -119,6 +121,7 @@ export class Game {
         let n = 0;
         while (acc >= SIM_DT && n < 12) { this.tick(); acc -= SIM_DT; n++; }
         if (n === 12) acc = 0;
+        this.ctx.time.alpha = Math.min(1, Math.max(0, acc / SIM_DT));
       }
       this.frame(dt, true);
     };
