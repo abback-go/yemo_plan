@@ -60,8 +60,8 @@ function analyse(mono, sr) {
   return { img, metrics: { seconds: +(mono.length / sr).toFixed(3), peakDb: db(peak), rmsDb: db(rms), crestDb: +(db(peak) - db(rms)).toFixed(1), attackMs: +(peakIdx / sr * 1000).toFixed(1), clippedSamples: clip, dcOffset: +(dc / mono.length).toFixed(5), centroidHz: Math.round(cNum / Math.max(1e-9, cDen)) } };
 }
 
-const a = parseArgs();
-const out = mkdirp(path.resolve(a.out || path.join(PROJECT_DIR, 'shots', 'audio')));
+export async function renderSounds({ sounds = null, out }) {
+mkdirp(out);
 const srv = await buildAndServe(); const browser = await launch();
 const report = {};
 let failed = 0;
@@ -69,7 +69,7 @@ try {
   const p0 = await openPage(browser, `${srv.url}?mode=audio&seed=1`);
   const st0 = await waitStatus(p0.page, ['done'], 300000);
   if (st0.status !== 'done') throw new Error(st0.error || st0.status);
-  const names = list(a.sounds) || await p0.page.evaluate(() => window.__wand.listSounds());
+  const names = sounds || await p0.page.evaluate(() => window.__wand.listSounds());
   await p0.close();
   for (const name of names) {
     const p = await openPage(browser, `${srv.url}?mode=audio&sound=${encodeURIComponent(name)}&seed=1`);
@@ -88,4 +88,11 @@ try {
   }
 } finally { await browser.close(); await srv.close(); }
 fs.writeFileSync(path.join(out, 'audio-report.json'), JSON.stringify(report, null, 1));
-process.exit(failed ? 1 : 0);
+return { report, failed };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const a = parseArgs();
+  const { failed } = await renderSounds({ sounds: list(a.sounds), out: path.resolve(a.out || path.join(PROJECT_DIR, 'shots', 'audio')) });
+  process.exit(failed ? 1 : 0);
+}
