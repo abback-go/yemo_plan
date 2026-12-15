@@ -280,4 +280,62 @@ function scenarioBlink() {
   };
 }
 
-export default [scenarioFireRate(), scenarioChargesReload(), scenarioTravel(), scenarioHeadshot(), scenarioWard(), scenarioBlink()];
+// ------------------------------------------------------------------ grip contact
+// The viewmodel is evaluated every tick (no rendering in playtests) and the posed,
+// CPU-skinned hands are measured against the implement shaft (viewmodel.gripReport).
+const GRIP_MM = { pen: 1.5, gap: 2.0 };
+function scenarioGrip() {
+  let t0;
+  const samples = [];
+  const take = (ctx, label) => {
+    const vm = ctx.weapons.viewmodel;
+    const r = vm.gripReport('right');
+    if (r) samples.push({ label, hand: '오른손', r });
+    if (ctx.weapons.id === 'starlance') { const l = vm.gripReport('left'); if (l) samples.push({ label, hand: '왼손', r: l }); }
+  };
+  return {
+    name: 'wpn_grip_contact',
+    desc: `그립 접촉(CPU 스키닝 측정): 대기·연사 반동·재충전·질주·장비 투척(반딧불), 조준·조준 사격(별창, 양손) — 샤프트가 손등 쪽으로 나오지 않음, 관통 ≤ ${GRIP_MM.pen} mm, 손가락·엄지 접촉 간격 ≤ ${GRIP_MM.gap} mm`,
+    maxTicks: 520,
+    setup(ctx) { t0 = stage(ctx, 'firefly'); },
+    script(tick, s, ctx) {
+      const k = ctx.time.tick - t0, W = ctx.weapons;
+      s.clear();
+      ctx.player.setLook(RANGE_SPOTS.lane.yaw, 0);
+      if (k >= 30 && k < 60) s.hold('fire');
+      if (k === 80) W.setCharges('firefly', 0);
+      if (k === 82) s.tap('reload');
+      if (k >= 150 && k < 230) { s.hold('forward'); s.hold('sprint'); }
+      if (k === 250) s.tap('shockwave');
+      if (k === 320) W.equip('starlance', { instant: true });
+      if (k >= 340 && k < 440) s.hold('ads');
+      if (k === 410) s.tap('fire');
+      W.viewmodel.frame(ctx.time.dt);
+      if (k === 20) take(ctx, '반딧불 대기');
+      if (k === 46) take(ctx, '반딧불 연사(반동)');
+      if (k === 120) take(ctx, '반딧불 재충전');
+      if (k === 220) take(ctx, '반딧불 질주');
+      if (k === 262) take(ctx, '장비 투척(충격파)');
+      if (k === 400) take(ctx, '별창 조준');
+      if (k === 414) take(ctx, '별창 조준 사격');
+    },
+    until() { return samples.length >= 9; },
+    assert() {
+      const out = [];
+      for (const { label, hand, r } of samples) {
+        const pen = Math.max(r.palmPen, ...r.digits.map((d) => d.pen));
+        const gaps = r.digits.map((d) => d.gap);
+        const worst = r.digits.reduce((a, d) => (d.gap > a.gap ? d : a), r.digits[0]);
+        out.push({
+          name: `${label} ${hand}: 샤프트 손바닥 안 + 다섯 손가락 접촉`,
+          pass: !r.backHand && pen <= GRIP_MM.pen && Math.max(...gaps) <= GRIP_MM.gap,
+          detail: `손등 관통 ${r.backHand ? '있음' : '없음'}, 최대 관통 ${f2(pen)} mm, 간격 ${r.digits.map((d) => d.name + ' ' + f2(d.gap)).join(' / ')} (최대 ${worst.name})`,
+        });
+      }
+      if (samples.length < 9) out.push({ name: '측정 9건', pass: false, detail: `${samples.length}건` });
+      return out;
+    },
+  };
+}
+
+export default [scenarioFireRate(), scenarioChargesReload(), scenarioTravel(), scenarioHeadshot(), scenarioWard(), scenarioBlink(), scenarioGrip()];
