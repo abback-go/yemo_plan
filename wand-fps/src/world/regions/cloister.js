@@ -7,6 +7,7 @@ import { Part, Acc, M } from '../kit/mesher.js';
 import { Frame } from '../kit/frame.js';
 import { facade } from '../kit/facade.js';
 import { wallPanel, traceryWindow, ribVault, column, buttress, course, cornice, archivolt, pinnacle } from '../kit/gothic.js';
+import { wallPlaque, tombChest, ledgerStone } from '../kit/ornament.js';
 import { CLOISTER as C, FL } from '../layout.js';
 
 const PI = Math.PI;
@@ -108,28 +109,40 @@ export function buildCloister(W) {
   arcade(new Frame(-ax, 0, az1, 0), L_SN, 5, 2);           // north run
   arcade(new Frame(-ax, 0, az0, PI / 2), L_WE, 4, 1);      // west run (local x → -z)
   arcade(new Frame(ax, 0, az1, -PI / 2), L_WE, 4, 2);      // east run (local x → +z)
+  // corner piers: engaged shafts with foliate capitals on the two walk faces,
+  // a moulded impost band at the vault springing
+  const shaftC = column({ h: C.spring - yw, r: 0.16, shafts: 0, baseH: 0.34, capH: 0.4, segs: 7, octBase: false, foliate: true });
   for (const [x, z] of [[-ax, az0], [ax, az0], [-ax, az1], [ax, az1]]) {
     const A = mesh.acc('stone_ashlar');
     A.box(x - 0.6, 0, z - 0.6, x + 0.6, aH, z + 0.6);
+    const sx = Math.sign(x), sz = Math.sign(z - zc);
+    for (const d of [-0.32, 0.32]) {
+      mesh.place(shaftC, M(x + sx * 0.66, yw, z + d));
+      mesh.place(shaftC, M(x + d, yw, z + sz * 0.66));
+    }
+    mesh.acc('stone_trim~f').box(x - 0.68, C.spring - 0.02, z - 0.68, x + 0.68, C.spring + 0.2, z + 0.68);
     mesh.acc('stone_trim').box(x - 0.68, aH, z - 0.68, x + 0.68, aH + 0.2, z + 0.68);
     mesh.place(pinnacle({ w: 0.7, h: 3.2 }), M(x, aH + 0.2, z));
-    solids.box(x - 0.6, 0, z - 0.6, x + 0.6, aH, z + 0.6, 'stone', { cover: 'high', zone: Z });
+    solids.box(Math.min(x - 0.6, x + sx * 0.84), 0, Math.min(z - 0.6, z + sz * 0.84), Math.max(x + 0.6, x + sx * 0.84), aH, Math.max(z + 0.6, z + sz * 0.84), 'stone', { cover: 'high', zone: Z });
   }
 
   // --------------------------------------------------------- walk vaults
+  // Vaults sit under the lean-to slate roofs (which cast the moon shadow),
+  // so webs, ribs and bosses go to the fine (non-casting) buckets. Heavier
+  // ribs, big foliate bosses; corner and axial bays get gilded bosses.
   const vp = new Part();
-  const vault = (x0, x1, z0, z1, ribs) => ribVault(vp, {
+  const vault = (x0, x1, z0, z1, ribs, gilt = false) => ribVault(vp, {
     x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1),
-    ys: C.spring, rise: C.rise, webMat: 'stone_ashlar', ribMat: 'stone_trim', bossMat: 'stone_trim', n: 5, ribs, ribW: 0.2, ribD: 0.2, boss: 0.26,
+    ys: C.spring, rise: C.rise, webMat: 'stone_ashlar~f', ribMat: 'stone_trim~f', bossMat: gilt ? 'metal_gold_leaf~f' : 'stone_trim~f', n: 5, ribs, ribW: 0.26, ribD: 0.34, boss: 0.42,
   });
   const sxs = [C.x0, -ax, -ax + 4.6, -ax + 9.2, ax - 9.2, ax - 4.6, ax, C.x1];
   for (const [za, zb] of [[az0, C.z0], [C.z1, az1]]) {
-    for (let i = 0; i + 1 < sxs.length; i++) vault(sxs[i], sxs[i + 1], za, zb, { tz0: true, tz1: true, wx0: i > 0 });
+    for (let i = 0; i + 1 < sxs.length; i++) vault(sxs[i], sxs[i + 1], za, zb, { tz0: true, tz1: true, wx0: i > 0 }, i === 0 || i === 3 || i === 6);
   }
   const wzs = [az0, az0 - 4.75, az0 - 9.5, az0 - 14.25, az1];
   for (let i = 0; i < 4; i++) {
-    vault(C.x0, -ax, wzs[i + 1], wzs[i], { wx0: true, wx1: true, tz0: true, tz1: i === 0 });
-    vault(ax, C.x1, wzs[i + 1], wzs[i], { wx0: true, wx1: true, tz0: true, tz1: i === 0 });
+    vault(C.x0, -ax, wzs[i + 1], wzs[i], { wx0: true, wx1: true, tz0: true, tz1: i === 0 }, i === 1);
+    vault(ax, C.x1, wzs[i + 1], wzs[i], { wx0: true, wx1: true, tz0: true, tz1: i === 0 }, i === 2);
   }
   mesh.place(vp);
 
@@ -228,10 +241,44 @@ export function buildCloister(W) {
     W.light('chandelier', null, x, 4.7, z, null, Z);
     W.prop('chandelier', x, 4.7, z, 0, Z, { size: 'small', chain: C.spring + C.rise - 4.7 }, 0.45);
   }
+  // a hanging lantern in every walk bay between the corner chandeliers: warm
+  // pools along the walks that also read through the arcade from the garth
+  const lantern = (x, z) => {
+    W.light('lantern', null, x, 4.35, z, null, Z);
+    W.prop('chandelier', x, 4.35, z, 0, Z, { size: 'small', tiers: 1, chain: C.spring + C.rise - 4.35 - 0.1, style: 'lantern' }, 0.42);
+  };
+  for (let i = 1; i < sxs.length - 2; i++) { const x = (sxs[i] + sxs[i + 1]) / 2; lantern(x, (C.z0 + az0) / 2); lantern(x, (C.z1 + az1) / 2); }
+  for (let i = 0; i < 4; i++) { const z = (wzs[i] + wzs[i + 1]) / 2; lantern((C.x0 - ax) / 2, z); lantern((C.x1 + ax) / 2, z); }
+  // garth: four lantern posts on the diagonals just outside the well plaza
+  // kerb (clear of the cross paths); navBlocks keep routes off them
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = sx * 2.85, z = zc + sz * 2.85;
+    W.prop('lantern_post', x, 0, z, 0, G);
+    W.light('lantern', null, x, 3.1, z, null, G);
+    W.navBlock(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, 3.0, { zone: G });
+  }
+  // per-bay memorials: tablets on the outer walls, a tomb chest under a wall
+  // arch on the east walk, ledger stones in the walk paving
+  const plaque = wallPlaque({ w: 0.9, h: 1.15 });
+  for (const [x, z, ry] of [[-9.2, C.z1 + 0.02, 0], [9.2, C.z1 + 0.02, 0], [-9.2, C.z0 - 0.02, PI], [C.x0 + 0.02, -25.6, PI / 2], [C.x0 + 0.02, -35.2, PI / 2]]) {
+    mesh.place(plaque, M(x, yw + 1.35, z, ry));
+  }
+  {
+    const zt = -25.6, xw = C.x1;
+    mesh.place(tombChest({ len: 2.3, w: 0.95, h: 0.9 }), M(xw, yw, zt, -PI / 2));
+    mesh.place(archivolt({ s: 3.0, r: 1.5, orders: 2, roll: 0.16, depth: 0.14, step: 0.18, jamb: 1.55 }), M(xw - 0.01, yw, zt, -PI / 2));
+    mesh.acc('stone_ashlar_dark~f').box(xw - 0.03, yw + 0.9, zt - 1.45, xw - 0.005, yw + 2.4, zt + 1.45, 1);
+    solids.box(xw - 1.05, yw, zt - 1.25, xw, yw + 0.92, zt + 1.25, 'stone', { cover: 'low', zone: Z });
+    W.navBlock(xw - 1.1, zt - 1.3, xw, zt + 1.3, yw, yw + 0.92, { cover: 'low', zone: Z });
+  }
+  {
+    const ledger = ledgerStone({ w: 0.9, l: 1.9 });
+    for (const [x, z, ry] of [[-4.6, -16.25, PI / 2], [4.6, -39.75, PI / 2], [-13.75, -27.4, 0], [13.75, -33.6, 0]]) mesh.place(ledger, M(x, yw, z, ry));
+  }
   W.prop('cobweb', C.x0 + 0.4, 5.4, C.z0 - 0.4, PI * 0.75, Z);
   W.prop('cobweb', C.x1 - 0.4, 5.4, C.z1 + 0.4, -PI * 0.25, Z);
   const oath = ['banner_lantern', 'banner_thorn', 'banner_deep'];
-  [[C.x1 - 0.12, -25.6, -PI / 2], [C.x1 - 0.12, -35.1, -PI / 2], [C.x0 + 0.12, -20.9, PI / 2]].forEach(([x, z, ry], i) => W.prop(oath[i], x, 4.2, z, ry, Z, { width: 1.1, length: 2.6 }));
+  [[C.x1 - 0.12, -39.9, -PI / 2], [C.x1 - 0.12, -35.1, -PI / 2], [C.x0 + 0.12, -20.9, PI / 2]].forEach(([x, z, ry], i) => W.prop(oath[i], x, 4.2, z, ry, Z, { width: 1.1, length: 2.6 }));
   for (const [x, z, ry, w, h] of [[-ax + 2.3, gz0 - 0.02, PI, 2.6, 5.5], [ax - 6.9, gz1 + 0.02, 0, 2.4, 4.6], [gx1 + 0.02, zc + 4.2, -PI / 2, 2.2, 5.0], [gx0 - 0.02, zc - 6.5, PI / 2, 2.6, 6.0]]) {
     W.prop('ivy', x, 0, z, ry, G, { width: w, height: h });
   }

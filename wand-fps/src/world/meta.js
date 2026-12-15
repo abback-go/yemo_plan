@@ -82,9 +82,9 @@ export function defineMeta(W) {
     courtyard_hero: C(-3.4, 1.65, 27.2, -0.2, 0.2),
     courtyard_gate: C(5.5, 1.65, 3.0, 2.98, 0.17),
     cloister_walk: C(13.75, FL.walk + 1.65, -15.4, 0.0, 0.1),
-    cloister_garth: C(-8.6, 1.65, -20.2, -0.52, 0.3),
+    cloister_garth: C(7.6, 1.65, -19.9, 0.62, 0.24),
     library_nave: C(0.0, FL.lib + 1.65, -46.6, 0.0, 0.16),
-    library_gallery: C(-9.2, FL.gal + 1.65, -53.4, -1.05, 0.14),
+    library_gallery: C(-9.2, FL.gal + 1.65, -52.7, -1.05, 0.14),
     library_dais: C(-3.2, FL.lib + 1.65, -79.5, -0.24, 0.12),
     bridge_approach: C(0.8, 1.65, 49.5, 0.02, 0.18),
   };

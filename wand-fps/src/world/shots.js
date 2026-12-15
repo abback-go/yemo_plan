@@ -67,11 +67,11 @@ const shot = (name, cam, desc, opts) => ({
 });
 
 export default [
-  shot('env_courtyard_hero', 'courtyard_hero', '성문 안쪽에서 본 달빛 안뜰: 분수, 화단, 서쪽 회랑 건물, 동쪽 로지아, 정면 시계탑 관문과 첨탑', { focusDist: 20 }),
-  shot('env_courtyard_gate', 'courtyard_gate', '안뜰 북쪽에서 남쪽 성문을 돌아본 시점: 성문루·원탑·커튼월·화로', { focusDist: 18 }),
-  shot('env_cloister_walk', 'cloister_walk', '회랑 동쪽 보랑: 리브 볼트 천장, 트레이서리 아케이드, 벽기둥, 정원 쪽 달빛', { focusDist: 10, shadowHalf: 26 }),
-  shot('env_cloister_garth', 'cloister_garth', '회랑 정원: 우물, 주목, 네 면 아케이드와 버트레스, 경사 지붕, 북쪽 도서관 박공과 장미창', { focusDist: 14 }),
+  shot('env_courtyard_hero', 'courtyard_hero', '성문 안쪽에서 본 달빛 안뜰: 분수, 화단, 서쪽 동(버트레스 횃불), 동쪽 로지아, 정면 장미창 관문(크로켓 박공·석상 벽감)과 첨탑', { focusDist: 20 }),
+  shot('env_courtyard_gate', 'courtyard_gate', '안뜰 북쪽에서 남쪽 성문을 돌아본 시점: 성문루(돌출 총안·등불 문장·석상 벽감)·원탑(십자 총안·도머 원뿔 지붕)·커튼월·화로', { focusDist: 18 }),
+  shot('env_cloister_walk', 'cloister_walk', '회랑 동쪽 보랑: 리브 볼트 천장과 보스, 베이마다 걸린 등롱, 트레이서리 아케이드, 모서리 다발 기둥, 벽감 아래 석관', { focusDist: 10, shadowHalf: 26 }),
+  shot('env_cloister_garth', 'cloister_garth', '회랑 정원 남동쪽에서 북서쪽: 우물과 등주, 북·서쪽 아케이드(보랑 등롱), 주목, 도서관 박공의 장미창과 설립자 석상', { focusDist: 14 }),
   shot('env_library_nave', 'library_nave', '대도서관 신랑: 다발 기둥 아케이드, 회랑층, 클리어스토리 스테인드글라스, 20 m 리브 볼트, 샹들리에, 제단', { focusDist: 22, doors: { library_main: 1 } }),
   shot('env_library_gallery', 'library_gallery', '서쪽 회랑층에서 신랑 너머 동쪽 회랑층과 볼트를 본 시점', { focusDist: 16 }),
-  shot('env_library_dais', 'library_dais', '천구의 제단과 앱스: 4단 원형 단, 높은 랜싯 창, 반원 볼트와 금박 보스', { focusDist: 12 }),
+  shot('env_library_dais', 'library_dais', '천구의 제단과 앱스: 대리석 4단 원형 단, 블라인드 아케이드 좌석과 석상 벽감, 높은 랜싯 창, 반원 볼트와 금박 보스', { focusDist: 12 }),
 ];

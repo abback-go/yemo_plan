@@ -13,6 +13,12 @@
 // UV policy: every vertex gets a box-projected UV in metres (1 UV = 1 m)
 // computed from its WORLD position/normal at stamp time, except materials in
 // KEEP_UV whose UVs are authored (stained glass panels, ivy cards, banners).
+//
+// Fine detail: a material key with the suffix FINE ('stone_trim~f') uses the
+// same material but lands in a separate (material, region~f) bucket that does
+// NOT cast shadows. Small ornament (foliage, mouldings, vault webs under a
+// roof, inlays) goes there so it costs one main-pass draw instead of a draw
+// in every shadow pass (the moon map covers the whole castle).
 import * as THREE from 'three';
 
 export const KEEP_UV = new Set([
@@ -20,6 +26,12 @@ export const KEEP_UV = new Set([
   'fabric_banner_deep', 'fabric_rug', 'fabric_velvet', 'leather_book', 'paper_parchment',
   'candle_wax', 'emissive_flame', 'emissive_arcane',
 ]);
+
+export const FINE = '~f';
+/** Base material name of a (possibly fine-suffixed) key. */
+export const baseMat = (k) => (k.endsWith(FINE) ? k.slice(0, -FINE.length) : k);
+/** Fine (non shadow-casting) variant of a material key. */
+export const fine = (k) => (k.endsWith(FINE) ? k : k + FINE);
 
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 const _nm = new THREE.Matrix3();
@@ -340,7 +352,7 @@ export class Part {
   acc(mat) { let a = this.m.get(mat); if (!a) { a = new Acc(512); this.m.set(mat, a); } return a; }
   /** Merge another part into this one with a local matrix. */
   add(part, matrix = null) {
-    for (const [mat, a] of part.m) this.acc(mat).stamp(a, matrix, KEEP_UV.has(mat));
+    for (const [mat, a] of part.m) this.acc(mat).stamp(a, matrix, KEEP_UV.has(baseMat(mat)));
     return this;
   }
   get triangles() { let t = 0; for (const a of this.m.values()) t += a.triangles; return t; }
@@ -362,13 +374,15 @@ export class Mesher {
   constructor() { this.buckets = new Map(); this.region = 'main'; }
   setRegion(r) { this.region = r; }
   acc(mat, region = this.region) {
-    const k = mat + '|' + region;
+    const isFine = mat.endsWith(FINE);
+    const m0 = baseMat(mat), r = isFine ? region + FINE : region;
+    const k = m0 + '|' + r;
     let b = this.buckets.get(k);
-    if (!b) { b = { mat, region, acc: new Acc(4096) }; this.buckets.set(k, b); }
+    if (!b) { b = { mat: m0, region: r, fine: isFine, acc: new Acc(4096) }; this.buckets.set(k, b); }
     return b.acc;
   }
   place(part, matrix = null) {
-    for (const [mat, a] of part.m) if (a.ni) this.acc(mat).stamp(a, matrix, KEEP_UV.has(mat));
+    for (const [mat, a] of part.m) if (a.ni) this.acc(mat).stamp(a, matrix, KEEP_UV.has(baseMat(mat)));
   }
   get triangles() { let t = 0; for (const b of this.buckets.values()) t += b.acc.triangles; return t; }
   build(materials, parent, { noCast = new Set(), noReceive = new Set() } = {}) {
@@ -380,7 +394,7 @@ export class Mesher {
       const g = b.acc.toGeometry();
       const mesh = new THREE.Mesh(g, materials.get(b.mat));
       mesh.name = 'world:' + k;
-      mesh.castShadow = !noCast.has(b.mat);
+      mesh.castShadow = !noCast.has(b.mat) && !b.fine;
       mesh.receiveShadow = !noReceive.has(b.mat);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();

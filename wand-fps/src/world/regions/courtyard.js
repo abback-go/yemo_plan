@@ -1,13 +1,14 @@
 // OWNER: world. Moonlit courtyard: west range facade, east loggia range,
-// north range with the gate-tower portal (clock stage, belfry, spire), NW /
+// north range with the gate-tower portal (rose stage, belfry, spire), NW /
 // NE towers, paving, raised beds, statue plinths and furniture anchors.
 import { Part, Acc, M } from '../kit/mesher.js';
 import { Frame } from '../kit/frame.js';
 import { facade } from '../kit/facade.js';
 import {
   wallPanel, archivolt, column, ribVault, buttress, pinnacle, spire, balustrade, parapet, course, stringCourse,
-  cornice, plinth, traceryWindow, hoodMould, archPts, extrude, circlePts,
+  cornice, plinth, traceryWindow, hoodMould, archPts, extrude, circlePts, roseWindow,
 } from '../kit/gothic.js';
+import { canopyNiche, crocketGable } from '../kit/ornament.js';
 import { COURT, FL } from '../layout.js';
 
 const PI = Math.PI;
@@ -93,6 +94,14 @@ export function buildCourtyard(W) {
     buttressSpec: { w: 0.95, stages: [[1.3, 5.6], [1.0, 5.0], [0.66, 4.0]], pinH: 3.6 },
     zone: Z, glass: 'glass_stained',
   });
+  // iron torches on the buttress fronts flanking the two doors (and the
+  // first bay by the gate): warm pools that pull the west facade out of the
+  // moon shadow
+  for (const i of [1, 2, 3, 5, 6]) {
+    const z = COURT.zS - i * bw, x = COURT.xW + 1.3;
+    W.light('torch', null, x + 0.24, 3.3, z, [1, 0, 0], Z);
+    W.prop('sconce_torch', x + 0.06, 3.3, z, PI / 2, Z);
+  }
   // chimneys on the west roof
   for (const zc of [16.5, 0.5]) chimney(W, -26.5, 20.2, zc);
 
@@ -117,7 +126,7 @@ export function buildCourtyard(W) {
     const vp = new Part();
     for (let i = 0; i < 7; i++) {
       const z0 = -6.25 + i * eb, z1 = z0 + eb;
-      ribVault(vp, { x0, x1, z0, z1, ys: 3.4, rise: 2.9, webMat: 'plaster_wall', ribMat: 'stone_trim', ribs: { tz0: true, tz1: i === 6 } , n: 6 });
+      ribVault(vp, { x0, x1, z0, z1, ys: 3.4, rise: 2.9, webMat: 'plaster_wall~f', ribMat: 'stone_trim~f', bossMat: 'stone_trim~f', ribs: { tz0: true, tz1: i === 6 }, n: 6, ribW: 0.24, ribD: 0.28, boss: 0.36 });
       // wall shafts on the back wall at bay lines
       W.light('lantern', null, (x0 + x1) / 2, 4.6, (z0 + z1) / 2, null, Z);
       W.prop('chandelier', (x0 + x1) / 2, 4.6, (z0 + z1) / 2, 0, Z, { size: 'small', tiers: 1, chain: 1.6, style: 'lantern' }, 0.4);
@@ -260,30 +269,33 @@ function gateTower(W) {
     mesh.place(archivolt({ s: wk, r: rk, orders: 1, jamb: hk, roll: 0.26, depth: 0.24 }), fF.m(6, 0, -0.47 * (k + 1) + 0.02));
   }
   mesh.place(archivolt({ s: portal.w, r: portal.r, orders: 2, jamb: portal.hs, roll: 0.3, depth: 0.26, step: 0.3 }), fF.m(6, 0, 0.04));
-  // gable over the portal (crocketed) + finial
+  // crocketed gable over the portal: solid field, crocketed raking copings,
+  // blind trefoil roundel, finial and flanking pinnacles on shafts
   {
     const p = new Part(); const T = p.acc('stone_trim');
-    const top = portal.hs + portal.r + 2.6;
-    T.hexa([[-4.6, portal.hs + 1.0, 0], [4.6, portal.hs + 1.0, 0], [4.6, portal.hs + 1.0, 0.5], [-4.6, portal.hs + 1.0, 0.5],
+    const y0 = portal.hs + 1.0, top = portal.hs + portal.r + 2.6;
+    T.hexa([[-4.6, y0, 0], [4.6, y0, 0], [4.6, y0, 0.5], [-4.6, y0, 0.5],
       [0, top, 0], [0, top, 0], [0, top, 0.5], [0, top, 0.5]]);
-    p.add(pinnacle({ w: 0.5, h: 2.2 }), M(0, top - 0.3, 0.25));
-    for (const s of [-1, 1]) p.add(pinnacle({ w: 0.55, h: 3.0 }), M(s * 4.75, portal.hs + 0.6, 0.35));
+    p.add(crocketGable({ w: 9.2, h: top - y0, crockets: 7 }), M(0, y0, 0.5));
+    p.add(pinnacle({ w: 0.5, h: 2.2 }), M(0, top - 0.1, 0.3));
+    for (const s of [-1, 1]) {
+      p.add(pinnacle({ w: 0.55, h: 3.0 }), M(s * 4.75, portal.hs + 0.6, 0.35));
+      p.acc('stone_trim~f').box(s * 4.75 - 0.16, 0.6, 0.2, s * 4.75 + 0.16, portal.hs + 0.6, 0.52, 1);
+    }
     mesh.place(p, fF.m(6, 0, 0.02));
   }
-  // clock face
+  // statue niches on the fronts of the two clasping buttresses beside the portal
   {
-    const p = new Part(); const G = p.acc('metal_gold_leaf'), I = p.acc('metal_iron'), S = p.acc('stone_marble_checker');
-    S.lathe([[0, -0.02], [1.85, -0.02], [1.85, 0.0], [0, 0.0]].map(([r, y]) => [r, y]), 40, { flat: false });
-    G.lathe([[1.62, 0.0], [1.9, 0.0], [1.9, 0.08], [1.62, 0.08]], 40, { flat: false });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * PI * 2;
-      G.obox(Math.cos(a) * 1.4, 0.05, Math.sin(a) * 1.4, i % 3 === 0 ? 0.36 : 0.2, 0.06, 0.07, -a);
+    const niche = canopyNiche({ w: 0.85, h: 2.4, depth: 0.62 });
+    for (const [lx, pose] of [[0.55, 'book'], [11.45, 'lantern']]) {
+      mesh.place(niche, fF.m(lx, 3.1, 1.5));
+      const sp = fF.p(lx, 3.1, 1.82);
+      W.prop('statue_scholar', sp[0], sp[1], sp[2], 0, Z, { pose }, 0.9);
     }
-    I.obox(0.32, 0.1, -0.35, 0.12, 0.05, 1.05, 0.7);
-    I.obox(-0.25, 0.13, 0.3, 0.09, 0.05, 1.35, -2.2);
-    G.lathe([[0, 0.08], [0.18, 0.1], [0, 0.2]], 10, { flat: false });
-    mesh.place(p, fF.m(6, 17.6, -0.62, 0, 1, 1, 1, PI / 2));
-    // stone ring frame
+  }
+  // rose window in the former clock stage (tracery plate + stone ring)
+  {
+    mesh.place(roseWindow({ R: 1.85, N: 8, d: 0.26 }), fF.m(6, 17.6, -0.4, 0));
     const ring = new Part(); ring.acc('stone_trim').lathe([[1.86, -0.1], [2.25, -0.1], [2.3, 0.12], [1.9, 0.18]], 40, { flat: false });
     mesh.place(ring, fF.m(6, 17.6, 0.0, 0, 1, 1, 1, PI / 2));
   }

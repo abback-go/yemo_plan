@@ -3,7 +3,8 @@
 import { Part, M } from '../kit/mesher.js';
 import { Frame } from '../kit/frame.js';
 import { facade } from '../kit/facade.js';
-import { wallPanel, archivolt, roundTower, archPts, doorIron, hoodMould, course, stringCourse } from '../kit/gothic.js';
+import { wallPanel, archivolt, roundTower, archPts, doorIron, hoodMould, course, stringCourse, crossLoop } from '../kit/gothic.js';
+import { breteche, lanternEmblem, canopyNiche } from '../kit/ornament.js';
 import { COURT, GATE } from '../layout.js';
 
 const PI = Math.PI;
@@ -35,6 +36,22 @@ export function buildGate(W) {
       for (const x of [3.0, 6.0, 9.0]) T.box(x - 0.5, 13.8, -0.2, x + 0.5, 15.0, 1.25);
       T.box(1.4, 13.8, 0.9, 10.6, 14.0, 1.35);
       mesh.place(p, f.m());
+    } else {
+      // courtyard face: a corbelled bretèche over the gate carrying the
+      // collegium's lantern emblem, hood moulds over the two windows, cross
+      // loops in the outer bays and canopied statue niches beside the arch
+      mesh.place(breteche({ w: 3.2, h: 2.2, d: 1.1 }), f.m(6, 10.6, 0));
+      mesh.place(lanternEmblem({ s: 0.95 }), f.m(6, 11.7, 1.1));
+      const hood = hoodMould({ s: 1.6, r: 1.4, off: 0.12 });
+      for (const x of [3.3, 8.7]) mesh.place(hood, f.m(x, 9.4 + 2.4, 0));
+      const loop = crossLoop({ h: 1.6 });
+      for (const x of [1.15, 10.85]) mesh.place(loop, f.m(x, 10.0, 0));
+      const niche = canopyNiche({ w: 0.95, h: 2.4, depth: 0.62 });
+      for (const [x, pose] of [[1.25, 'lantern'], [10.75, 'book']]) {
+        mesh.place(niche, f.m(x, 2.3, 0));
+        const sp = f.p(x, 2.3, 0.32);
+        W.prop('statue_scholar', sp[0], sp[1], sp[2], PI, Z, { pose }, 0.9);
+      }
     }
   }
   // sides of the gatehouse block (mostly hidden by towers; close the box)

@@ -4,13 +4,14 @@
 // vault with gilded bosses, rose window over the great doors, a polygonal
 // apse with tall lancets and a raised dais for the orrery. Outside: buttresses,
 // flying buttresses, lean-to gallery roofs, slate nave roof and a flèche.
-import { Part, Acc, M } from '../kit/mesher.js';
+import { Part, Acc, M, fine } from '../kit/mesher.js';
 import { Frame } from '../kit/frame.js';
 import { facade } from '../kit/facade.js';
 import {
   wallPanel, traceryWindow, hoodMould, archivolt, ribVault, column, buttress, balustrade, stairFlight, gableRoof, leanRoof,
   pinnacle, spire, roseWindow, flyingButtress, course, stringCourse, cornice, surface, vaultG, rib,
 } from '../kit/gothic.js';
+import { canopyNiche, blindArcade, floorMedallion, ledgerStone } from '../kit/ornament.js';
 import { LIB as L, FL } from '../layout.js';
 
 const PI = Math.PI;
@@ -35,13 +36,53 @@ export function buildLibrary(W) {
 
   // ============================================================== floors
   {
-    const Mc = mesh.acc('stone_marble_checker'), F = mesh.acc('stone_floor_flag'), T = mesh.acc('stone_trim');
-    Mc.box(-xn, -0.4, zN, xn, yL, zS, 1);
+    const Mc = mesh.acc('stone_marble_checker~f'), F = mesh.acc('stone_floor_flag'), T = mesh.acc('stone_trim~f');
+    // nave: flagstone field; each bay carries a framed marble panel (inlaid
+    // 6 mm proud) between transverse trim bands at the pier lines; the door
+    // bay holds a compass medallion, the dais bay concentric rings
+    F.box(-xn, -0.4, zN, xn, yL, zS, 1);
     F.box(xn, -0.4, zN, xi, yL, zS, 1); F.box(-xi, -0.4, zN, -xn, yL, zS, 1);
-    T.box(xn - 0.18, yL, zN, xn, yL + 0.012, zS, 1); T.box(-xn, yL, zN, -xn + 0.18, yL + 0.012, zS, 1);
+    T.box(xn - 0.3, yL, zN, xn, yL + 0.012, zS, 1); T.box(-xn, yL, zN, -xn + 0.3, yL + 0.012, zS, 1);
+    T.box(xn - 0.62, yL, zN, xn - 0.5, yL + 0.01, zS, 1); T.box(-xn + 0.5, yL, zN, -xn + 0.62, yL + 0.01, zS, 1);
+    for (let k = 0; k <= 8; k++) { const z = zp(k); T.box(-xn + 0.3, yL, z - 0.22, xn - 0.3, yL + 0.011, z + 0.22, 1); }
+    // bay panels: trim frame + dark marble border around a flagstone field
+    // with an inlaid marble lozenge (trim-edged) and a dark roundel ringed in
+    // brass at its centre — the checker reads as an inlay, not a chessboard
+    const PX = 5.2, Br = mesh.acc('metal_brass~f'), Dk = mesh.acc('stone_ashlar_dark~f');
+    for (let k = 1; k <= 6; k++) {
+      const za = zp(k) - 0.75, zb = zp(k + 1) + 0.75, zm = (za + zb) / 2, hz = (za - zb) / 2;
+      T.box(-PX - 0.24, yL, zb - 0.24, PX + 0.24, yL + 0.009, zb, 1); T.box(-PX - 0.24, yL, za, PX + 0.24, yL + 0.009, za + 0.24, 1);
+      T.box(-PX - 0.24, yL, zb, -PX, yL + 0.009, za, 1); T.box(PX, yL, zb, PX + 0.24, yL + 0.009, za, 1);
+      Dk.box(-PX, yL, zb, PX, yL + 0.007, zb + 0.3, 1); Dk.box(-PX, yL, za - 0.3, PX, yL + 0.007, za, 1);
+      Dk.box(-PX, yL, zb + 0.3, -PX + 0.3, yL + 0.007, za - 0.3, 1); Dk.box(PX - 0.3, yL, zb + 0.3, PX, yL + 0.007, za - 0.3, 1);
+      Br.box(-PX - 0.36, yL, zb - 0.36, PX + 0.36, yL + 0.007, zb - 0.32, 1);
+      Br.box(-PX - 0.36, yL, za + 0.32, PX + 0.36, yL + 0.007, za + 0.36, 1);
+      const lx = PX - 0.75, lz = hz - 0.62;
+      const loz = [[lx, yL + 0.006, zm], [0, yL + 0.006, zm + lz], [-lx, yL + 0.006, zm], [0, yL + 0.006, zm - lz]];
+      Mc.poly(loz, [0, yL - 10, zm]);
+      for (let i = 0; i < 4; i++) {
+        const a = loz[i], b = loz[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        T.obox((a[0] + b[0]) / 2, yL + 0.0045, (a[2] + b[2]) / 2, l + 0.2, 0.009, 0.16, Math.atan2(-(b[2] - a[2]), b[0] - a[0]));
+      }
+      Dk.lathe([[0.72, yL + 0.008], [0, yL + 0.008]], 24, { cx: 0, cz: zm, flat: false });
+      Br.lathe([[0.8, yL + 0.009], [0.72, yL + 0.009]], 24, { cx: 0, cz: zm, flat: false });
+    }
+    mesh.place(floorMedallion({ r: 2.5 }), M(0, yL, zc(0)));
+    // brass ledger stones along the arcade margins near the dais
+    for (const s of [-1, 1]) for (const z of [-81.6, -84.6, -88.4]) mesh.place(ledgerStone({}), M(s * 6.55, yL, z));
     const apse = [[0, yL, L.apseZ]];
     for (let k = 0; k <= 5; k++) { const th = (k * PI) / 5; apse.push([Math.cos(th) * L.apseR, yL, L.apseZ - Math.sin(th) * L.apseR]); }
-    Mc.poly(apse, [0, -10, L.apseZ]);
+    mesh.acc('stone_floor_flag').poly(apse, [0, -10, L.apseZ]);
+    // rings around the dais: stone band, brass lines, rune dashes
+    {
+      const d = L.dais, Br = mesh.acc('metal_brass~f'), D = mesh.acc('stone_ashlar_dark~f');
+      T.lathe([[6.05, yL + 0.01], [5.55, yL + 0.01]], 64, { cx: 0, cz: d.z, a0: 0, a1: PI, flat: false });
+      for (const rr of [6.12, 5.48, 4.95]) Br.lathe([[rr + 0.022, yL + 0.012], [rr - 0.022, yL + 0.012]], 64, { cx: 0, cz: d.z, a0: 0, a1: PI, flat: false });
+      for (let i = 0; i < 26; i++) {
+        const a = (i + 0.5) / 26 * PI, rr = 5.2;
+        D.obox(Math.cos(a) * rr, yL + 0.004, d.z + Math.sin(a) * rr, 0.09, 0.01, i % 3 === 0 ? 0.32 : 0.2, PI / 2 - a);
+      }
+    }
     solids.box(-xi, -0.5, zN, 0, yL, zS, 'stone', { nav: false });
     solids.box(0, -0.5, zN, xi, yL, zS, 'stone', { nav: false });
     solids.box(-L.apseR, -0.5, L.apseZ - L.apseR, L.apseR, yL, zN, 'stone', { nav: false });
@@ -69,6 +110,14 @@ export function buildLibrary(W) {
     }), fS.m());
     mesh.place(roseWindow({ R: 4.2, N: 12, d: 0.3 }), M(0, 17.2, -43));
     W.light('window', null, 0, 17.2, -43.8, [0, 0, -1], Z);
+    // canopied founders' statues flanking the rose, above the cloister roof
+    {
+      const niche = canopyNiche({ w: 1.15, h: 2.9, depth: 0.72 });
+      for (const [x, pose] of [[-6.4, 'book'], [6.4, 'lantern']]) {
+        mesh.place(niche, M(x, 13.7, -42.0));
+        W.prop('statue_scholar', x, 13.7, -42.0 + 0.38, 0, 'cloister', { pose }, 1.2);
+      }
+    }
     // portal (cloister side) and inner arch
     mesh.place(archivolt({ s: 3.4, r: 1.9, orders: 3, jamb: 3.4 + (yL - yW), step: 0.2, roll: 0.22, depth: 0.22 }), fS.m(xa, 0, 1.02));
     mesh.place(archivolt({ s: 3.4, r: 1.9, orders: 2, jamb: 3.4, step: 0.2, roll: 0.22, depth: 0.2 }), M(0, yL, zS - 0.02, PI));
@@ -180,8 +229,10 @@ export function buildLibrary(W) {
     const bal = balustrade({ len: 4.2, h: 1.05, t: 0.22 });
     const avG = archivolt({ s: 5.1, r: L.arcRise, orders: 2, roll: 0.24, depth: 0.2, step: 0.2 });
     const avGal = archivolt({ s: 4.2, r: L.galRise, orders: 1, jamb: L.galSpring - yG, roll: 0.2, depth: 0.18 });
-    const clere = traceryWindow({ w: 3.0, hs: 4.8, r: 1.9, lights: 2 });
+    const clere = traceryWindow({ w: 3.0, hs: 4.8, r: 1.9, lights: 3 });
     const hoodC = hoodMould({ s: 3.0, r: 1.9, off: 0.12 });
+    // paired colonettes with foliate capitals in every gallery-opening reveal
+    const revealSh = column({ h: L.galSpring - yG, r: 0.085, shafts: 0, baseH: 0.28, capH: 0.32, segs: 6, octBase: false, foliate: true });
     const oath = ['banner_lantern', 'banner_thorn', 'banner_deep'];
     for (const s of [-1, 1]) {
       const f = s > 0 ? new Frame(px, L.arcSpring, zS, PI / 2) : new Frame(-px, L.arcSpring, zN, -PI / 2);   // local +z = aisle side
@@ -194,6 +245,7 @@ export function buildLibrary(W) {
         mesh.place(avGal, f.m(x, yG - L.arcSpring, -aT / 2 - 0.01, PI));
         mesh.place(avGal, f.m(x, yG - L.arcSpring, aT / 2 + 0.01));
         mesh.place(bal, f.m(x - 2.1, yG - L.arcSpring, 0));
+        for (const t of [-1, 1]) for (const q of [-0.2, 0.2]) mesh.place(revealSh, f.m(x + t * (2.1 - 0.095), yG - L.arcSpring, q));
         mesh.place(clere, f.m(x, 16.2 - L.arcSpring, 0));
         mesh.place(hoodC, f.m(x, 21.0 - L.arcSpring, -aT / 2, PI));
         mesh.place(hoodC, f.m(x, 21.0 - L.arcSpring, aT / 2));
@@ -228,21 +280,22 @@ export function buildLibrary(W) {
   {
     const vp = new Part();
     for (let k = 0; k < 8; k++) {
-      ribVault(vp, { x0: -xn, x1: xn, z0: zp(k + 1), z1: zp(k), ys, rise, webMat: 'plaster_wall', ribMat: 'stone_trim', bossMat: 'metal_gold_leaf', n: 6, ribs: { tz0: true, tz1: k === 0, wx0: true, wx1: true }, ribW: 0.3, ribD: 0.32, boss: 0.55 });
+      ribVault(vp, { x0: -xn, x1: xn, z0: zp(k + 1), z1: zp(k), ys, rise, webMat: 'plaster_wall~f', ribMat: 'stone_trim~f', bossMat: 'metal_gold_leaf~f', n: 6, ribs: { tz0: true, tz1: k === 0, wx0: true, wx1: true }, ribW: 0.3, ribD: 0.32, boss: 0.55 });
       for (const s of [-1, 1]) {
         if (STAIR.includes(k)) continue;
         ribVault(vp, {
-          x0: s > 0 ? xa : -xi, x1: s > 0 ? xi : -xa, z0: zp(k + 1), z1: zp(k), ys: L.aisleSpring, rise: L.aisleRise, webMat: 'plaster_wall', ribMat: 'stone_trim', bossMat: 'stone_trim',
+          x0: s > 0 ? xa : -xi, x1: s > 0 ? xi : -xa, z0: zp(k + 1), z1: zp(k), ys: L.aisleSpring, rise: L.aisleRise, webMat: 'plaster_wall~f', ribMat: 'stone_trim~f', bossMat: 'stone_trim~f',
           n: 5, ribs: { tz0: true, tz1: k === 0 || STAIR.includes(k - 1), wx0: true, wx1: true }, ribW: 0.22, ribD: 0.22, boss: 0.3,
         });
       }
     }
-    // ridge rib along the crown
-    vp.acc('stone_trim').sweep(rib(0.26, 0.26), [[0, ys + rise - 0.02, zS], [0, ys + rise - 0.02, zN]], [1, 0, 0], { nDown: true, capStart: true, capEnd: true });
+    // ridge rib along the crown (vaults sit under the slate roof, which casts
+    // the moon shadow, so the vault surfaces themselves go in fine buckets)
+    vp.acc('stone_trim~f').sweep(rib(0.26, 0.26), [[0, ys + rise - 0.02, zS], [0, ys + rise - 0.02, zN]], [1, 0, 0], { nDown: true, capStart: true, capEnd: true });
     // apse half-vault: five cells + ribs to a gilded boss
     const R = xn, cz = L.apseZ;
     const V = (k) => { const th = PI - (k * PI) / 5; return [Math.cos(th) * R, cz - Math.sin(th) * R]; };
-    const web = vp.acc('plaster_wall'), Rb = vp.acc('stone_trim');
+    const web = vp.acc('plaster_wall~f'), Rb = vp.acc('stone_trim~f');
     for (let k = 0; k < 5; k++) {
       const [ax, az] = V(k), [bx, bz] = V(k + 1);
       const P = (u, v) => {
@@ -258,7 +311,7 @@ export function buildLibrary(W) {
         Rb.sweep(rib(0.3, 0.32), pts, [-dz / l, 0, dx / l], { nDown: true, capStart: true, capEnd: true });
       }
     }
-    const B = vp.acc('metal_gold_leaf'), yb = ys + rise, b = 0.6;
+    const B = vp.acc('metal_gold_leaf~f'), yb = ys + rise, b = 0.6;
     B.lathe([[0, yb - b * 0.9], [b * 0.55, yb - b * 0.75], [b * 0.85, yb - b * 0.4], [b, yb - b * 0.1], [b * 0.7, yb + 0.02], [0, yb + 0.02]], 12, { cx: 0, cz, flat: false });
     mesh.place(vp);
   }
@@ -332,35 +385,60 @@ export function buildLibrary(W) {
       mesh.place(tr, f.m(chord / 2, win.y, -t * 0.45));
       mesh.place(hood, f.m(chord / 2, win.y + win.hs, -t, PI));
       { const p = f.p(chord / 2, win.y + win.hs * 0.6, -t * 0.45), dn = f.d(0, 0, 1); W.light('window', null, p[0], p[1], p[2], [dn[0], 0, dn[2]], Z); }
-      // panelled oak dado + cresting inside
-      const dado = new Part();
-      dado.acc('wood_oak_carved').box(0.15, yL, 0, chord - 0.15, 3.3, 0.12, 1);
-      dado.acc('wood_dark').box(0.1, 3.3, -0.02, chord - 0.1, 3.5, 0.22);
-      for (let i = 1; i < 5; i++) dado.acc('wood_dark').box(0.15 + (i * (chord - 0.3)) / 5 - 0.05, yL + 0.1, 0.12, 0.15 + (i * (chord - 0.3)) / 5 + 0.05, 3.25, 0.16);
-      mesh.place(dado, f.m());
+      // blind arcade with a stone bench (sedilia) below the sills
+      mesh.place(blindArcade({ len: chord - 0.3, h: 2.72, n: 3 }), f.m(0.15, yL, 0));
+      { const p = f.p(chord / 2, yL, 0.25); solids.obox(p[0], yL + 0.23, p[2], chord - 0.3, 0.46, 0.5, ry, 'stone', { cover: 'low', zone: Z }); }
       const c = f.p(chord / 2, H / 2, -t / 2);
       solids.obox(c[0], H / 2, c[2], chord + 0.6, H, t, ry, 'stone');
       if (k > 0) {
         const [vx, vz] = V(k, R - 0.16);
         mesh.place(sh, M(vx, yL, vz));
+        // canopied statue niche on the shaft between two lancets, facing the dais
+        const [nx, nz] = V(k, R - 0.3), th = PI - (k * PI) / 5;
+        const fy = Math.atan2(-Math.cos(th), Math.sin(th));
+        mesh.place(canopyNiche({ w: 1.0, h: 2.45, depth: 0.6, back: false }), M(nx, 5.2, nz, fy));
+        const [sx2, sz2] = V(k, R - 0.64);
+        W.prop('statue_scholar', sx2, 5.2, sz2, fy, Z, { pose: k % 2 ? 'book' : 'lantern' }, 0.95);
+        // iron torch on the shaft below each niche: warm light on the blind
+        // arcade and the statues above
+        const [tx, tz] = V(k, R - 0.32), [lx2, lz2] = V(k, R - 0.56);
+        W.prop('sconce_torch', tx, 3.0, tz, fy, Z);
+        W.light('sconce', null, lx2, 3.0, lz2, [Math.sin(fy), 0, Math.cos(fy)], Z);
         const [ox, oz] = V(k, R + t / Math.cos(PI / 10) - 0.05);
-        const th = PI - (k * PI) / 5;
         mesh.place(bt, M(ox, 0, oz, Math.atan2(Math.cos(th), -Math.sin(th))));
       }
     }
-    // dais: four concentric steps (addMesh colliders)
+    // dais: four concentric steps (addMesh colliders) — polished marble
+    // risers ruled by brass fillets under bull-nosed treads, brass rings and
+    // rune dashes on the treads, a compass medallion on the top under the orrery
     const d = L.dais;
+    const Tr = mesh.acc('stone_trim'), Dk = mesh.acc('stone_column'), Fl = mesh.acc('stone_floor_flag');
+    const Bf = mesh.acc('metal_brass~f'), Df = mesh.acc('stone_ashlar_dark~f');
     for (let i = 0; i < 4; i++) {
-      const top = yL + d.step * (i + 1);
-      mesh.acc('stone_trim').lathe([[d.r[i], yL], [d.r[i], top]], 48, { cx: 0, cz: d.z, flat: false });
-      mesh.acc(i === 3 ? 'stone_marble_checker' : 'stone_floor_flag').disc(d.r[i], top, 48, 1, { cx: 0, cz: d.z });
+      const r = d.r[i], y0 = yL + d.step * i, top = yL + d.step * (i + 1), rn = i < 3 ? d.r[i + 1] : 0;
+      Tr.lathe([[r + 0.03, y0], [r + 0.03, y0 + 0.05], [r, y0 + 0.06]], 64, { cx: 0, cz: d.z, flat: false });
+      Dk.lathe([[r, y0 + 0.06], [r, top - 0.07]], 64, { cx: 0, cz: d.z, flat: false });
+      Tr.lathe([[r, top - 0.07], [r + 0.045, top - 0.055], [r + 0.06, top - 0.03], [r + 0.045, top - 0.006], [r - 0.02, top]], 64, { cx: 0, cz: d.z, flat: false });
+      Fl.lathe([[r - 0.02, top], [rn, top]], 64, { cx: 0, cz: d.z, flat: false });
+      const nP = Math.round((2 * PI * r) / 0.62);
+      for (let j = 0; j < nP; j++) {
+        const a = (j / nP) * PI * 2;
+        Bf.obox(Math.cos(a) * (r + 0.008), (y0 + top) / 2, d.z + Math.sin(a) * (r + 0.008), 0.04, top - y0 - 0.14, 0.03, PI / 2 - a);
+      }
+      if (i < 3) {
+        Bf.lathe([[rn + 0.2, top + 0.006], [rn + 0.16, top + 0.006]], 64, { cx: 0, cz: d.z, flat: false });
+        if (i === 1) for (let j = 0; j < 40; j++) {
+          const a = (j / 40) * PI * 2, rr = rn + 0.34;
+          Df.obox(Math.cos(a) * rr, top + 0.002, d.z + Math.sin(a) * rr, j % 4 === 0 ? 0.04 : 0.025, 0.008, j % 4 === 0 ? 0.2 : 0.12, PI / 2 - a + (j % 2 ? 0.3 : -0.3));
+        }
+      }
       const col = new Acc(256);
       col.lathe([[d.r[i], yL - 0.05], [d.r[i], top], [0, top]], 32, { cx: 0, cz: d.z, flat: true });
       solids.mesh(col, 'stone');
     }
     const top = yL + d.step * 4;
-    mesh.acc('metal_brass').lathe([[2.05, top + 0.004], [1.9, top + 0.004]], 48, { cx: 0, cz: d.z, flat: false });
-    mesh.acc('metal_brass').lathe([[2.62, top + 0.004], [2.55, top + 0.004]], 48, { cx: 0, cz: d.z, flat: false });
+    mesh.acc('stone_column').lathe([[d.r[3] - 0.02, top], [0, top]], 64, { cx: 0, cz: d.z, flat: false });
+    mesh.place(floorMedallion({ r: 2.7, star: 'metal_gold_leaf' }), M(0, top, d.z));
   }
 
   // ======================================================= exterior roofs
@@ -472,11 +550,6 @@ export function buildLibrary(W) {
     }
     W.prop('orrery', 0, yL + d.step * 4, d.z, 0, Z, { radius: 2.2 });
     W.navBlock(-1.7, d.z - 1.7, 1.7, d.z + 1.7, yL + d.step * 4, yL + d.step * 4 + 3, { round: 1.6, cover: 'high', zone: Z });
-    for (const s of [-1, 1]) {
-      const x = s * 5.2, z = L.apseZ - 4.9;
-      W.prop('statue_scholar', x, yL, z, Math.atan2(-x, -(z - L.apseZ)) + PI, Z, { plinth: 1.0 });
-      W.navBlock(x - 0.8, z - 0.8, x + 0.8, z + 0.8, yL, yL + 3.2, { cover: 'high', zone: Z });
-    }
     for (const [x, y, z, ry] of [[xn - 0.2, 19.5, zS - 0.3, -PI / 4], [-xn + 0.2, 19.5, zS - 0.3, PI / 4], [xi - 0.3, 13.6, zN + 0.3, -PI * 0.75], [-xi + 0.3, 13.6, zS - 0.3, PI * 0.25], [xi - 0.3, 3.6, zS - 0.3, -PI / 4]]) {
       W.prop('cobweb', x, y, z, ry, y > 6.8 && Math.abs(x) > xa ? ZG : Z);
     }
