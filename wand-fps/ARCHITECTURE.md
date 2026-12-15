@@ -388,3 +388,26 @@ env 샷(`env_*`)은 architecture가 만들고 `items`에 materials·lighting·sk
    병합 충돌이 나면 자기 소유 파일만 자기 쪽으로 해결한다. 강제 옵션(`--force`, `reset --hard`, `branch -D`) 금지.
 5. 스크린샷은 git에 넣지 않는다(`shots/`, `review/`는 제외 목록). 임시 캡처는 `shots/<item>/tmp-*`에 두고 끝나면 지운다.
 6. 성능: 반복 소품은 인스턴싱, 텍스처는 2048 이하 권장, 프로그램 수를 늘리는 머티리얼 변형 자제.
+
+---
+
+## 9. 레퍼런스 이미지 (`reference/`, git 제외)
+
+`wand-fps/reference/`에는 사용자가 제공한 공식 마케팅 이미지 6장이 있다. **절대 커밋하지 않는다**(`.gitignore`에 등록). 메인 체크아웃에만 있으므로 절대 경로 `/home/user/yemo_plan/wand-fps/reference/`로 읽는다.
+
+| 파일 | 출처 | 비교 용도 |
+|---|---|---|
+| `hl_grand_staircase_interior__1000058040.jpg` | Hogwarts Legacy | 실내 고딕 건축, 석재·장식 밀도, 따뜻한 화염광과 창문 빛줄기 |
+| `hl_night_fog_forest_creature__1000058039.jpg` | Hogwarts Legacy | 밤 안개·대기 원근, 청록 밤 색조, 크리처 실루엣 |
+| `hl_dungeon_creature_combat__1000058038.jpg` | Hogwarts Legacy | 크리처 전투, 석재 바닥 디테일, 어두운 실내 조명 |
+| `cod_fog_exterior_silhouettes__1000058037.jpg` | Call of Duty: Modern Warfare 4 | 볼류메트릭 안개, 역광 실루엣, 대기 산란 |
+| `cod_night_fire_soldier__1000058036.jpg` | Call of Duty: Modern Warfare 4 | 화염·불티 VFX, 야간 대비, 장비 재질 디테일 |
+| `cod_dark_interior_material_detail__1000058035.jpg` | Call of Duty: Modern Warfare 4 | 어두운 실내 조명, 천·금속 재질 디테일 |
+
+규칙:
+1. **품질 기준선일 뿐, 블라인드 페어가 아니다.** 우리 라운드 간 A/B만 블라인드로 비교한다.
+2. 이미지들은 3인칭·시네마틱 카메라다. **카메라 각도, 구도, 피사계 심도, 시간대, 등장인물은 무시**하고, 비슷한 거리에서의 재질 풍부함·조명·안개·VFX·디테일 밀도만 비교한다.
+3. 우리 1인칭 카메라를 바꾸거나 플레이어 몸을 보이게 추가하지 않는다.
+4. 레퍼런스의 문장(crest)·문장학(heraldry)·건축 디자인·캐릭터를 재현하지 않는다. 텍스처로 쓰지 않는다(픽셀 샘플링·트레이싱 포함 금지).
+5. 1인칭 뷰모델·손·반동·HUD는 이미지가 아니라 최신 Call of Duty에 대한 지식과 비교한다.
+6. 파일이 없으면 비평가는 결과에 `referencesMissing: true`로 보고한다(오케스트레이터가 사용자에게 재첨부 요청).
