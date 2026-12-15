@@ -102,7 +102,10 @@ export function fountain(k, p, rng, env) {
     k.fxQuad('water', mat(Math.sin(a) * (Ru + 0.05), yu + 0.25, Math.cos(a) * (Ru + 0.05), a, 0, PI, 0.3, yu + 0.25 - (yb + 0.41), 1), 0.8);
   }
   k.fxQuad('ripple', flatQuad(0, yb + 0.42, 0, 2.2, 2.2), 0.8);
-  // colliders: rim as 8 OBB segments + pool floor + central pier
+  // colliders: rim as 8 OBB segments + pool floor + central pier.
+  // The overhanging middle bowl has NO collider on purpose: anything that ends
+  // up inside the basin under it (an enemy shattering there, ragdoll parts)
+  // would start inside the slab and be launched by the depenetration.
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU;
     k.pushT(0, 0, 0, a);
@@ -111,7 +114,6 @@ export function fountain(k, p, rng, env) {
   }
   k.col(-Ri, 0, -Ri, Ri, 0.1, Ri, 'stone', null);
   k.col(-0.62, 0, -0.62, 0.62, yu + 0.3, 0.62, 'stone', 'high');
-  k.col(-Rb, yb, -Rb, Rb, yb + 0.46, Rb, 'stone', null);
 }
 
 // ==================================================================== well
