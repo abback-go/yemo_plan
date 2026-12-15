@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Critic-round capture + BLIND A/B pairs.
-//   node tools/review.mjs --item <item> --round <N> --swap <0|1> [--shots a,b]
+//   node tools/review.mjs --item <item> --round <N> --swap <0|1> [--shots a,b] [--jobs N] [--timeout ms]
 // 1. captures every shot tagged <item> into SHOTS_ROOT/<item>/r<N>/
 // 2. if r<N-1> exists, writes REVIEW_ROOT/<item>/r<N>/<shot>/{A.png,B.png,pair.png}
 //    swap=0: A=previous round, B=this round; swap=1: A=this round, B=previous.
@@ -30,7 +30,7 @@ if (item === 'audio') {
   errors = Object.entries(r.report).filter(([, v]) => v.error).map(([k, v]) => ({ shot: k, error: String(v.error).split('\n')[0] }));
   for (const f of fs.readdirSync(out)) if (f.endsWith('.spec.png')) fs.renameSync(path.join(out, f), path.join(out, f.replace('.spec.png', '.png')));
 } else {
-  res = await captureShots({ items: list(a.shots) ? null : [item], shots: list(a.shots), out, jobs: +(a.jobs || 1) });
+  res = await captureShots({ items: list(a.shots) ? null : [item], shots: list(a.shots), out, jobs: +(a.jobs || 1), timeout: +(a.timeout || 1200000) });
   errors = res.filter((r) => r.error).map((r) => ({ shot: r.name, error: r.error.split('\n')[0] }));
 }
 
