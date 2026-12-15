@@ -13,8 +13,8 @@
 // by ctx.lighting.sampleAt(eye) with readability floors; procedural PMREM
 // environment for metal / crystal reflections. Light count never changes.
 import * as THREE from 'three';
-import { buildHand, buildSleeve, POSES, lerpPose, copyPose } from './hands.js';
-import { buildWand, buildStaff, buildFocus } from './implements.js';
+import { buildHand, buildSleeve, POSES, lerpPose, copyPose, solveGrip, mirrorGrip, measureGrip } from './hands.js';
+import { buildWand, buildStaff, buildFocus, WAND_GRIP, STAFF_GRIP } from './implements.js';
 import { buildViewmodelTextures } from './textures.js';
 import { SpriteBatch, spriteMaterial, SPR } from '../spells/sprites.js';
 
@@ -39,13 +39,20 @@ const S1 = () => ({ x: 0, v: 0 });
 // pos = pivot (grip) position in view space, rot = [pitch, yaw, roll] (YXZ).
 // Hand grips: in implement space, forearm (= hand +Z), back (= hand +Y) and a
 // hand-space contact point `channel` that lands on implement point `at`.
+/** Shaft direction (toward the implement tip) in right-hand space: across the palm, `deg` toward the fingers. */
+function oblique(deg, y = 0) { const a = (deg * Math.PI) / 180; return [-Math.cos(a), y, -Math.sin(a)]; }
 const CFG = {
   firefly: {
-    grip: [0, 0, 0.03],
+    grip: [0, 0, 0],
     hip: { pos: [0.135, -0.16, -0.34], rot: [0.27, 0.27, -0.12] },
     ads: { pos: [0.07, -0.105, -0.28], rot: [0.15, 0.16, -0.05] },
     sprint: { pos: [-0.04, -0.06, 0.05], rot: [-0.75, 0.4, 0.45] },
-    right: { pose: 'gripWand', axis: [-0.27, 0.06, -0.96], channel: [-0.03, -0.021, -0.074], at: [0, 0, 0.03], backView: [0.78, 0.58, 0.15] },
+    // diagonal power grip: the shaft enters at the thumb / index web, runs through the closed
+    // fist (palm above, curled fingers below) and leaves at the pinky heel, pommel against the heel
+    right: {
+      solve: { rc: WAND_GRIP.rc, dir: oblique(25, 0.08), through: [0, -0.067], cup: 0.25, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } },
+      at: [0, 0, 0], forearmView: [0.42, -0.55, 0.72],
+    },
     left: {
       free: true, pose: 'ember',
       // off-hand rests low with a mote of light cupped in loosely curled fingers
@@ -60,8 +67,13 @@ const CFG = {
     hip: { pos: [0.14, -0.175, -0.26], rot: [0.03, 0.05, -0.04] },
     adsSight: [0, 0, -0.36], adsRot: [0, 0, 0],
     sprint: { pos: [-0.12, -0.02, 0.06], rot: [0.3, 0.95, 0.62] },
-    right: { pose: 'gripStaff', axis: [-0.62, 0, -0.78], channel: [-0.004, -0.03, -0.068], at: [0, 0, 0], forearmView: [0.3, -0.7, 0.65] },
+    right: {
+      solve: { rc: STAFF_GRIP.rc, dir: oblique(25, 0.05), through: [0, -0.07], cup: 0.18, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } },
+      at: [0, 0, 0], forearmView: [0.3, -0.7, 0.65],
+    },
     left: {
+      // support hand: the same solved power grip (mirrored) on the thinner fore-shaft
+      solve: { rc: 0.0142, dir: oblique(25, 0.05), through: [0, -0.07], cup: 0.18, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } },
       attach: { axis: [0.62, 0, -0.78], channel: [0.004, -0.03, -0.068], at: [0, 0, -0.43], backView: [-0.75, -0.6, 0.2] },
       // ADS: palm-up cradle under the staff so the support sleeve drops out of the sight picture
       attachAds: { axis: [0.62, 0, -0.78], channel: [0.004, -0.03, -0.068], at: [0, 0, -0.43], backView: [-0.35, -0.9, 0.2] },
@@ -321,7 +333,24 @@ export function createViewmodel(ctx, W) {
     I.group.visible = false;
     I.group.position.fromArray(CFG[id].grip).negate();
     pivot.add(I.group);
-    I.gripR = CFG[id].right.forearm ? handInImpl(CFG[id].right) : new THREE.Matrix4();
+    // one solved grip per implement, used by every animation state (the right hand is parented to the implement)
+    const RC = CFG[id].right;
+    if (RC.solve) {
+      const G = solveGrip(RC.solve);
+      I.gripSolve = G;
+      POSES['grip_' + id] = G.pose;
+      RC.pose = 'grip_' + id;
+      RC.axis = G.axis.toArray(); RC.channel = G.point.toArray();
+    }
+    const LC = CFG[id].left;
+    if (LC.solve) {
+      const GL = mirrorGrip(solveGrip(LC.solve));
+      I.gripSolveL = GL;
+      POSES['gripL_' + id] = GL.pose;
+      LC.pose = 'gripL_' + id;
+      for (const a of [LC.attach, LC.attachAds]) if (a) { a.axis = GL.axis.toArray(); a.channel = GL.point.toArray(); }
+    }
+    I.gripR = RC.forearm || RC.backHint ? handInImpl(RC) : new THREE.Matrix4();
     if (CFG[id].left.attach) I.attachL = handInImpl(CFG[id].left.attach);
     if (CFG[id].left.attachAds) I.attachLAds = handInImpl(CFG[id].left.attachAds);
     if (CFG[id].left.stroke) I.strokeL = handInImpl(CFG[id].left.stroke);
@@ -608,15 +637,64 @@ export function createViewmodel(ctx, W) {
     lights(t, C, I);
     // ---- glows, pips, runes, flash
     effects(t, dt, C, I, def, slot, ads, r, reloadU, reloadW, G);
-    // ---- debug: look at the rig from another view-space point (lookdev shots only)
+    // ---- debug: look at the rig from another point (lookdev shots only). space: 'rig' (view
+    // space, default) | 'handR' | 'handL' (hand-local: wrist origin, fingers -Z, back +Y).
+    // solo: 'right' | 'left' hides the other arm (hand + sleeve) so a close-up reads cleanly
+    const solo = out.debugView && out.debugView.solo;
+    handL.mesh.visible = sleeveL.visible = solo !== 'right';
+    handR.mesh.visible = sleeveR.visible = solo !== 'left';
     if (out.debugView) {
       const d = out.debugView;
-      vmCam.position.set(d.eye[0], d.eye[1], d.eye[2]).applyMatrix4(rig.matrixWorld);
-      vmCam.up.copy(camUp);
-      vmCam.lookAt(wTmp.set(d.target[0], d.target[1], d.target[2]).applyMatrix4(rig.matrixWorld));
+      const ref = d.space === 'handR' ? handR.mesh.matrixWorld : d.space === 'handL' ? handL.mesh.matrixWorld : rig.matrixWorld;
+      vmCam.position.set(d.eye[0], d.eye[1], d.eye[2]).applyMatrix4(ref);
+      if (d.up) vmCam.up.set(d.up[0], d.up[1], d.up[2]).transformDirection(ref);
+      else vmCam.up.copy(camUp);
+      vmCam.lookAt(wTmp.set(d.target[0], d.target[1], d.target[2]).applyMatrix4(ref));
       if (d.fov && vmCam.fov !== d.fov) { vmCam.fov = d.fov; vmCam.updateProjectionMatrix(); }
       vmCam.updateMatrixWorld();
+      if (d.light) lookdevLights(d.light);
+      vmCam.up.set(0, 1, 0);
     }
+  }
+
+  /** Lookdev: re-aim the existing key / rim lights relative to the debug camera (no new lights). */
+  const _dr = V(), _du = V(), _df = V(), _dp = V();
+  function lookdevLights(L) {
+    _dr.setFromMatrixColumn(vmCam.matrixWorld, 0); _du.setFromMatrixColumn(vmCam.matrixWorld, 1); _df.setFromMatrixColumn(vmCam.matrixWorld, 2).negate();
+    _dp.copy(vmCam.position);
+    // key: above-left of the camera, rim: behind the subject from the upper right
+    key.position.copy(_dp).addScaledVector(_du, 2.2).addScaledVector(_dr, -1.6).addScaledVector(_df, 0.8);
+    key.target.position.copy(_dp).addScaledVector(_df, 0.3);
+    key.intensity = L.key ?? 2.6; key.color.setRGB(1.0, 0.96, 0.9);
+    rim.position.copy(_dp).addScaledVector(_df, 4).addScaledVector(_du, 1.5).addScaledVector(_dr, 1.2);
+    rim.target.position.copy(_dp).addScaledVector(_df, 0.3);
+    rim.intensity = L.rim ?? 2.2;
+    hemi.color.setRGB(0.42, 0.46, 0.58).multiplyScalar(L.fill ?? 1); hemi.groundColor.setRGB(0.12, 0.1, 0.085).multiplyScalar(L.fill ?? 1);
+    key.updateMatrixWorld(); key.target.updateMatrixWorld(); rim.updateMatrixWorld(); rim.target.updateMatrixWorld();
+  }
+
+  /**
+   * CPU check of the current right-hand grip (and the staff support hand): the shaft is taken from the
+   * implement's own axis through the hand's actual transform, then the skinned hand is measured (mm).
+   */
+  const _gi = new THREE.Matrix4(), _gc = V(), _gd = V();
+  function gripReport(which = 'right') {
+    const I = imps[st.id];
+    const hand = which === 'left' ? handL : handR;
+    const solved = which === 'left' ? I.gripSolveL : I.gripSolve;
+    if (!solved) return null;
+    if (which === 'right') _gi.copy(handR.mesh.matrix).invert();       // implement -> hand
+    else {
+      // left hand lives under body; express the implement axis in its local frame
+      I.group.updateMatrixWorld(true); handL.mesh.updateMatrixWorld(true);
+      _gi.copy(handL.mesh.matrixWorld).invert().multiply(I.group.matrixWorld);
+    }
+    const at = which === 'left' ? CFG[st.id].left.attach.at : CFG[st.id].right.at;
+    _gc.fromArray(at).applyMatrix4(_gi);
+    _gd.set(0, 0, -1).transformDirection(_gi);
+    const m = measureGrip(hand, _gc, _gd, solved.rc);
+    m.id = st.id; m.hand = which; m.solver = solved.fit;
+    return m;
   }
 
   // left hand: free pose (wand) or implement attachment, blended with gestures / reload
@@ -931,7 +1009,7 @@ export function createViewmodel(ctx, W) {
 
   const out = {
     setWeapon, onFire, onDry, onReload, onEquipment,
-    muzzleWorld, handWorld, flash01, tick, frame, start,
+    muzzleWorld, handWorld, flash01, tick, frame, start, gripReport,
     rig, hands: { right: handR, left: handL }, implements: imps, materials: M, config: CFG,
     /** Lookdev only: { eye:[x,y,z], target:[x,y,z], fov? } in view space; null = normal. */
     debugView: null,
