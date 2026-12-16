@@ -1,0 +1,250 @@
+{
+ "V": {
+  "status": {
+   "materials": "paused-after-fix-r1",
+   "lighting": "stopped-at-fix-r1",
+   "sky": "stopped-at-fix-r1",
+   "post": "stopped-at-fix-r1"
+  },
+  "A_resumeFromRunId": {
+   "resumeFromRunId": "wf_21c54b7c-5b6",
+   "args": {
+    "lane": "V",
+    "items": [
+     "materials",
+     "lighting",
+     "sky",
+     "post"
+    ],
+    "serialFix": true,
+    "maxRounds": 8,
+    "stopAfterRound": 8
+   }
+  },
+  "B_fresh": {
+   "args": {
+    "lane": "V",
+    "items": [
+     "materials",
+     "lighting",
+     "sky",
+     "post"
+    ],
+    "serialFix": true,
+    "maxRounds": 8,
+    "stopAfterRound": 8,
+    "start": {
+     "materials": {
+      "round": 2,
+      "needCapture": false,
+      "history": [
+       {
+        "round": 1,
+        "newScore": 4.5,
+        "oldScore": null,
+        "pref": "single",
+        "wowed": false,
+        "referencesMissing": false,
+        "verdict": "재질은 AAA가 아니고, 2015년 전후 Unity 인디 수준(4~5점)이다. PBR 기본 반응(황동 구의 색 입힌 반사, 대리석의 촛불 반사, 금속과 비금속 구분)은 맞지만 그 위에 시간이 쌓인 흔적, 즉 오염·얼룩·마모·습기가 전혀 없다. 석재 블록은 인접 블록끼리 밝기 차이가 약 2%여서 벽 전체가 한 장의 벽지처럼 보이고, 모서리 칩 패턴도 블록마다 똑같이 반복된다. 자갈 바닥은 픽셀 2개 두께의 검은 외곽선에 푸른 빛이 도는 보로노이 셀이라 카툰 셰이딩처럼 읽힌다. 스테인드글라스는 같은 메달리온을 랜싯 하나에 11번씩 찍어 놓은 흰 바탕 타일이라 욕실 타일처럼 보이고, 먼 거리에서는 심하게 깜빡인다. 대리석 체커의 결은 번개 무늬 같고, 잔디와 이끼는 가장자리가 딱딱한 다각형 평면 카드에 불과하다. Hogwarts Legacy 대계단의 조각 석재와 CoD의 그라임·마모 밀도와 비교하면 같은 거리에서 디테일 밀도가 한 자릿수 배 낮다.",
+        "top": [
+         "[critical] mat_closeup_wall, env_cloister_walk, env_library_gallery, env_courtyard_hero: Ashlar stone has almost no block-to-block albedo or roughness variation and no macro grime. Walls read as one uniform repeated texture, with no ground-contact dirt, water streaks under ledges, or soot above torches.",
+         "[critical] mat_closeup_floor, env_courtyard_gate, env_courtyard_hero: Cobblestones read as cel-shaded cartoon. Every Voronoi cell has a uniform black outline, the stones are tinted saturated periwinkle, every stone has the same dome profile, there is no parallax, and at grazing angles they look painted on.",
+         "[major] env_library_dais, env_courtyard_hero, env_library_gallery, mat_closeup_wall: The stained glass is a single lantern-medallion tile stamped in a grid on a near-white background, identical on every window. At distance it aliases into shimmering RGB noise.",
+         "[major] env_library_dais, env_library_nave, env_library_gallery: Checker marble veins look like electric lightning: thin, uniform-width, high-contrast lines at the same density on every dark tile. There are no grout joints and no traffic wear along the aisle.",
+         "[major] mat_closeup_floor, env_cloister_garth: Grass and moss patches are flat cards with hard polygonal outlines. They have no height blend, no fuzz/sheen shading, and the moss simply tints the cobble pattern underneath."
+        ],
+        "checklist": [
+         {
+          "check": "Capture completed for all shots without errors",
+          "pass": true,
+          "evidence": "review.mjs JSON returned errors=[] and 10 singles. Worktree was created and removed cleanly."
+         },
+         {
+          "check": "No late shader program compiles (no hitching from materials)",
+          "pass": true,
+          "evidence": "lateProgramCompiles=0 on all 10 shots, programs 50-52."
+         },
+         {
+          "check": "Metal vs dielectric PBR separation readable",
+          "pass": true,
+          "evidence": "mat_lineup brass spheres (720-830, 360-410) show tinted metallic specular. Wood and stone spheres show untinted highlights."
+         },
+         {
+          "check": "Material variety in lineup (>=15 distinct)",
+          "pass": true,
+          "evidence": "20 spheres (11 back, 9 front) with distinct albedo and roughness."
+         },
+         {
+          "check": "Per-element albedo variation on modular stone (>=8% between adjacent blocks)",
+          "pass": false,
+          "evidence": "mat_closeup_wall adjacent blocks L=130 vs 133 (about 2%)."
+         },
+         {
+          "check": "Tiling/repetition hidden at 3-15 m",
+          "pass": false,
+          "evidence": "Same stained-glass medallion 11x per lancet across all windows. Same 3 rugs in the nave. Same chip pattern on every block."
+         },
+         {
+          "check": "Ground-contact grime / wear / wetness layers present",
+          "pass": false,
+          "evidence": "No darkening at wall bases (cloister_walk y 480-620), no aisle wear on the marble, no puddles in the night courtyard."
+         },
+         {
+          "check": "No high-frequency shimmer from material textures at distance",
+          "pass": false,
+          "evidence": "Stained glass mean adjacent-pixel luminance diff 17-26 vs stone 2.9-13."
+         },
+         {
+          "check": "Cobble/paving reads as physical relief (no outline/cel look)",
+          "pass": false,
+          "evidence": "Cobble outlines at L p1-p10 = 10-20 vs stone median 53, about 2 px uniform black ring."
+         }
+        ],
+        "fix": {
+         "merged": true,
+         "captured": true,
+         "summary": "materials-r1: 셰이더 기반 월드 노화와 생성기 재작업.\n- `grime.js` 신규: 0.5 m 월드 그라임 맵. 채널은 바닥 높이·하늘 노출·그을음·통행·벽 접합·잔디 피복/높이.\n- 셰이더 노화 항목: 접지 띠·흘림·횃불 그을음·밝은 모서리·접합부 때·통행 마모·손때·틈 이끼·웅덩이·잔디 번짐/흙 전환.\n- 새 uniform `tpGrime`/`tpGround`/`tpMoss`/`tpPOM`/`tpSpill`/`tpAtlas`/`tpVary`는 모두 기존 계열에 들어가 새 프로그램 계열은 없다.\n- 판석·자갈에 POM 12단계 적용(높이는 T1.a).\n- 마름돌: 블록별 명도 ±17 %·색조 계열·정다듬 방향(40 % 매끈)·모서리별 깨짐·모퉁이 박리·균열. `stone_ashlar_dark`는 알베도를 올렸다.\n- 자갈: 탈색 회갈색, 돌별 높이·단면, 모래 줄눈, 접촉 AO.\n- 판석: 조각별 거칠기 0.45–0.8, 6–12 mm 흙 줄눈, 모서리 깨짐.\n- 대리석: 도메인 워프 맥과 후광, 줄눈.\n- 기둥: 0.55 m 드럼 이음, 드럼별 명도.\n- 철: Voronoi 제거, 부식·녹물, 녹은 금속 0.\n- 목재: 옹이·끝면·모서리 마모. 풀: 무리·3색 계열.\n- 스테인드글라스: 4×2 패널 아틀라스. 창(랜싯)·행별로 패널을 고르고 보석 바탕·테두리·납 띠, 대비를 줄인 사용자 밉 적용, 카메라 상대 키로 반짝임 제거.\n- 러그: 4종 아틀라스, 인스턴스별 색상·바램·명도 변화.\n- NOTES.md에 r1 절(그라임 채널, uniform 표, 아틀라스 키 규약, 결정, 한계)을 추가했다.",
+         "knownIssues": [
+          "lighting(타 소유자)의 창 빛 패턴(glass map)은 glass_stained 텍스처를 원 UV로 샘플한다. 그래서 바닥 빛 무늬에 아틀라스 칸이 섞여 보일 수 있다. 아틀라스 키 로직을 lighting 쪽에 반영해야 한다.",
+          "원형 장미창과 소품 행성 구도 glass_stained를 써서 명문/행 패널이 의도와 다르게 들어간다.",
+          "러그 키는 2 m 격자 기준이라 러그 중심이 격자선 ±1 mm 안에 놓이면 디자인이 갈릴 수 있다. 0.377 오프셋 덕분에 현재 레벨에는 해당 사례가 없다.",
+          "텍스처 생성량 증가로 부팅 시간이 늘었다. node 단일 스레드 약 +5 s, --jobs 2 캡처에서 샷당 부팅 약 31 s에서 58–165 s(동시 부하 포함).",
+          "playtest는 cc/sleepy-meitner-qywu0l의 weapons-grip1 병합 이전 트리에서 62/62를 실행했다. 병합 후에는 vite build와 review 캡처만 재실행했다(병합분은 weapons 파일만, 충돌 없음).",
+          "정리 중 오타로 빈 잠금 파일 /home/user/wt.git.lock을 만들었다가 즉시 삭제했다."
+         ]
+        }
+       }
+      ]
+     },
+     "lighting": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "sky": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "post": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     }
+    }
+   }
+  }
+ },
+ "S": {
+  "status": {
+   "architecture": "stopped-at-fix-r1",
+   "ai": "stopped-at-fix-r1",
+   "props": "stopped-at-fix-r1",
+   "vfx": "stopped-at-fix-r1",
+   "movement": "stopped-at-fix-r1",
+   "mission": "stopped-at-fix-r1",
+   "hud": "stopped-at-fix-r1",
+   "audio": "stopped-at-fix-r1"
+  },
+  "A_resumeFromRunId": {
+   "resumeFromRunId": "wf_e6ec553d-bc4",
+   "args": {
+    "lane": "S",
+    "items": [
+     "architecture",
+     "ai",
+     "props",
+     "vfx",
+     "movement",
+     "mission",
+     "hud",
+     "audio"
+    ],
+    "serialFix": false,
+    "maxRounds": 8,
+    "stopAfterRound": 8
+   }
+  },
+  "B_fresh": {
+   "args": {
+    "lane": "S",
+    "items": [
+     "architecture",
+     "ai",
+     "props",
+     "vfx",
+     "movement",
+     "mission",
+     "hud",
+     "audio"
+    ],
+    "serialFix": false,
+    "maxRounds": 8,
+    "stopAfterRound": 8,
+    "start": {
+     "architecture": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "ai": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "props": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "vfx": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "movement": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "mission": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "hud": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     },
+     "audio": {
+      "round": 1,
+      "needCapture": false,
+      "history": []
+     }
+    }
+   }
+  }
+ },
+ "W": {
+  "status": {
+   "weapons": "not-started"
+  },
+  "B_fresh": {
+   "args": {
+    "lane": "W",
+    "items": [
+     "weapons"
+    ],
+    "serialFix": false,
+    "maxRounds": 8,
+    "stopAfterRound": 8
+   }
+  }
+ },
+ "grip": {
+  "A_resumeFromRunId": {
+   "resumeFromRunId": "wf_ce1653bd-247"
+  }
+ }
+}

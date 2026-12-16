@@ -1,0 +1,7 @@
+node_modules
+dist
+shots
+review
+.tmp
+*.log
+reference
