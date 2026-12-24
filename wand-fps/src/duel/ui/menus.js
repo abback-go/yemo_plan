@@ -17,6 +17,8 @@ const rules = (parent, words, cls) => { const k = el('div', cls, parent); el('sp
 export function createMenus(U, S) {
   const { ctx, duel, options } = U;
   const age = () => ctx.time.frameT - S.menuT0;
+  /** Large blurred letters are costly to draw: while they come in they are one picture that only moves. */
+  const comeIn = (n, s) => { css(n, 'willChange', s < 1.1 ? 'transform, opacity' : 'auto'); css(n, 'transform', `scale(${(1 + 0.06 * (1 - easeOutCubic(s / 0.9))).toFixed(4)})`); };
   const pulse = () => 0.68 + 0.32 * (0.5 + 0.5 * Math.cos(ctx.time.frameT * 2.4));
   const act = (name) => S.menuAction(name);
   /** Mouse down does it. A click without a press before it (detail 0) comes from a script or from assistive software. */
@@ -143,7 +145,7 @@ export function createMenus(U, S) {
       L, update(s) {
         fade(bg, smooth(0, 0.55, s));
         fade(t, smooth(0.02, 0.35, s));
-        css(t, 'letterSpacing', `${r2(0.3 + 0.14 * (1 - easeOutCubic(s / 0.9)))}em`);
+        comeIn(t, s);
         fade(orn, smooth(0.1, 0.45, s));
         const w = `${r2(180 * easeOutCubic((s - 0.1) / 0.6))}px`; css(oL, 'width', w); css(oR, 'width', w);
         const e = duel.foe.enemy;
@@ -172,7 +174,7 @@ export function createMenus(U, S) {
         fade(bg, smooth(0, 0.45, s));
         fade(k, smooth(0.02, 0.35, s));
         fade(title, smooth(0.05, 0.45, s));
-        css(title, 'letterSpacing', `${r2(0.14 + 0.1 * (1 - easeOutCubic(s / 0.9)))}em`);
+        comeIn(title, s);
         fade(sub, smooth(0.15, 0.55, s));
         fade(stats, smooth(0.15, 0.5, s));
         const sec = count(s, 0, r.time), tenth = Math.floor(sec * 10 + 1e-6);

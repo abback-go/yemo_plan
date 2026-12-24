@@ -85,9 +85,10 @@ export function createFoeBar(U, A) {
       fade(card, c ? smooth(0.2, 0.75, age) * (1 - smooth(CARD.hold - 0.1, CARD.hold + 0.25, age)) : 0);
       css(orn, 'transform', `scaleX(${r2(c ? easeOutCubic((age - 0.15) / 0.8) : 1)})`);
       fade(name, on);
-      css(name, 'letterSpacing', `${r2(c ? lerp(0.24 + 0.2 * (1 - easeOutCubic(age / 1.1)), 0.24, up) : 0.24)}em`);
-      css(name, 'transform', `translateY(${r2(lerp(126, 0, up))}px) scale(${r2(lerp(1.62, 0.5, up))})`);
-      const draw = c ? easeOutCubic((age - CARD.hold - 0.25) / 0.7) : easeOutCubic(age / 0.3);
+      // large blurred letters are costly to draw: on the way they are one picture that only moves
+      css(name, 'willChange', c && age < CARD.end ? 'transform, opacity' : 'auto');
+      css(name, 'transform', `translateY(${r2(lerp(126, 0, up))}px) scale(${(lerp(1 + 0.05 * (1 - easeOutCubic(age / 1.1)), 0.31, up)).toFixed(4)})`);
+      const draw = c ? easeOutCubic((age - CARD.settle + 0.1) / 0.5) : easeOutCubic(age / 0.3);
       fade(veil, Math.max(c ? smooth(0, 0.4, age) : 0, draw));
       fade(gauge, draw);
       css(gauge, 'transform', `scaleX(${r2(Math.max(0.02, draw))})`);
