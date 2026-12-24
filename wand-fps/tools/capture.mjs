@@ -69,16 +69,19 @@ export async function captureShots({ shots = null, items = null, out, jobs = 1, 
     const sel = selectShots(all, { shots, items });
     if (!sel.length) throw new Error(`no shots matched (shots=${shots} items=${items}); available: ${all.map((s) => s.name).join(', ')}`);
     let idx = 0;
-    const worker = async () => {
-      while (idx < sel.length) {
-        const s = sel[idx++];
-        const r = await captureOne(browser, srv.url, s, out, seed, timeout);
-        results.push(r);
-        if (!quiet) {
-          const m = r.metrics[r.metrics.length - 1] || {};
-          console.log(`${r.error ? 'FAIL' : 'ok  '} ${s.name.padEnd(34)} ${r.seconds.toFixed(1).padStart(6)}s  calls=${m.calls ?? '-'} tris=${m.triangles ?? '-'} progs=${m.programs ?? '-'} late=${m.lateProgramCompiles ?? '-'}${r.error ? '\n     ' + r.error.split('\n')[0] : ''}`);
-        }
+    const one = async (br, s) => {
+      const r = await captureOne(br, srv.url, s, out, seed, timeout);
+      results.push(r);
+      if (!quiet) {
+        const m = r.metrics[r.metrics.length - 1] || {};
+        console.log(`${r.error ? 'FAIL' : 'ok  '} ${s.name.padEnd(34)} ${r.seconds.toFixed(1).padStart(6)}s  calls=${m.calls ?? '-'} tris=${m.triangles ?? '-'} progs=${m.programs ?? '-'} late=${m.lateProgramCompiles ?? '-'}${r.error ? '\n     ' + r.error.split('\n')[0] : ''}`);
       }
+    };
+    // one browser per worker: pages of one browser would serialize on its GPU process
+    const worker = async (_, k) => {
+      const br = k ? await launch({ extra: () => idx < sel.length }) : browser;
+      if (!br) return;
+      try { while (idx < sel.length) await one(br, sel[idx++]); } finally { if (k) await br.close(); }
     };
     await Promise.all(Array.from({ length: Math.max(1, jobs) }, worker));
   } finally {

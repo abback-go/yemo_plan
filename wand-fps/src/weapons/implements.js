@@ -24,74 +24,75 @@ function addPips(g, pips, mat, id) {
 const anchor = (parent, x, y, z, name) => { const o = new THREE.Object3D(); o.position.set(x, y, z); o.name = name; parent.add(o); return o; };
 
 // ===================================================================== wand
+/** Firefly wand handle: wrap core radius (braid ridges add ~0.7 mm) and extent along the axis. */
+export const WAND_GRIP = { r: 0.0074, rc: 0.0079, z0: 0.05, z1: -0.049 };
 export function buildWand(M) {
   const g = new THREE.Group(); g.name = 'vm:firefly';
   const brass = [], wood = [], wrap = [], gem = [];
-  // pommel (brass knob with bead)
+  const GR = WAND_GRIP.r;
+  // pommel: brass knob with a bead, seated against the heel of the hand
   brass.push(lathe([
-    { z: 0.113, r: 0.0005 }, { z: 0.112, r: 0.0055 }, { z: 0.109, r: 0.0095 }, { z: 0.104, r: 0.0123 }, { z: 0.099, r: 0.0124 },
-    { z: 0.095, r: 0.0106 }, { z: 0.0925, r: 0.0098 }, { z: 0.09, r: 0.0114 }, { z: 0.087, r: 0.0118 }, { z: 0.0845, r: 0.0108 }, { z: 0.082, r: 0.0104 },
+    { z: 0.0755, r: 0.0005 }, { z: 0.0748, r: 0.0046 }, { z: 0.0728, r: 0.0083 }, { z: 0.0688, r: 0.0099 }, { z: 0.0645, r: 0.01 },
+    { z: 0.0608, r: 0.0088 }, { z: 0.0586, r: 0.0081 }, { z: 0.0563, r: 0.0093 }, { z: 0.0538, r: 0.0095 }, { z: 0.0516, r: 0.0086 }, { z: 0.0496, r: 0.0081 },
   ], { radial: 28, uTile: 0.04, vTile: 0.04 }));
-  // braided leather grip (helical strap ridges)
+  // braided leather grip (helical strap ridges) the whole width of the fist
   {
     const rings = [];
-    for (let i = 0; i <= 84; i++) { const z = 0.082 - (i / 84) * 0.114; rings.push({ z, r: 0.0101 + 0.0004 * Math.sin((i / 84) * Math.PI) }); }
+    const N = 84, za = WAND_GRIP.z0, zb = WAND_GRIP.z1;
+    for (let i = 0; i <= N; i++) { const z = za + (zb - za) * (i / N); rings.push({ z, r: GR + 0.0003 * Math.sin((i / N) * Math.PI) }); }
     wrap.push(lathe(rings, {
       radial: 28, uTile: 0.06, vTile: 0.06,
-      mod: (th, z, r) => { const ph = th / (Math.PI * 2) + z / 0.0125; const s = Math.abs(Math.sin(ph * Math.PI)); return r + 0.00095 * Math.pow(s, 0.45) - 0.0003; },
+      mod: (th, z, r) => { const ph = th / (Math.PI * 2) + z / 0.0105; const s = Math.abs(Math.sin(ph * Math.PI)); return r + 0.0008 * Math.pow(s, 0.45) - 0.0003; },
     }));
   }
-  // grip collar (brass, beaded)
+  // grip collar (brass, beaded) just past the thumb / index web
   brass.push(lathe([
-    { z: -0.032, r: 0.0108 }, { z: -0.0325, r: 0.0122 }, { z: -0.035, r: 0.0127 }, { z: -0.0375, r: 0.0122 }, { z: -0.039, r: 0.0115 },
-    { z: -0.0405, r: 0.0121 }, { z: -0.0425, r: 0.0121 }, { z: -0.044, r: 0.0113 }, { z: -0.0465, r: 0.0109 }, { z: -0.048, r: 0.0103 },
+    { z: -0.0478, r: 0.0079 }, { z: -0.0484, r: 0.0091 }, { z: -0.0506, r: 0.0097 }, { z: -0.0528, r: 0.0092 }, { z: -0.0542, r: 0.0086 },
+    { z: -0.0556, r: 0.0091 }, { z: -0.0578, r: 0.0091 }, { z: -0.0592, r: 0.0084 }, { z: -0.0614, r: 0.008 }, { z: -0.0628, r: 0.0075 },
   ], { radial: 28, uTile: 0.04, vTile: 0.04 }));
   // carved shaft: tapering walnut with a three-start spiral groove + leaf band
-  const shaftR = (z) => 0.0101 - 0.0034 * smoothstep(-0.048, -0.24, z) + 0.0006 * Math.sin(smoothstep(-0.048, -0.24, z) * Math.PI);
+  const Z0 = -0.062, Z1 = -0.262;
+  const shaftR = (z) => 0.0075 - 0.0026 * smoothstep(Z0, Z1, z) + 0.0005 * Math.sin(smoothstep(Z0, Z1, z) * Math.PI);
   {
     const rings = [];
     const N = 96;
-    for (let i = 0; i <= N; i++) { const z = -0.048 - (i / N) * 0.194; rings.push({ z, r: shaftR(z) }); }
+    for (let i = 0; i <= N; i++) { const z = Z0 - (i / N) * (Z0 - Z1); rings.push({ z, r: shaftR(z) }); }
     wood.push(lathe(rings, {
       radial: 32, uTile: 0.2, vTile: 0.05,
       mod: (th, z, r) => {
         const ph = th / (Math.PI * 2) * 3 + z / 0.034;
         const f = ph - Math.floor(ph) - 0.5;
         const groove = Math.exp(-f * f * 60);
-        // leaf band near the collar
-        const band = smoothstep(-0.05, -0.056, z) * smoothstep(-0.075, -0.069, z);
-        const leaf = band * Math.pow(Math.abs(Math.sin(th * 4 + z * 300)), 3) * 0.0007;
-        return r - 0.0008 * groove * (1 - band) + leaf;
+        const band = smoothstep(Z0 - 0.002, Z0 - 0.008, z) * smoothstep(Z0 - 0.027, Z0 - 0.021, z);
+        const leaf = band * Math.pow(Math.abs(Math.sin(th * 4 + z * 300)), 3) * 0.0006;
+        return r - 0.0007 * groove * (1 - band) + leaf;
       },
     }));
   }
   // tip collar + claw setting
   brass.push(lathe([
-    { z: -0.2395, r: 0.0064 }, { z: -0.24, r: 0.0074 }, { z: -0.2425, r: 0.0078 }, { z: -0.2445, r: 0.0072 }, { z: -0.247, r: 0.0079 }, { z: -0.2505, r: 0.0087 }, { z: -0.252, r: 0.0084 }, { z: -0.2525, r: 0.006 },
+    { z: -0.2595, r: 0.0047 }, { z: -0.26, r: 0.0056 }, { z: -0.2625, r: 0.006 }, { z: -0.2645, r: 0.0055 }, { z: -0.267, r: 0.0061 }, { z: -0.2705, r: 0.0068 }, { z: -0.272, r: 0.0065 }, { z: -0.2725, r: 0.0046 },
   ], { radial: 28, uTile: 0.03, vTile: 0.03 }));
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const p = new THREE.BoxGeometry(0.0016, 0.0013, 0.017);
+    const p = new THREE.BoxGeometry(0.0014, 0.0012, 0.016);
     place(p, { p: [0, 0, -0.008], r: [0, 0, 0] });
-    p.rotateX(0.0);
-    const m = new THREE.Matrix4().makeRotationZ(a).multiply(new THREE.Matrix4().makeTranslation(0.0071, 0, -0.25)).multiply(new THREE.Matrix4().makeRotationY(0.16));
+    const m = new THREE.Matrix4().makeRotationZ(a).multiply(new THREE.Matrix4().makeTranslation(0.0055, 0, -0.27)).multiply(new THREE.Matrix4().makeRotationY(0.16));
     p.applyMatrix4(m);
     brass.push(uvScale(p, 0.3));
   }
   // amber crystal
-  const cr = crystalGeo({ sides: 6, r: 0.0066, z0: -0.249, zMid: -0.263, z1: -0.296, back: 0.004, twist: 0.25 });
-  gem.push(cr);
+  gem.push(crystalGeo({ sides: 6, r: 0.0056, z0: -0.269, zMid: -0.282, z1: -0.316, back: 0.004, twist: 0.25 }));
   // charge gems along the top of the shaft
   const pips = [];
   for (let i = 0; i < 8; i++) {
-    const z = -0.072 - i * 0.0185;
+    const z = -0.088 - i * 0.0185;
     const r = shaftR(z);
-    const s = new THREE.IcosahedronGeometry(0.0021, 0);
+    const s = new THREE.IcosahedronGeometry(0.0019, 0);
     s.scale(1, 0.75, 1.2);
     s.translate(0, r - 0.0002, z);
-    pips.push({ geo: faceted(s), pos: new THREE.Vector3(0, r + 0.0012, z) });
-    // brass bezel ring
-    const ring = new THREE.TorusGeometry(0.0024, 0.0005, 5, 14);
+    pips.push({ geo: faceted(s), pos: new THREE.Vector3(0, r + 0.0011, z) });
+    const ring = new THREE.TorusGeometry(0.0022, 0.00045, 5, 14);
     ring.rotateX(Math.PI / 2); ring.translate(0, r - 0.0001, z);
     brass.push(uvScale(ring, 0.2));
   }
@@ -101,12 +102,14 @@ export function buildWand(M) {
   const crystal = mesh(merge(gem.map((x) => (x.index ? x.toNonIndexed() : x))), M.crystalGold, 'vm:firefly:crystal');
   g.add(crystal);
   addPips(g, pips, M.pipGold, 'firefly');
-  const muzzle = anchor(g, 0, 0, -0.282, 'muzzle');
-  const core = anchor(g, 0, 0, -0.268, 'core');
-  return { id: 'firefly', group: g, muzzle, core, crystal, pips, length: 0.4 };
+  const muzzle = anchor(g, 0, 0, -0.302, 'muzzle');
+  const core = anchor(g, 0, 0, -0.289, 'core');
+  return { id: 'firefly', group: g, muzzle, core, crystal, pips, length: 0.39 };
 }
 
 // ===================================================================== staff
+/** Starlance rear grip: wrap radius incl. braid (the right hand closes around this). */
+export const STAFF_GRIP = { rc: 0.0159 };
 export function buildStaff(M) {
   const g = new THREE.Group(); g.name = 'vm:starlance';
   const ebony = [], silver = [], wrap = [], gem = [];

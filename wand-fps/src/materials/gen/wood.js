@@ -32,8 +32,12 @@ export function boards(q, p = {}) {
       sg.cup = lerp(0.0005, 0.0015, rng.next()); sg.ro = lerp(-0.06, 0.06, rng.next());
       // flat-sawn boards show cathedral arches: ring radius from a pith axis
       // that drifts in depth along the board (periodic so the tile wraps)
-      sg.flat = rng.next() < 0.65; sg.cx = lerp(-0.25, 1.25, rng.next()) * c.W;
+      sg.flat = rng.next() < 0.82; sg.cx = lerp(-0.25, 1.25, rng.next()) * c.W;
       sg.d0 = lerp(0.015, 0.06, rng.next()); sg.dA = lerp(0.012, 0.035, rng.next()); sg.ph = rng.next() * TAU;
+      // 0-2 knots that belong to this board (rings bend around them)
+      sg.kn = [];
+      const nk = P.knots ? Math.floor(rng.next() * 2.6) : 0;
+      for (let k = 0; k < nk; k++) sg.kn.push({ x: lerp(0.2, 0.8, rng.next()) * c.W, y: rng.next() * sg.L, r: lerp(0.008, 0.022, rng.next()) * (P.knots > 1 ? 1.2 : 1) });
     }
   }
   const colLut = new Int16Array(w);
@@ -45,8 +49,6 @@ export function boards(q, p = {}) {
   const low = fbm(w, h, 2, rng, { octaves: 3 });
   const rays = P.ray ? fbm(w, h, Math.round(w / 12), rng, { octaves: 2, ay: 0.3 }) : null;
   const gv = P.gouge ? voronoi(w, h, Math.max(2, Math.round(TX / 0.05)), Math.max(2, Math.round(TY / 0.11)), rng, 0.8) : null;
-  const knots = [];
-  for (let k = 0; k < P.knots; k++) knots.push({ x: rng.next() * w, y: rng.next() * h, r: lerp(0.012, 0.03, rng.next()) / pxX });
   const E = hex(P.early), L = hex(P.late), PO = hex(P.pore), grey = hex('#6f6a62');
   const s = surface(w, h);
   for (let yy = 0, o = 0; yy < h; yy++) {
@@ -68,18 +70,24 @@ export function boards(q, p = {}) {
         const ex = lu - sg.cx + n1[o] * 0.012;
         rc = Math.sqrt(dd * dd + ex * ex) / sg.ring + n2[o] * P.ringWarp * 0.35 + sg.goff;
       } else rc = (lu + n1[o] * 0.03 + sg.goff) / sg.ring + n2[o] * P.ringWarp;
-      for (const kn of knots) {
-        let dx = xx - kn.x, dy = yy - kn.y;
-        if (dx > w / 2) dx -= w; if (dx < -w / 2) dx += w; if (dy > h / 2) dy -= h; if (dy < -h / 2) dy += h;
-        const d2 = (dx * dx + dy * dy * 0.25) / (kn.r * kn.r);
-        if (d2 < 30) rc += 3.5 / (1 + d2) * (dx > 0 ? 1 : -1) + (d2 < 1 ? Math.sqrt(dx * dx + dy * dy) / kn.r * 2 : 0);
+      let knotCore = 0;
+      for (const kn of sg.kn) {
+        const dx = lu - kn.x; let dy = lv - kn.y;
+        if (!P.plankL) { if (dy > TY / 2) dy -= TY; if (dy < -TY / 2) dy += TY; }
+        const d2 = (dx * dx + dy * dy * 0.22) / (kn.r * kn.r);
+        if (d2 < 40) rc += 4 / (1 + d2) * (dx > 0 ? 1 : -1) + (d2 < 1 ? Math.sqrt(dx * dx + dy * dy) / kn.r * 2.5 : 0);
+        knotCore = Math.max(knotCore, 1 - sstep(0.5, 1.1, d2));
       }
       const f = rc - Math.floor(rc);
       const late = sstep(0.3, 0.82, f) * (1 - sstep(0.88, 1.0, f));
       let col = mix3(E, L, late * 0.72 + 0.12 * (low[o] * 0.5 + 0.5));
       const po = clamp01((pores[o] - 0.35) * 3);
       col = mix3(col, PO, po * 0.32);
+      col = mix3(col, PO, knotCore * 0.75);
       let k = sg.tone * (1 + 0.05 * fine[o]);
+      // rubbed, lighter arrises along the board edges; darker end grain at board ends
+      k *= 1 + 0.1 * (1 - sstep(0.002, 0.012, edgeU));
+      if (P.plankL) k *= 1 - 0.14 * (1 - sstep(0.0, 0.03, edgeV));
       let H = 0.0003 * late - 0.0004 * po + 0.00015 * fine[o];
       if (rays) { const ry = clamp01((rays[o] - 0.45) * 4); col = mix3(col, mix3(E, [1, 0.9, 0.75], 0.25), ry * 0.6); }
       // cupping & edge bevel

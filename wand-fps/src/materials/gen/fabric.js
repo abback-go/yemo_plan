@@ -1,7 +1,7 @@
 // Cloth & leather & paper: oath banners with embroidered crests (original
 // designs, ARCHITECTURE §7), woven rug, crushed velvet, book-spine leather,
 // parchment with pseudo-script.
-import { rngFor, texSize, fbm, voronoi, dots, stroke, surface, pack, boxBlur, clamp01, clamp, lerp, sstep, hex, mix3, wrapi, TAU, hash2 } from './lib.js';
+import { rngFor, texSize, fbm, voronoi, dots, stroke, surface, pack, boxBlur, clamp01, clamp, lerp, sstep, hex, mix3, wrapi, TAU, hash2, atlasMips } from './lib.js';
 import { Canvas, Circle, Ring, Seg, Taper, Box, Poly, Arc, Union, Sub, Inter, Almond, Place } from './sdf.js';
 
 // ------------------------------------------------------------ crest designs
@@ -197,69 +197,130 @@ export function banner(q, kind) {
 }
 
 // --------------------------------------------------------------------- rug
+const RC = {
+  red: '#6a2226', red2: '#4e181b', ind: '#1e2840', ind2: '#2a3658', ivo: '#b3a487', och: '#8e6a32', brn: '#2b1d16', grn: '#2f4a3a',
+  grn2: '#41593a', rust: '#7a3a22', sand: '#a08a62', teal: '#24484a', warp: '#6e5f4c', fringe: '#c2b291',
+};
+const RCOL = Object.fromEntries(Object.entries(RC).map(([k, v]) => [k, hex(v)]));
+
+/** Field + border design of rug variant v at X,Y in [-1,1]; d = distance to the nearest edge. */
+function rugDesign(v, X, Y, ax, ay, d) {
+  const C = RCOL;
+  if (d < 0.025) return C.brn;
+  if (v === 0) {
+    if (d < 0.04) return (Math.floor((ax > ay ? Y : X) * 60) & 1) ? C.ivo : C.red2;
+    if (d < 0.14) {
+      const along = (1 - ax < 1 - ay) ? Y : X, t = (d - 0.04) / 0.1;
+      const m = Math.abs(((along / 0.16 + 10) % 1) - 0.5) * 2, dd = Math.abs(t - 0.5) * 2 + m, step = Math.floor(dd * 6) / 6;
+      if (Math.abs(t - 0.5) > 0.42) return C.ind;
+      return step < 0.5 ? (step < 0.25 ? C.red : C.ind) : step < 0.84 ? C.och : C.ivo;
+    }
+    if (d < 0.165) return d < 0.152 ? C.och : C.brn;
+    const r8 = Math.max(ax + ay * 0.42, ay + ax * 0.42, (ax + ay) * 0.76);
+    if (r8 < 0.46) {
+      const r2 = Math.max(ax, ay) * 0.7 + (ax + ay) * 0.35;
+      if (r8 > 0.43) return C.ivo; if (r8 > 0.4) return C.och;
+      return r2 < 0.12 ? C.red : r2 < 0.16 ? C.och : r2 < 0.3 ? ((Math.floor((Math.atan2(Y, X) / TAU + 1) * 16) & 1) ? C.ind : C.grn) : r2 < 0.33 ? C.och : C.ind;
+    }
+    const cx = 1 - ax, cy = 1 - ay, sp = Math.max(cx, cy) + Math.min(cx, cy) * 0.5;
+    if (sp < 0.5 && Math.min(cx, cy) > 0.165) return sp < 0.45 ? C.ind : C.ivo;
+    const gu = (X + 1) * 7, gv = (Y + 1) * 7, fu = gu - Math.floor(gu) - 0.5, fv = gv - Math.floor(gv) - 0.5, rr = Math.abs(fu) + Math.abs(fv);
+    return rr < 0.07 ? C.och : rr < 0.17 ? C.ind : (Math.abs(fu) < 0.025 || Math.abs(fv) < 0.025) && rr < 0.42 ? C.red2 : C.red;
+  }
+  if (v === 1) {
+    // indigo field, all-over lattice of ivory rosettes, red border with running hooks
+    if (d < 0.05) return (Math.floor((ax > ay ? Y : X) * 40) & 1) ? C.och : C.brn;
+    if (d < 0.15) {
+      const along = (1 - ax < 1 - ay) ? Y : X, t = (d - 0.05) / 0.1;
+      const ph = ((along * 6 + 20) % 1), hook = Math.abs(t - 0.5 - 0.25 * Math.sin(ph * TAU)) < 0.14;
+      return hook ? C.ivo : C.red;
+    }
+    if (d < 0.17) return C.och;
+    const gu = (X + 1) * 5, gv = (Y + 1) * 7, fu = gu - Math.floor(gu) - 0.5, fv = gv - Math.floor(gv) - 0.5;
+    const r = Math.hypot(fu, fv), a = Math.atan2(fv, fu), pet = 0.24 + 0.08 * Math.cos(a * 6);
+    if (r < 0.06) return C.red;
+    if (r < pet) return (Math.floor(gu) + Math.floor(gv)) & 1 ? C.ivo : C.sand;
+    if (Math.abs(fu) < 0.03 || Math.abs(fv) < 0.03) return C.ind2;
+    return C.ind;
+  }
+  if (v === 2) {
+    // garden compartments: 3 x 4 panels on brown, each with a small tree / flower motif
+    if (d < 0.04) return C.ivo;
+    if (d < 0.12) { const along = (1 - ax < 1 - ay) ? Y : X; return (Math.floor(along * 14 + 20) & 1) ? C.grn : C.och; }
+    if (d < 0.14) return C.ivo;
+    const gu = (X + 0.86) / 1.72 * 3, gv = (Y + 0.86) / 1.72 * 4;
+    const iu = Math.floor(gu), iv = Math.floor(gv), fu = gu - iu - 0.5, fv = gv - iv - 0.5;
+    if (Math.abs(fu) > 0.44 || Math.abs(fv) > 0.44) return C.brn;
+    const bg = [C.grn2, C.rust, C.teal][(iu + iv) % 3];
+    // stylised cypress / flowering tree: stepped crown of three tiers on a short trunk
+    const trunk = Math.abs(fu) < 0.03 && fv < -0.12 && fv > -0.36;
+    const tier = (cy, hw) => Math.abs(fu) < hw * (1 - Math.abs(fv - cy) / 0.11) && Math.abs(fv - cy) < 0.11;
+    const crown = tier(-0.06, 0.26) || tier(0.1, 0.2) || tier(0.25, 0.13);
+    if (trunk) return C.brn;
+    if (crown) return Math.abs(fu) < 0.03 ? C.brn : ((iu + iv) & 1) ? C.och : C.ivo;
+    if (Math.hypot(Math.abs(fu) - 0.26, fv + 0.28) < 0.06) return C.red;
+    return bg;
+  }
+  // v === 3: faded rust field with three lozenge medallions along the length, indigo border
+  if (d < 0.05) return C.ind;
+  if (d < 0.13) { const along = (1 - ax < 1 - ay) ? Y : X, t = (d - 0.05) / 0.08, m = Math.abs(((along * 5 + 20) % 1) - 0.5); return Math.abs(t - 0.5) + m < 0.35 ? C.och : C.ind2; }
+  if (d < 0.15) return C.ivo;
+  for (const cy of [-0.55, 0, 0.55]) {
+    const lz = Math.abs(X) / 0.5 + Math.abs(Y - cy) / 0.26;
+    if (lz < 1) return lz < 0.35 ? C.ind : lz < 0.5 ? C.ivo : lz < 0.88 ? C.red2 : C.och;
+  }
+  const gu = (X + 1) * 9, gv = (Y + 1) * 9, fu = gu - Math.floor(gu) - 0.5, fv = gv - Math.floor(gv) - 0.5;
+  if (Math.abs(fu) + Math.abs(fv) < 0.12) return C.sand;
+  return C.rust;
+}
+
+/** Rug atlas: 2 x 2 design variants (the cloth shader picks one per rug and varies hue / fade). */
 export function rug(q) {
-  const N = texSize(1024, q), w = N, h = N;
+  const n = texSize(1024, q), w = n * 2, h = n * 2;
   const rng = rngFor('rug');
-  const fine = fbm(w, h, Math.round(N / 4), rng, { octaves: 2 });
-  const wearF = fbm(w, h, 4, rng, { octaves: 5, gain: 0.6 });
-  const abrash = fbm(w, h, 2, rng, { octaves: 3, ay: 0.15 });
-  const C = { red: hex('#6a2226'), red2: hex('#4e181b'), ind: hex('#1e2840'), ivo: hex('#b3a487'), och: hex('#8e6a32'), brn: hex('#2b1d16'), grn: hex('#2f4a3a'), warp: hex('#6e5f4c') };
+  const fine = fbm(w, h, Math.round(w / 4), rng, { octaves: 2 });
+  const pileD = fbm(w, h, Math.round(w / 8), rng, { octaves: 2, ay: 6 });     // pile lay (fibre direction)
+  const wearF = fbm(w, h, 8, rng, { octaves: 5, gain: 0.6 });
+  const abrash = fbm(w, h, 4, rng, { octaves: 3, ay: 0.15 });
+  const dirt = fbm(w, h, 12, rng, { octaves: 4 });
+  const fray = fbm(w, h, Math.round(w / 16), rng, { octaves: 2 });
   const s = surface(w, h);
-  const knot = 2 * N / 1024;
+  const knot = Math.max(1, 2 * n / 1024);
   for (let y = 0, o = 0; y < h; y++) {
-    const Y = (y + 0.5) / h * 2 - 1;
+    const cy = Math.floor(y / n), ly = y - cy * n;
+    const Y = (ly + 0.5) / n * 2 - 1;
     for (let x = 0; x < w; x++, o++) {
-      const X = (x + 0.5) / w * 2 - 1;
+      const cx = Math.floor(x / n), lx = x - cx * n, v = cy * 2 + cx;
+      const X = (lx + 0.5) / n * 2 - 1;
       const ax = Math.abs(X), ay = Math.abs(Y);
-      const d = Math.min(1 - ax, 1 - ay);
-      let c;
-      if (d < 0.025) c = C.brn;
-      else if (d < 0.04) c = (Math.floor((ax > ay ? Y : X) * 60) % 2) ? C.ivo : C.red2;
-      else if (d < 0.14) {
-        // main border: stepped diamonds chain on ivory
-        const along = (1 - ax < 1 - ay) ? Y : X;
-        const t = (d - 0.04) / 0.1;
-        const m = Math.abs(((along / 0.16 + 10) % 1) - 0.5) * 2;
-        const dd = Math.abs(t - 0.5) * 2 + m;
-        const step = Math.floor(dd * 6) / 6;
-        c = step < 0.5 ? (step < 0.25 ? C.red : C.ind) : step < 0.84 ? C.och : C.ivo;
-        if (Math.abs(t - 0.5) > 0.42) c = C.ind;
-      } else if (d < 0.165) c = (d < 0.152) ? C.och : C.brn;
-      else {
-        // field
-        const r8 = Math.max(ax + ay * 0.42, ay + ax * 0.42, (ax + ay) * 0.76);
-        if (r8 < 0.46) {
-          const r2 = Math.max(ax, ay) * 0.7 + (ax + ay) * 0.35;
-          c = r8 > 0.43 ? C.ivo : r2 < 0.12 ? C.red : r2 < 0.16 ? C.och : r2 < 0.3 ? ((Math.floor((Math.atan2(Y, X) / TAU + 1) * 16) % 2) ? C.ind : C.grn) : r2 < 0.33 ? C.och : C.ind;
-          if (r8 > 0.40 && r8 <= 0.43) c = C.och;
-        } else {
-          // corner spandrels
-          const cx = 1 - ax, cy = 1 - ay;
-          const sp = Math.max(cx, cy) + Math.min(cx, cy) * 0.5;
-          if (sp < 0.5 && Math.min(cx, cy) > 0.165) c = sp < 0.45 ? C.ind : C.ivo;
-          else {
-            // lattice of small rosettes
-            const gu = (X + 1) * 7, gv = (Y + 1) * 7;
-            const fu = gu - Math.floor(gu) - 0.5, fv = gv - Math.floor(gv) - 0.5;
-            const rr = Math.abs(fu) + Math.abs(fv);
-            c = rr < 0.07 ? C.och : rr < 0.17 ? C.ind : (Math.abs(fu) < 0.025 || Math.abs(fv) < 0.025) && rr < 0.42 ? C.red2 : C.red;
-          }
-        }
-      }
-      // pile & wear
+      // fringe: warp threads at the short ends (Y = +-1), ragged, unpiled
+      const fr = ay > 0.975 + 0.012 * fray[o];
+      const d = Math.min(1 - ax, (1 - ay) - 0.025);
+      let c = fr ? mix3(RCOL.fringe, RCOL.warp, clamp01(0.5 + fray[o])) : rugDesign(v, X, Y, ax, ay, Math.max(0, d));
       const kx = Math.floor(x / knot), ky = Math.floor(y / knot);
       const kn = hash2(kx, ky, 7);
       const wv = clamp01((wearF[o] * 0.5 + 0.5) * 1.4 - 0.5 + (1 - Math.max(ax, ay)) * 0.25);
-      let k = (0.88 + 0.18 * kn) * (1 + 0.06 * abrash[o]) * (1 + 0.08 * fine[o]);
-      let col = c;
-      if (wv > 0.4) { const t = sstep(0.4, 0.8, wv); col = mix3(c, mix3(c, C.warp, 0.6), t * 0.75); }
-      { const lum = (col[0] + col[1] + col[2]) / 3, ds = 0.18 + 0.2 * clamp01(abrash[o] + 0.3); col = [lerp(col[0], lum, ds), lerp(col[1], lum, ds), lerp(col[2], lum, ds)]; }
-      s.R[o] = col[0] * k; s.G[o] = col[1] * k; s.B[o] = col[2] * k;
-      s.H[o] = 0.0008 * kn * (1 - wv * 0.6) + 0.0004 * fine[o];
-      s.Ro[o] = clamp(0.88 + 0.06 * fine[o] - 0.05 * wv, 0.6, 1);
+      let k = (0.88 + 0.18 * kn) * (1 + 0.06 * abrash[o]) * (1 + 0.08 * fine[o]) * (1 + 0.06 * pileD[o]);
+      if (fr) {
+        const th = Math.abs(Math.sin((lx + 0.5) * Math.PI / Math.max(1.5, 3 * n / 1024)));
+        k = 0.75 + 0.35 * th;
+        s.H[o] = 0.0005 * th; s.Ro[o] = 0.95;
+      } else {
+        if (wv > 0.4) { const t = sstep(0.4, 0.8, wv); c = mix3(c, mix3(c, RCOL.warp, 0.6), t * 0.75); }
+        const lum = (c[0] + c[1] + c[2]) / 3, ds = 0.15 + 0.2 * clamp01(abrash[o] + 0.3);
+        c = [lerp(c[0], lum, ds), lerp(c[1], lum, ds), lerp(c[2], lum, ds)];
+        // grime collects along the edges and in patches; frayed, flattened selvedge
+        const edge = 1 - sstep(0.0, 0.09, d);
+        k *= 1 - 0.22 * edge * clamp01(0.5 + dirt[o]) - 0.12 * clamp01((dirt[o] - 0.2) * 2);
+        s.H[o] = 0.0009 * kn * (1 - wv * 0.6) * (1 - 0.6 * edge) + 0.0004 * fine[o] + 0.0003 * pileD[o];
+        s.Ro[o] = clamp(0.88 + 0.06 * fine[o] - 0.05 * wv, 0.6, 1);
+      }
+      s.R[o] = c[0] * k; s.G[o] = c[1] * k; s.B[o] = c[2] * k;
     }
   }
-  return pack(s, { tileX: 2, tileY: 2, aoRadii: [0.004, 0.012], aoWeights: [60, 20], aoAlbedo: 0.4 });
+  const r = pack(s, { tileX: 4, tileY: 4, aoRadii: [0.004, 0.012], aoWeights: [60, 20], aoAlbedo: 0.4 });
+  r.mips = atlasMips(r, n, 2, 2, false);
+  return r;
 }
 
 // ------------------------------------------------------------------ velvet
