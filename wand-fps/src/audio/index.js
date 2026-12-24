@@ -82,7 +82,7 @@ export default function createAudio(ctx) {
     const seen = new Set();
     let prio = -1;
     for (const group of PREBAKE) {
-      const names = (group || listSounds()).filter((n) => !seen.has(n) && SOUNDS[n]);
+      const names = (group || listSounds()).filter((n) => !seen.has(n) && SOUNDS[n] && (ctx.duelBoot || !n.startsWith('duel_')));
       names.forEach((n) => seen.add(n));
       for (const n of names) cache.bake(n, 0, prio).catch(() => {});
       prio--;

@@ -39,9 +39,20 @@ export default function createRender(ctx) {
     damage: 0, lowHealth: 0, blink: 0, ward: 0, ads: 0, flash: 0,
     hitFlash: 0, exposureBias: 0, distortions: [], shake: 0,
   };
+  /**
+   * Duel boots only (0 = off; the shader branch does not exist elsewhere): radial blur toward
+   * (centerX, centerY) in uv outside radialInner, chroma fringes along the same rays, edgeDark
+   * vignette, desat, focus blur around focusDepth (m), scopeBlur outside scopeRadius (uv-y units).
+   */
+  if (ctx.duelBoot) {
+    Object.assign(fx, {
+      radial: 0, centerX: 0.5, centerY: 0.5, radialInner: 0.08, chroma: 0, edgeDark: 0, desat: 0,
+      focus: 0, focusDepth: 12, scopeBlur: 0, scopeRadius: 0.3,
+    });
+  }
 
   const settings = { ...DEFAULTS, aoFade: DEFAULTS.aoFade.slice() };
-  const pipe = createPipeline(renderer, { settings });
+  const pipe = createPipeline(renderer, { settings, duelFx: !!ctx.duelBoot });
   const _size = new THREE.Vector2();
 
   const sceneDepth = { texture: pipe.depthRT.depthTexture, near: camera.near, far: camera.far, width: 1, height: 1 };

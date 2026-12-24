@@ -6,10 +6,11 @@
 import { el, svgIcon, css, txt, fade, keycap, r2 } from './dom.js';
 import { STRINGS, CONTROLS, ENEMIES, PLAYER_NAME, smooth, easeOutCubic, fmtTime, clamp } from './theme.js';
 import { CREST } from './icons.js';
+import { DUEL_CONTROLS } from '../duel/controls.js';
 
-function controlsGrid(parent) {
+function controlsGrid(parent, list) {
   const grid = el('div', 'wm-grid', parent);
-  for (const [keys, label] of CONTROLS) {
+  for (const [keys, label] of list) {
     const c = el('div', 'wm-c', grid);
     const k = el('span', 'keys', c);
     for (const key of keys) keycap(key, k);
@@ -22,6 +23,9 @@ export function createMenus(S) {
   const { ctx } = S;
   const live = ctx.mode === 'play';
   const layers = {};
+  // a duel boot only plays the duel: its controls and wording replace the campaign's
+  const duel = !!ctx.duelBoot;
+  const controls = duel ? DUEL_CONTROLS : CONTROLS;
 
   // =================================================================== title
   {
@@ -35,13 +39,22 @@ export function createMenus(S) {
     el('span', 'wh-rule', orn); el('i', 's', orn); el('i', '', orn); el('i', 's', orn); el('span', 'wh-rule r', orn);
     const sub = el('div', 'wm-sub', col, STRINGS.academy);
     const motto = el('div', 'wm-motto', col, `“${STRINGS.motto}”`);
-    const start = el('div', 'wm-start', col);
-    el('span', 'br l', start); const startMsg = el('span', 'msg', start, STRINGS.clickToStart); el('span', 'br r', start);
+    // two modes; the highlighted one is what a click anywhere on the title starts
+    const modes = el('div', 'wm-modes', col);
+    const mkMode = (label, action, on) => {
+      const m = el('div', 'wm-start wm-mode' + (on ? ' on' : ''), modes);
+      el('span', 'br l', m); const msg = el('span', 'msg', m, label); el('span', 'br r', m);
+      m.addEventListener('click', (e) => { e.stopPropagation(); S.menuAction(action); });
+      return msg;
+    };
+    const mMission = mkMode(STRINGS.startMission, 'mission', !duel), mDuel = mkMode(STRINGS.startDuel, 'duel', duel);
+    const start = el('div', 'wm-hint', col, STRINGS.clickToStart);
+    const startMsg = duel ? mDuel : mMission;
     const err = el('div', 'wm-err', col, '');
     const ctl = el('div', 'wm-ctl', A.bc);
     const ctlH = el('div', 'wm-ctl-h', ctl);
     el('span', 'wh-rule', ctlH); el('span', '', ctlH, STRINGS.controls); el('span', 'wh-rule r', ctlH);
-    controlsGrid(ctl);
+    controlsGrid(ctl, controls);
     const foot = el('div', 'wm-foot', A.br, STRINGS.build);
     layers.title = {
       L, update(age) {
@@ -53,7 +66,8 @@ export function createMenus(S) {
         fade(sub, smooth(0.4, 1.0, age));
         fade(motto, smooth(0.55, 1.1, age));
         const pulse = 0.6 + 0.4 * (0.5 + 0.5 * Math.cos(ctx.time.frameT * 2.4));
-        fade(start, smooth(0.7, 1.2, age));
+        fade(modes, smooth(0.7, 1.2, age));
+        fade(start, smooth(0.9, 1.4, age));
         css(startMsg, 'opacity', String(r2(pulse)));
         fade(ctl, smooth(0.8, 1.3, age));
         fade(foot, smooth(0.8, 1.3, age));
@@ -80,7 +94,8 @@ export function createMenus(S) {
     };
     const iResume = mk(STRINGS.resume, 'resume');
     const iCtl = mk(STRINGS.controls, 'controls');
-    mk(STRINGS.restart, 'restart');
+    mk(duel ? STRINGS.duelRestart : STRINGS.restart, 'restart');
+    if (duel) mk(STRINGS.startMission, 'mission');
     const recap = el('div', 'wm-recap', A.tr);
     const rk = el('div', 'k', recap, '');
     const rt = el('div', 't', recap, '');
@@ -89,7 +104,7 @@ export function createMenus(S) {
     const ch = el('div', 'wm-ctl-h', ctlBox);
     css(ch, 'justifyContent', 'flex-start');
     el('span', '', ch, STRINGS.controls); el('span', 'wh-rule r', ch);
-    controlsGrid(ctlBox);
+    controlsGrid(ctlBox, controls);
     const err = el('div', 'wm-err', box, '');
     layers.pause = {
       L, update(age) {
@@ -102,8 +117,8 @@ export function createMenus(S) {
         iCtl.classList.toggle('on', ctlOn);
         iResume.classList.toggle('on', !ctlOn);
         const o = S.objective;
-        txt(rk, S.stageLabel ? `${S.stageLabel}` : '현재 목표');
-        txt(rt, o && o.text ? o.text : '');
+        txt(rk, S.stageLabel ? `${S.stageLabel}` : duel ? STRINGS.startDuel : '현재 목표');
+        txt(rt, o && o.text ? o.text : duel ? STRINGS.duelSubtitle : '');
         txt(err, S.lockError ? STRINGS.lockFailed : '');
       },
     };
@@ -120,7 +135,7 @@ export function createMenus(S) {
     const oL = el('span', 'wh-rule', orn); el('i', '', orn); const oR = el('span', 'wh-rule r', orn);
     const cause = el('div', 'wm-death-c', box, '');
     const p = el('div', 'wm-death-p', box);
-    const pm = el('span', '', p, STRINGS.checkpoint);
+    const pm = el('span', '', p, duel ? STRINGS.duelRetry : STRINGS.checkpoint);
     layers.death = {
       L, update(age) {
         fade(bg, smooth(0, 1.2, age));

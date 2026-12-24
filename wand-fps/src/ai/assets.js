@@ -9,6 +9,7 @@ import { buildBattlemage } from './models/battlemage.js';
 import { buildSentinel } from './models/sentinel.js';
 import { buildWraith } from './models/wraith.js';
 import { TYPES } from './tuning.js';
+import { DUEL_POOLS } from '../duel/arena/boot.js';
 
 function quality(ctx) {
   const p = ctx.params && ctx.params.get && ctx.params.get('texq');
@@ -39,13 +40,19 @@ function materialSpecs(ctx, tex) {
 /** Build everything. Returns { templates, pools, textures }. */
 export function createAssets(ctx) {
   const tex = buildEnemyTextures(quality(ctx));
-  const templates = { battlemage: buildBattlemage(), sentinel: buildSentinel(), wraith: buildWraith() };
+  // a duel boot only builds the duelist's body (src/duel/arena/boot.js)
+  const only = ctx.duelBoot ? DUEL_POOLS : null;
+  const builders = { battlemage: buildBattlemage, sentinel: buildSentinel, wraith: buildWraith };
+  const templates = {};
+  for (const type of Object.keys(builders)) if (!only || only[type]) templates[type] = builders[type]();
   const specs = materialSpecs(ctx, tex);
   const pools = {};
   for (const type of Object.keys(TYPES)) {
+    if (!templates[type]) continue;
     const tpl = templates[type];
     pools[type] = [];
-    for (let i = 0; i < TYPES[type].pool; i++) pools[type].push(createInstance(ctx, type, tpl, specs[type], i));
+    const n = only ? only[type] : TYPES[type].pool;
+    for (let i = 0; i < n; i++) pools[type].push(createInstance(ctx, type, tpl, specs[type], i));
   }
   return { templates, pools, textures: tex };
 }

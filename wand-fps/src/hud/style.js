@@ -168,6 +168,12 @@ export const CSS = `
 .wm-start .br { display: block; width: 10px; height: 26px; border: 1px solid ${C.goldDim}; }
 .wm-start .br.l { border-right: none; } .wm-start .br.r { border-left: none; }
 .wm-start .msg { padding: 0 6px; }
+.wm-modes { display: flex; align-items: center; justify-content: center; gap: 44px; margin-top: 46px; }
+.wm-mode { margin-top: 0; font-size: 18px; color: ${C.parchDim}; cursor: pointer; pointer-events: auto; padding-top: 6px; padding-bottom: 6px; }
+.wm-mode .br { border-color: transparent; }
+.wm-mode.on { color: ${C.parch}; } .wm-mode.on .br { border-color: ${C.goldDim}; }
+.wm-mode:hover { color: ${C.goldHi}; } .wm-mode:hover .br { border-color: ${C.goldHi}; }
+.wm-hint { margin-top: 20px; font: 500 12px/1 ${FONT}; letter-spacing: 0.34em; padding-left: 0.34em; color: ${C.parchDim}; text-shadow: ${TS_SOFT}; white-space: nowrap; }
 .wm-ctl { position: absolute; left: -470px; width: 940px; bottom: 34px; }
 .wm-ctl-h { display: flex; align-items: center; justify-content: center; gap: 12px; font: 600 10.5px/1 ${FONT}; letter-spacing: 0.4em; color: ${C.gold}; text-shadow: ${TS}; }
 .wm-ctl-h .wh-rule { width: 120px; }

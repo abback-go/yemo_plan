@@ -93,6 +93,7 @@ export class AudioEngine {
     // ducking state
     this.duckUntil = 0; this.duckDepth = 1;
     this.lowHealth = 0; this.concussUntil = 0;
+    this.rate = 1;                 // setRate()
   }
 
   get now() { return this.ac.currentTime; }
@@ -143,7 +144,7 @@ export class AudioEngine {
   _start(h, buf, at) {
     const ac = this.ac, def = h.def, o = h.opts;
     const t = at != null ? Math.max(at, ac.currentTime) : ac.currentTime;
-    const src = new AudioBufferSourceNode(ac, { buffer: buf, loop: h.loop, playbackRate: o.pitch || 1 });
+    const src = new AudioBufferSourceNode(ac, { buffer: buf, loop: h.loop, playbackRate: (o.pitch || 1) * (this._rated(h) ? this.rate : 1) });
     const gain = new GainNode(ac, { gain: 0 });
     const level = dB(def.vol || 0) * (o.volume != null ? o.volume : 1);
     if (o.fadeIn) { gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(level, t + o.fadeIn); }
@@ -185,6 +186,14 @@ export class AudioEngine {
     src.onended = () => { h.alive = false; this._release(h); };
     if (h.stopAt) this.stop(h, h.stopFade || 0.05);
   }
+
+  /** Slow motion: pitch and speed of every world voice (music and ui keep theirs). 1 = normal. */
+  setRate(r, tau = 0.03) {
+    if (r === this.rate) return;
+    this.rate = r;
+    for (const h of this.voices) if (h.alive && h.nodes && this._rated(h)) setParam(h.nodes.src.playbackRate, (h.opts.pitch || 1) * r, this.now, tau);
+  }
+  _rated(h) { const b = h.opts.bus || h.def.bus || 'sfx'; return b !== 'music' && b !== 'ui'; }
 
   _distSend(h) {
     if (!h.position || !this.listenerPos) return 1;

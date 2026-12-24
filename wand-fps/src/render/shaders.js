@@ -128,6 +128,11 @@ uniform int uDistN;
 uniform int uDebug;                // 0 off, 1 AO, 2 bloom, 3 view depth
 uniform vec4 uDist[ 16 ];          // xy = uv centre, z = radius (uv-y units), w = strength
 uniform vec4 uDistZ[ 16 ];         // x = view depth of centre, y = world radius
+#ifdef DUEL_FX
+uniform vec4 uDuelA;               // radial blur strength, centre u, centre v, sharp radius (uv-y units)
+uniform vec4 uDuelB;               // extra chromatic aberration, edge darkening, desaturation, -
+uniform vec4 uDuelC;               // focus strength, focus depth (m), scope blur, scope radius (uv-y units)
+#endif
 varying vec2 vUv;
 
 const float PI = 3.14159265359;
@@ -247,6 +252,50 @@ void main() {
 		}
 		col = acc / wsum;
 	}
+
+#ifdef DUEL_FX
+	{
+		// duel screen fx: everything below is skipped while its strength is 0
+		vec2 fc = uDuelA.yz;
+		vec2 fv = uv - fc;
+		float fl = length( vec2( fv.x * aspect, fv.y ) );
+		// focus: world pixels blur by dioptric distance from the focus depth; the scope blur
+		// hits everything outside the ring (viewmodel stays sharp either way)
+		float coc = 0.0;
+		if ( uDuelC.x > 0.0 ) coc = uDuelC.x * 7.0 * clamp( abs( 1.0 / zPix - 1.0 / uDuelC.y ) * uDuelC.y, 0.0, 1.0 );
+		if ( uDuelC.z > 0.0 ) coc = max( coc, uDuelC.z * 9.0 * smoothstep( uDuelC.w, uDuelC.w * 1.5 + 0.05, fl ) );
+		coc *= 1.0 - vmMask;
+		if ( coc > 0.3 ) {
+			vec3 acc = col; float wsum = 1.0;
+			for ( int s = 0; s < 14; s ++ ) {
+				float a = float( s ) * 2.39996323 + 0.5;
+				float rad = coc * sqrt( ( float( s ) + 0.5 ) / 14.0 );
+				acc += texture2D( tScene, uv + vec2( cos( a ), sin( a ) ) * rad * uTexel ).rgb; wsum += 1.0;
+			}
+			col = mix( col, acc / wsum, smoothstep( 0.3, 1.2, coc ) );
+		}
+		// radial blur toward a given centre; the inner disc keeps its sharpness
+		float rk = uDuelA.x * smoothstep( uDuelA.w, uDuelA.w + 0.4, fl );
+		if ( rk > 0.001 ) {
+			float jit = hash01( uvec3( uvec2( gl_FragCoord.xy ), uint( uFrame ) ) );
+			vec3 acc = col; float wsum = 1.0;
+			for ( int s = 0; s < 12; s ++ ) {
+				float u = ( float( s ) + jit ) / 12.0;
+				float w = 1.0 - 0.7 * u;
+				acc += texture2D( tScene, uv - fv * u * uDuelA.x * 0.16 ).rgb * w; wsum += w;
+			}
+			col = mix( col, acc / wsum, clamp( rk * 1.6, 0.0, 1.0 ) );
+		}
+		// colour fringes along the same rays
+		if ( uDuelB.x > 0.001 ) {
+			vec2 co = fv * uDuelB.x * 0.035 * smoothstep( 0.03, 0.5, fl );
+			col.r = max( 0.0, col.r + texture2D( tScene, uv + co ).r - c0.r );
+			col.b = max( 0.0, col.b + texture2D( tScene, uv - co ).b - c0.b );
+		}
+		col = mix( col, vec3( luma( col ) ), uDuelB.z );
+		col *= mix( 1.0, smoothstep( 1.12, 0.18, rr ), uDuelB.y );
+	}
+#endif
 
 	// ---- ambient occlusion (world pixels only, faded with distance and on bright pixels)
 	if ( uAO.x > 0.0 && vmMask < 0.999 ) {

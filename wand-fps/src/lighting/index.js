@@ -23,7 +23,8 @@ import { Occupancy, makeGrid, bakeFixtures, bakeCoarse, diffuse, sampleVec, samp
 import { createEnvironment } from './env.js';
 import { buildGlassMap, buildShafts, noiseVolume, toHalf } from './glass.js';
 import { createHalos } from './halos.js';
-import { FIX, HERO_POINTS, HERO_SPOTS, RITUAL, FLASH_POOL, MOODS, chandelierScale } from './fixtures.js';
+import { FIX, HERO_POINTS as ALL_POINTS, HERO_SPOTS as ALL_SPOTS, RITUAL, FLASH_POOL, MOODS, chandelierScale } from './fixtures.js';
+import { inDuelBoot } from '../duel/arena/boot.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -102,6 +103,9 @@ export default function createLighting(ctx) {
   scene.add(moon, moon.target);
 
   // ------------------------------------------------------------- fixed real lights
+  // (a duel boot leaves out the lights of the regions it does not build)
+  const HERO_POINTS = ctx.duelBoot ? ALL_POINTS.filter((h) => inDuelBoot(h.key)) : ALL_POINTS;
+  const HERO_SPOTS = ctx.duelBoot ? ALL_SPOTS.filter((h) => inDuelBoot(h.key)) : ALL_SPOTS;
   const heroes = [];
   for (const h of HERO_POINTS) {
     const l = new THREE.PointLight(0xffffff, 0, 10, 2);
