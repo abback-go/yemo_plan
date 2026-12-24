@@ -6,6 +6,7 @@
 // and nothing throws.
 
 import { normMood } from './music.js';
+import { Tape } from './tape.js';
 
 const FOOT_SURFACE = { stone: 'stone', rock: 'stone', metal: 'stone', glass: 'stone', wood: 'wood', paper: 'wood', grass: 'grass', dirt: 'grass', cloth: 'grass', water: 'grass' };
 const IMPACT_SURFACE = { stone: 'imp_stone', rock: 'imp_stone', wood: 'imp_wood', paper: 'imp_wood', metal: 'imp_metal', glass: 'imp_glass', ethereal: 'imp_ethereal', flesh: 'imp_flesh', grass: 'imp_soft', dirt: 'imp_soft', cloth: 'imp_soft', water: 'imp_water' };
@@ -58,8 +59,11 @@ export class Director {
   constructor(ctx, sounds, getEngine, getMusic) {
     this.ctx = ctx;
     this.sounds = sounds;
-    this.getEngine = getEngine;
-    this.getMusic = getMusic;
+    this.tape = null;               // running recording (startTape); stands in for a missing engine
+    this.occluded = null;           // (position) -> bool, set by index.js
+    this.liveEngine = getEngine;
+    this.getEngine = () => getEngine() || this.tape;
+    this.getMusic = () => getMusic() || (this.tape && this.tape.music);
     this.rng = ctx.rng('audio');
     this.ambRng = ctx.rng('audio:amb');
     this.stats = { requested: 0, played: 0, byName: {}, recent: [], unknown: [], errors: [] };
@@ -78,7 +82,6 @@ export class Director {
     this.wardActive = false; this.wardT = 0;
     this._tick = 0;
     this.mute = null;               // Set of event names whose built-in reactions stay silent (duel mode)
-    this.tape = null;               // recording: see startTape()
   }
 
   // ------------------------------------------------------------- cue
@@ -89,43 +92,26 @@ export class Director {
     st.recent.push({ name, t: +this.ctx.time.t.toFixed(3) });
     if (st.recent.length > 64) st.recent.shift();
     if (!this.sounds[name]) { if (st.unknown.length < 16) st.unknown.push(name); return null; }
-    const rec = this.tape ? this.record(name, opts) : null;
-    const e = this.getEngine();
+    const e = this.liveEngine(), tape = this.tape;
+    if (e && tape && opts.variation == null) opts = { ...opts, variation: this.pickVariation(name, this.sounds[name]) };
+    const rec = tape ? tape.play(name, opts) : null;
     if (!e) return rec;
     st.played++;
     return e.play(name, opts);
   }
 
   // ------------------------------------------------------------- tape (offline soundtrack of a deterministic run)
-  /**
-   * Record every cue from now on, in any mode. Entry: { t (s of real time since the tape
-   * started), name, variation, volume, pitch, pan, send, bus, loop, fadeIn, position:{x,y,z}|null,
-   * track:[[t,x,y,z]] (followed / moved voices), env:[[t, volume, tau]], stop:{ t, fade }|null }.
-   * cue() then returns a handle with the engine's methods even when no engine runs.
-   */
-  startTape() { this.tape = { t0: this.ctx.time.tick, events: [], moving: [] }; return this.tape; }
-  stopTape() { const tp = this.tape; this.tape = null; return tp; }
-  record(name, o) {
-    const tape = this.tape, time = this.ctx.time;
-    const now = () => (time.tick - tape.t0) / 120;
-    const P = (p) => (p ? { x: p.x, y: p.y, z: p.z } : null);
-    const ev = {
-      t: now(), name, variation: o.variation != null ? o.variation : this.pickVariation(name, this.sounds[name]),
-      volume: o.volume != null ? o.volume : 1, pitch: o.pitch || 1, pan: o.pan || 0, send: o.send != null ? o.send : null, bus: o.bus || null,
-      loop: !!(o.loop || this.sounds[name].loop), fadeIn: o.fadeIn || 0, position: P(o.position || (o.follow && o.follow())), track: [], env: [], stop: null,
-    };
-    tape.events.push(ev);
-    const h = {
-      name, alive: true, started: true, position: ev.position, follow: o.follow || null,
-      stop(fade = 0.05) { if (!h.alive) return; h.alive = false; ev.stop = { t: now(), fade }; },
-      setVolume(x, tau = 0.05) { if (h.alive) ev.env.push([now(), x, tau]); },
-      setPosition(p) { if (h.alive) ev.track.push([now(), p.x, p.y, p.z]); },
-    };
-    if (h.follow) tape.moving.push(h);
-    return h;
+  /** Record every cue and every mix change from now on, in any mode (format: tape.js). */
+  startTape() {
+    this.tape = new Tape(this);
+    if (!this.liveEngine()) { this.beds.clear(); this.torches.clear(); this.handles.fountain = null; this.onEngineStart(); }
+    return this.tape;
   }
-  sampleTape() {
-    for (const h of this.tape.moving) if (h.alive) { const p = h.follow(); if (p) h.setPosition(p); }
+  stopTape() {
+    const tape = this.tape;
+    this.tape = null;
+    if (!this.liveEngine()) { this.beds.clear(); this.torches.clear(); this.handles.fountain = null; }
+    return tape;
   }
   limit(key, seconds) {
     const t = this.ctx.time.t, last = this.rate.get(key);
@@ -466,7 +452,6 @@ export class Director {
   update() {
     const ctx = this.ctx, t = ctx.time.t;
     this._tick++;
-    if (this.tape && this._tick % 4 === 0) this.sampleTape();
     const pl = ctx.player;
     // zone fallback polling (world may not emit ZONE_ENTER for the start zone)
     if (!this.zoneEvents && this._tick % 30 === 1 && ctx.world && ctx.world.getZone && pl && pl.position) {

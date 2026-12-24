@@ -21,6 +21,7 @@ export function runJob(job) {
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') {
   self.onmessage = (e) => {
     const job = e.data;
+    if (job.kind === 'ping') { self.postMessage({ id: -1, ok: true }); return; }      // ("I am running")
     try {
       const { r, transfer } = runJob(job);
       self.postMessage({ id: job.id, ok: true, r }, transfer);
