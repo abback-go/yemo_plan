@@ -88,7 +88,7 @@ export function createShots(ctx, duel, foeOf, strike) {
       speed: RETURN.speed, range: d, radius: 0.2, width: 0, length: 0.3, travelled: 0, age: 0, pierce: false, hit: null, charge: 0,
       time: clamp(d / RETURN.speed, 0.14, 0.7), bow: kick.clone().multiplyScalar(RETURN.arc * clamp(d / 8, 0.35, 1.6)), object: object || null,
     };
-    if (object) object.returned = true;
+    if (object) { object.returned = true; object.position.copy(at); }
     list.push(s);
     return s;
   }
