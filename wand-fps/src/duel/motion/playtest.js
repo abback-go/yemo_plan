@@ -6,6 +6,7 @@ import { DEV } from '../events.js';
 import { logQ, V, Q, RAD } from './math.js';
 import { CH, FN, WIDEN } from './clip.js';
 import { outerThird } from './index.js';
+import flourish from './playtest-flourish.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const DEG = 180 / Math.PI;
@@ -68,10 +69,11 @@ export default [
         const dist = (a) => Math.hypot(x[a] - L.x[a], x[a + 1] - L.x[a + 1], x[a + 2] - L.x[a + 2]);
         const turn = (a, b) => logQ(new THREE.Quaternion().copy(a).multiply(b.clone().invert()), V()).length() * DEG;
         const note = (k, v) => { if (v > R.worst[k][0]) R.worst[k] = [v, id, R.lastId]; };
-        note('hand', dist(CH.Rp)); note('off', dist(CH.Lp)); note('blade', turn(o.qR, L.qR)); note('palm', turn(o.qL, L.qL));
+        note('hand', dist(CH.Rp)); note('off', dist(CH.Lp)); note('palm', turn(o.qL, L.qL));
+        note('blade', Math.max(turn(o.qR, L.qR), turn(o.qR.clone().multiply(o.qS), L.seen)));          // the fist, and the sword in it
         for (let i = 0; i < x.length; i++) if ((i >= CH.Rf && i < CH.Rf + FN) || (i >= CH.Lf && i < CH.Lf + FN)) note('finger', Math.abs(x[i] - L.x[i]) * DEG);
-      } else R.last = { x: new Float64Array(x.length), qR: Q(), qL: Q() };
-      R.last.x.set(x); R.last.qR.copy(o.qR); R.last.qL.copy(o.qL); R.lastId = ctx.duel.act.id;
+      } else R.last = { x: new Float64Array(x.length), qR: Q(), qL: Q(), seen: Q() };
+      R.last.x.set(x); R.last.qR.copy(o.qR); R.last.seen.copy(o.qR).multiply(o.qS); R.last.qL.copy(o.qL); R.lastId = ctx.duel.act.id;
       return ctx.time.tick - R.t0 >= 9200;
     },
     assert(ctx) {
@@ -245,4 +247,5 @@ export default [
       ];
     },
   },
+  ...flourish,
 ];

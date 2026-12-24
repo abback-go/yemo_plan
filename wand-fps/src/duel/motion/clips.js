@@ -39,10 +39,15 @@ export default [
   { name: 'm_jump', desc: '뛰었다가 내려섬', foe: false, press: 'jump', ms: 1000 },
   { name: 'm_strafe', desc: '옆걸음 방향 바꾸기', foe: false, ms: 1100, script(t, s) { s.hold('left', t >= 61 && t < 120); s.hold('right', t >= 120); } },
   { name: 'm_look', desc: '시점을 빠르게 돌렸다 멈춤', foe: false, ms: 700, script(t, s) { if (t >= 61 && t < 85) s.look(16, 0); } },
-  { name: 'm_flourish1', desc: '묘기 1', foe: false, press: 'd_flourish', ms: 850 },
-  { name: 'm_flourish2', desc: '묘기 2', foe: false, ms: 850, setup(ctx) { ctx.duel.combat.force('flourish'); }, press: 'd_flourish', pressTick: 200 },
-  { name: 'm_flourish3', desc: '묘기 3', foe: false, ms: 850, script(t, s) { if (t === 2 || t === 110 || t === 220) s.tap('d_flourish'); }, pressTick: 220 },
-  { name: 'm_flourish4', desc: '묘기 4', foe: false, ms: 1050, script(t, s) { if (t === 2 || t === 110 || t === 220 || t === 330) s.tap('d_flourish'); }, pressTick: 330 },
+  // the key's own flourishes, each variant by name (motion/clips/flourish.js)
+  ...[['1', 'wrist', '손목 회전', 900], ['1b', 'wrist_b', '손목 회전, 거꾸로', 900], ['1c', 'wrist_c', '손목 회전, 빠르게 죄어', 850], ['2', 'circle', '검끝으로 원 그리기', 1250], ['2b', 'circle_b', '원 그리기, 거꾸로', 1200],
+    ['2c', 'circle_c', '원 그리기, 두 겹', 1300], ['3', 'reverse', '역수 전환', 1000], ['3b', 'reverse_b', '역수 전환, 오른쪽으로', 950]]
+    .map(([n, name, ko, ms]) => ({ name: `m_flourish${n}`, desc: `묘기 ${ko}`, foe: false, ms, script(t, s, ctx) { if (t === 61) ctx.duel.combat.force('flourish', { name }); } })),
+  // the small ones that grow out of an attack, from rest, one after the other
+  { name: 'm_links_all', desc: '저절로 이어지는 묘기 여섯을 하나씩: 돌리기 둘, 반원 둘, 떨치기 둘', foe: false, ms: 4400, script(t, s, ctx) { const n = (t - 61) / 88; if (n >= 0 && n < 6 && Number.isInteger(n)) ctx.duel.motion.show(['roll', 'roll_b', 'arc', 'arc_b', 'snap', 'snap_b'][n]); } },
+  { name: 'm_flourish_key', desc: '묘기 키를 여섯 번: 차례대로, 두 번째는 다른 모양', foe: false, ms: 5600, script(t, s) { if (t >= 61 && (t - 61) % 108 === 0 && t < 61 + 648) s.tap('d_flourish'); } },
+  { name: 'm_links', desc: '저절로 이어지는 묘기: 검무 3타 뒤, 별창 뒤, 완벽한 쳐내기 뒤', dist: 2.6, ms: 4600,
+    script(t, s, ctx) { taps([61, 'd_attack'], [82, 'd_attack'], [103, 'd_attack'])(t, s); s.hold('d_aim', t >= 270 && t < 312); if (t === 306) s.tap('d_attack'); if (t === 440) s.tap('d_parry'); if (t === 446) blow(ctx); } },
   { name: 'm_cancel', desc: '끊기: 베기 도중 순보, 순보 도중 쳐내기, 쳐내기 도중 조준, 조준 중 순보', foe: false, ms: 1100,
     script(t, s) { if (t === 61) s.tap('d_attack'); if (t === 68) s.tap('d_dash'); if (t === 78) s.tap('d_parry'); s.hold('d_aim', t >= 92); } },
   { name: 'm_fall', desc: '쓰러짐: 검을 놓침', dist: 2.6, ms: 1500, script(t, s, ctx) { if (t === 61) ctx.player.damage(500, { kind: 'melee' }); } },
