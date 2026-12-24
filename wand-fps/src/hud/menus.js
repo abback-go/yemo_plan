@@ -193,6 +193,12 @@ export function createMenus(S) {
     L.addEventListener('click', () => S.menuAction('continue'));
   }
 
+  // a duel boot brings its own pause, death and results layers (src/duel/ui/menus.js)
+  if (duel && ctx.duel.ui && ctx.duel.ui.layers) {
+    const own = ctx.duel.ui.layers(S);
+    for (const k in own) { if (layers[k]) layers[k].L.remove(); layers[k] = own[k]; }
+  }
+
   for (const k in layers) fade(layers[k].L, 0);
 
   return {
