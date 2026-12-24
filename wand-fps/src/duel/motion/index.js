@@ -165,7 +165,7 @@ export function createMotion(ctx, duel) {
         const link = st.link ? null : links.after(from);
         if (st.link) { st.t += dtA; off.t += dtA; }
         else if (link) play(clips.get(link), 0, { link: true });
-        else if (st.clip && st.t < st.clip.end && st.clip.dur !== Infinity) { st.tail = true; st.t += dtA; off.t += dtA; }     // let the follow-through finish
+        else if (st.clip && ((st.t < st.clip.end && st.clip.dur !== Infinity) || (from === 'tether' && st.clip.own))) { st.tail = true; st.t += dtA; off.t += dtA; }     // let the follow-through finish
         else play(null, 0);
       } else {
         const clip = clipFor(act);
@@ -175,7 +175,7 @@ export function createMotion(ctx, duel) {
         return;
       }
     } else {
-      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link ? st.t + dtA : act.t + st.lead; off.t += dtA;
+      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link || (st.clip && st.clip.own) ? st.t + dtA : act.t + st.lead; off.t += dtA;
       // the blow is long over and no key is down: the flourish grows out of the way back instead of waiting for the end
       if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt) {
         const link = links.after(act.id);
@@ -187,8 +187,12 @@ export function createMotion(ctx, duel) {
       // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
       st.clip = null; st.link = false; st.tail = false;
     }
-    if (act.id === 'idle' && st.bound && (!st.clip || st.clip.name === 'tether')) play(clips.get('tether_hold') || null, 0);
-    if (act.id === 'idle' && st.clip && st.clip.name === 'tether_hold' && !st.bound) play(clips.get('tether_slack') || null, 0);
+    if (act.id === 'idle' || act.id === 'tether') {
+      // the binding: bite and wind, haul, let go (combat holds the act for as long as the strands do)
+      const n = st.clip ? st.clip.name : '', holds = n === 'tether_hold' || n === 'tether_taut';
+      if (st.bound && (!n || n === 'tether' || holds)) { const w = st.bound === 'latch' ? 'tether_hold' : 'tether_taut'; if (n !== w) play(clips.get(w), 0); }
+      else if (!st.bound && holds) play(clips.get('tether_slack'), 0);
+    }
   }
   function clipFor(a) {
     let n = a.id;
