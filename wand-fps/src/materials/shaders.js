@@ -168,8 +168,17 @@ const FRAG_TRI = /* glsl */`
 		}
 	}
 	#endif
+#ifdef TP_FAST
+	// a projection that adds less than 1.5 % is dropped (continuously): flat walls and floors need one, not three
+	tpW = max( tpW - 0.015, 0.0 ); tpW /= ( tpW.x + tpW.y + tpW.z );
+	vec4 aX = vec4( 0.0 ), aY = vec4( 0.0 ), aZ = vec4( 0.0 ), nX = vec4( 0.5 ), nY = vec4( 0.5 ), nZ = vec4( 0.5 );
+	if ( tpW.x > 0.0 ) { aX = textureGrad( tpT0, uvX, gX1, gX2 ); nX = textureGrad( tpT1, uvX, gX1, gX2 ); }
+	if ( tpW.y > 0.0 ) { aY = textureGrad( tpT0, uvY, gY1, gY2 ); nY = textureGrad( tpT1, uvY, gY1, gY2 ); }
+	if ( tpW.z > 0.0 ) { aZ = textureGrad( tpT0, uvZ, gZ1, gZ2 ); nZ = textureGrad( tpT1, uvZ, gZ1, gZ2 ); }
+#else
 	vec4 aX = textureGrad( tpT0, uvX, gX1, gX2 ), aY = textureGrad( tpT0, uvY, gY1, gY2 ), aZ = textureGrad( tpT0, uvZ, gZ1, gZ2 );
 	vec4 nX = textureGrad( tpT1, uvX, gX1, gX2 ), nY = textureGrad( tpT1, uvY, gY1, gY2 ), nZ = textureGrad( tpT1, uvZ, gZ1, gZ2 );
+#endif
 	vec4 tpA = aX * tpW.x + aY * tpW.y + aZ * tpW.z;
 	vec3 tpAlb = tpA.rgb;
 	tpAO = tpA.a;
@@ -494,9 +503,9 @@ function rep(src, chunk, code) {
 }
 
 /** Patch for the triplanar families (world or object space; optional water). */
-export function patchTri(shader, uniforms, { object = false, water = false } = {}) {
+export function patchTri(shader, uniforms, { object = false, water = false, fast = false } = {}) {
   Object.assign(shader.uniforms, uniforms);
-  const defs = (object ? '#define TP_OBJECT\n' : '') + (water ? '#define TP_WATER\n' : '') + '#define TP_TRI\n';
+  const defs = (object ? '#define TP_OBJECT\n' : '') + (fast ? '#define TP_FAST\n' : '') + (water ? '#define TP_WATER\n' : '') + '#define TP_TRI\n';
   shader.vertexShader = defs + rep(rep(shader.vertexShader, 'common', '#include <common>\n' + PARS_TRI_VERT), 'project_vertex', VERT_TRI);
   let f = defs + shader.fragmentShader;
   f = rep(f, 'common', '#include <common>\n' + PARS_COMMON + PARS_TRI_FRAG);

@@ -33,6 +33,26 @@
   #app canvas { display: block; width: 100%; height: 100%; }
   #hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   #ui { position: fixed; inset: 0; pointer-events: none; }
+  /* loading screen (live game only: the script below removes it in every tool mode) */
+  #boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+    background: radial-gradient(ellipse 70% 60% at 50% 46%, #141726 0%, #090b13 55%, #04050a 100%); cursor: default; opacity: 1; transition: opacity .7s ease; }
+  #boot.out { opacity: 0; pointer-events: none; }
+  #boot h1 { margin: 0; font: 700 clamp(34px, 5.4vw, 72px)/1 "Noto Serif CJK KR", "Noto Serif KR", "Batang", serif; letter-spacing: .2em; padding-left: .2em; color: #f4ead2; }
+  #boot .orn { display: flex; align-items: center; gap: 14px; margin: 22px 0 0; }
+  #boot .orn b { width: 130px; height: 1px; background: linear-gradient(90deg, rgba(220,188,120,0), rgba(220,188,120,.8)); }
+  #boot .orn b:last-child { transform: scaleX(-1); }
+  #boot .orn i { width: 9px; height: 9px; border: 1px solid #f3d99a; transform: rotate(45deg); animation: bootpulse 2.4s ease-in-out infinite; }
+  #boot .sub { margin-top: 18px; height: 16px; font: 600 16px/1 "Noto Serif CJK KR", "Noto Serif KR", "Batang", serif; letter-spacing: .5em; padding-left: .5em; color: #dcbc78; }
+  #boot .bar { position: relative; width: min(420px, 70vw); height: 2px; margin-top: 84px; background: rgba(239,231,211,.13); }
+  #boot .bar span { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); transition: transform .5s cubic-bezier(.2,.7,.3,1);
+    background: linear-gradient(90deg, #8a6f3c, #f3d99a); }
+  #boot .say { margin-top: 18px; height: 15px; font-size: 14px; line-height: 1; letter-spacing: .1em; color: rgba(239,231,211,.78); }
+  #boot .tip { margin-top: 14px; height: 13px; font-size: 12px; line-height: 1; letter-spacing: .06em; color: rgba(239,231,211,.4); }
+  #boot.bad .bar, #boot.bad .tip { display: none; }
+  #boot.bad .say { height: auto; margin-top: 60px; max-width: 560px; padding: 0 24px; line-height: 1.7; text-align: center; color: #ffb29c; }
+  #boot button { display: none; margin-top: 26px; padding: 11px 26px; font: 600 14px/1 inherit; font-family: inherit; letter-spacing: .14em; color: #f3d99a; background: none; border: 1px solid rgba(220,188,120,.55); cursor: pointer; }
+  #boot.bad button { display: block; }
+  @keyframes bootpulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
   .capture *, .capture *::before, .capture *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
 </style>
 </head>
@@ -40,6 +60,46 @@
 <div id="app"></div>
 <div id="hud"></div>
 <div id="ui"></div>
+<div id="boot"><h1>잿빛 첨탑</h1><div class="orn"><b></b><i></i><b></b></div><div class="sub"></div>
+<div class="bar"><span></span></div><div class="say">첨탑의 문을 여는 중</div><div class="tip"></div><button type="button">다시 시도</button></div>
+<script>
+/* Loading screen. window.__load(text, fraction) is called by the boot (src/duel/arena/loading.js);
+   it exists only here, in the live game, so tool modes neither show nor wait for anything. */
+(function () {
+  var q = new URLSearchParams(location.search), box = document.getElementById('boot');
+  if ((q.get('mode') || 'play') !== 'play') { box.remove(); return; }
+  var bar = box.querySelector('.bar span'), say = box.querySelector('.say'), at = 0;
+  box.querySelector('.tip').textContent = '소리를 켜고 전체 화면(F11)으로 즐기면 가장 좋습니다.';
+  window.__load = function (text, f, duel) {
+    if (duel !== undefined) box.querySelector('.sub').textContent = duel ? '전투 시연' : '아스크레일 비전학원';
+    at = Math.max(at, Math.min(1, f || 0));
+    window.__load.log.push([text, Math.round(performance.now())]);       // (boot times of this machine, for the console)
+    bar.style.transform = 'scaleX(' + at.toFixed(3) + ')';
+    if (text) say.textContent = text;
+  };
+  window.__load.log = [];
+  function fail(why) {
+    box.classList.add('bad'); box.classList.remove('out');
+    say.textContent = why;
+    box.querySelector('button').onclick = function () { location.reload(); };
+  }
+  var probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) { fail('이 브라우저에서는 WebGL2를 쓸 수 없어 게임을 시작할 수 없습니다. 크롬이나 엣지 최신 버전에서 열고, 설정에서 하드웨어 가속을 켜 주세요.'); return; }
+  var lose = probe.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+  var frames = 0;
+  (function watch() {
+    var w = window.__wand;
+    if (w && w.status === 'error') { fail('게임을 불러오다가 문제가 생겼습니다. 다시 시도해도 같으면 다른 탭을 닫고 새로 열어 주세요.'); return; }
+    if (w && w.status === 'running' && ++frames > 2) {        // the first real pictures are behind the curtain
+      window.__load('', 1);
+      box.classList.add('out');
+      setTimeout(function () { box.remove(); }, 900);
+      return;
+    }
+    requestAnimationFrame(watch);
+  })();
+})();
+</script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
