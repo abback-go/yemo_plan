@@ -168,6 +168,13 @@ function dress(names) {
   add(rock(0.098, 0.13, 0.128, 7, 1, 0.24).applyMatrix4(M(WR.x, WR.y - 0.07, WR.z)), 'blade0', stone(0.75), [0.8, 0, 1.0, 1], (p) => [armRoute(p), 9, 0.8, 1]);
   for (let k = 0; k < 4; k++) add(rock(0.036, 0.042, 0.03, 20 + k, 1, 0.2).applyMatrix4(M(WR.x - 0.082, WR.y - 0.1 - k * 0.012, WR.z - 0.075 + k * 0.047)), 'blade0', stone(0.95), [0.78, 0, 0.2, 1], [0.44, 9, 0.3, 1]);
 
+  // ---- elbows: the campaign body's elbow guard is an empty bowl. A knuckle of stone fills it, with a blunt spur behind
+  for (const sd of [-1, 1]) {
+    const E = V(0.66 * sd, 1.38, 0.04), side = sd < 0 ? 'l' : 'r', at = sd < 0 ? (p) => [(ROUTE.upper + (1.38 - p.y)) / 1.36, 9, 0.35, 2] : (p) => [(ROUTE.upper + (1.38 - p.y)) / ROUTE.total, 9, 0.35, 1];
+    add(rock(0.138, 0.142, 0.142, 31 + sd, 2, 0.1).applyMatrix4(M(E.x, E.y - 0.005, E.z)), 'forearm_' + side, stone(0.82), [0.76, 0, 0.7, 1], at);
+    add(slab(V(E.x + 0.02 * sd, E.y + 0.035, E.z + 0.05), V(E.x + 0.075 * sd, E.y + 0.13, E.z + 0.235), V(sd * 0.9, 0.2, 0), 0.085, 0.03, 0.05, 0.014, 34 + sd), 'forearm_' + side, stone(1.0), [0.74, 0, 0.3, 1], at);
+  }
+
   // ---- left hand: open gauntlet, two phalanges per finger, palm facing the body at rest
   const lf = (p) => [Math.min(1, (ROUTE.upper + ROUTE.fore + (WL.y - p.y)) / 1.36), 9, 0.8, 2];
   const bev = (w, h, d, r = 0.014) => box(w, h, d, r, 1);
@@ -222,11 +229,11 @@ export function buildFoeModel(old) {
 
   // body: drop the fists, hand some plates to the new bones, set the glow map
   const G = old.meshes[0].geometry, A = (k) => G.attributes[k].array, pos = A('position'), n = pos.length / 3, ix = G.index.array;
-  const si = A('skinIndex'), mat = Float32Array.from(A('aMat')), col = Float32Array.from(A('color'));
+  const si = A('skinIndex'), mat = Float32Array.from(A('aMat')), col = Float32Array.from(A('color')), cloth = Float32Array.from(A('aCloth'));
   const comp = components(ix, n), sum = new Map();
   for (let i = 0; i < n; i++) { const c = comp[i], s = sum.get(c) || { n: 0, y: 0 }; s.n++; s.y += pos[i * 3 + 1]; sum.set(c, s); }
   const nb = new Uint16Array(n), foe = new Float32Array(n * 4), gone = new Uint8Array(n);
-  const REGION = { hips: 0.28, spine: 0.55, chest: 0.55, neck: 0.5, head: 0.4, thigh: 0.2, shin: 0.2, foot: 0.14, upperarm: 0.55, forearm: 0.6 };
+  const REGION = { hips: 0.28, spine: 0.55, chest: 0.55, neck: 0.5, head: 0.4, thigh: 0.2, shin: 0.2, foot: 0.14, upperarm: 0.5, forearm: 0.46 };
   for (let i = 0; i < n; i++) {
     const bone = T0.names[si[i * 4]], [part, side] = bone.split('_'), y = pos[i * 3 + 1], my = sum.get(comp[i]).y / sum.get(comp[i]).n;
     let to = bone;
@@ -239,7 +246,12 @@ export function buildFoeModel(old) {
     if (part === 'upperarm') { s = Math.max(0, (1.96 - y)) / ROUTE.total; code = side === 'r' ? 1 : 2; if (code === 2) s *= ROUTE.total / 1.36; }
     if (part === 'forearm') { s = (ROUTE.upper + (1.38 - y)) / (side === 'r' ? ROUTE.total : 1.36); code = side === 'r' ? 1 : 2; }
     if (part === 'chest') { s = Math.min(1, Math.hypot(pos[i * 3], y - 1.76, (pos[i * 3 + 2] + 0.36) * 0.6) / 0.6); code = 3; }
-    if (flat && part !== 'chest') {
+    const spineLight = part === 'chest' && pos[i * 3 + 2] > 0.1;       // the crystal between his shoulder blades and its bed
+    if (spineLight && col[i * 3] > 2) {                                // an ember in a slot, not a lamp: glassy black, alight along its cracks
+      for (let c = 0; c < 4; c++) cloth[i * 4 + c] = 0;
+      for (let c = 0; c < 3; c++) col[i * 3 + c] = DARK[c] * 1.4;
+      mat[i * 4] = 0.3; mat[i * 4 + 2] = 1.6; mat[i * 4 + 3] = 1; gain = 1.25;
+    } else if (flat && (part !== 'chest' || spineLight)) {
       // cooled crust with cracks in it instead of a band of light
       mat[i * 4] = 0.86; mat[i * 4 + 2] = 1.5; mat[i * 4 + 3] = 1;
       for (let c = 0; c < 3; c++) col[i * 3 + c] = DARK[c];
@@ -253,7 +265,7 @@ export function buildFoeModel(old) {
   const D = dress(names), d = D.built.geometry, dn = d.attributes.position.count;
   const cat = (k, a = A(k)) => { const b = d.attributes[k].array, o = new a.constructor(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; };
   const g = new THREE.BufferGeometry(), F = (k, arr, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(arr, s));
-  F('position', cat('position'), 3); F('normal', cat('normal'), 3); F('color', cat('color', col), 3); F('aMat', cat('aMat', mat), 4); F('aCloth', cat('aCloth'), 4); F('skinWeight', cat('skinWeight'), 4);
+  F('position', cat('position'), 3); F('normal', cat('normal'), 3); F('color', cat('color', col), 3); F('aMat', cat('aMat', mat), 4); F('aCloth', cat('aCloth', cloth), 4); F('skinWeight', cat('skinWeight'), 4);
   const sk = new Uint16Array((n + dn) * 4);
   for (let i = 0; i < n; i++) sk[i * 4] = nb[i];
   sk.set(d.attributes.skinIndex.array, n * 4);

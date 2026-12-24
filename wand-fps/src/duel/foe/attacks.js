@@ -19,7 +19,7 @@ const HEAT = new THREE.Color(1, 0.4, 0.1);
 export function createAttacks(B) {
   const { ctx, body, skin, beam, shards, emit } = B;
   const P = () => ctx.player;
-  const S = { id: null, t: 0, i: 0, offered: [], open: -1, swing: null, light: null, aimYaw: 0, aimPitch: 0, packet: 0, burnt: 0, glow: 0, coolT: 9, coolFrom: 0, contact: null };
+  const S = { id: null, t: 0, i: 0, offered: [], open: -1, swing: null, light: null, aimYaw: 0, aimPitch: 0, packet: 0, raked: false, glow: 0, coolT: 9, coolFrom: 0, contact: null };
   const dist = () => Math.hypot(P().position.x - B.e.position.x, P().position.z - B.e.position.z);
   const heading = () => V(-Math.sin(B.e.yaw), 0, -Math.cos(B.e.yaw));
 
@@ -44,7 +44,7 @@ export function createAttacks(B) {
     if (!S.id) return;
     const id = S.id;
     S.id = null; S.open = -1; S.swing = null;
-    S.coolT = 0; S.coolFrom = S.glow;
+    S.coolT = 0; S.coolFrom = S.glow; S.coolId = id;
     beam.stop(); shards.drop(); light(null, 0);
     emit('end', { attack: id, duration: rest, level: 0, cut });
     if (!cut) B.brain.onAttackEnd();
@@ -147,7 +147,7 @@ export function createAttacks(B) {
     beam() {
       const A = ATTACKS.beam, T = A.tell;
       tell('beam', T);
-      S.packet = 0; S.burnt = 0;
+      S.packet = 0; S.raked = false;
       const to = aimPoint(), o = B.sockets.eyes;
       S.aimYaw = Math.atan2(-(to.x - o.x), -(to.z - o.z)); S.aimDist = Math.hypot(to.x - o.x, to.z - o.z);
       body.run({
@@ -164,7 +164,7 @@ export function createAttacks(B) {
 
   /** Second part of the dash: the ground between them, then the cut. */
   function travel() {
-    const A = ATTACKS.dash, brake = 0.27, stop = 1.9, slide = 2.1, d = dist();
+    const A = ATTACKS.dash, brake = 0.2, stop = 1.85, slide = 2.1, d = dist();      // three quarters of the brake is over when the blade comes round (lead): the cut lands at ~2.4 m
     // fast enough to be there within `reach`, never slower than the dash speed
     const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead), A.speed, A.top);
     let done = false;
@@ -224,7 +224,7 @@ export function createAttacks(B) {
   };
 
   // ------------------------------------------------------------------ the beam's aim
-  function aimPoint() { const p = P(); return V(p.position.x, p.position.y + 0.55, p.position.z); }
+  function aimPoint() { const p = P(); return V(p.position.x, p.position.y + 0.24, p.position.z); }          // low: it ploughs the floor at his feet
   const eye = V(), dirv = V(), hitp = V();
   function runBeam(act, dt) {
     const A = ATTACKS.beam, t = act.t, T = A.tell, p = P();
@@ -232,7 +232,9 @@ export function createAttacks(B) {
     const to = aimPoint(), wy = Math.atan2(-(to.x - eye.x), -(to.z - eye.z)), wd = clamp(Math.hypot(to.x - eye.x, to.z - eye.z), 2.5, 40);
     const firing = t >= T && t < T + A.hold, rate = t < T - A.lock ? 5 : firing ? A.turn : 0;
     S.aimYaw = wrapA(S.aimYaw + clamp(wrapA(wy - S.aimYaw), -rate * dt, rate * dt));
-    if (rate) S.aimDist += clamp(wd - S.aimDist, -9 * dt, 9 * dt);
+    // it opens on the floor short of him and rakes in: a furrow he can see coming, not a line that is simply there
+    if (firing && !S.raked) { S.raked = true; S.aimDist = Math.max(3, wd - 3.2); }
+    if (rate) { const v = firing && t < T + 0.22 ? 30 : 9; S.aimDist += clamp(wd - S.aimDist, -v * dt, v * dt); }
     dirv.set(-Math.sin(S.aimYaw) * S.aimDist, to.y - eye.y, -Math.cos(S.aimYaw) * S.aimDist).normalize();
     body.state.face = S.aimYaw;
     const wall = ctx.physics.raycast(eye, dirv, 60, { hitboxes: false }), D = wall ? wall.distance : 60;
@@ -245,7 +247,7 @@ export function createAttacks(B) {
       const u = t - T, k = Math.min(1, 0.55 + u * 9) * (1 - 0.75 * smoothstep(A.hold - 0.12, A.hold, u)) * (1 + 0.35 * Math.exp(-u * 16));
       beam.aim(B.e.position, hitp, 0);
       beam.fire(eye, hitp, k, !!wall && wall.normal.y > 0.7, B.e.position.y);
-      light(V().copy(hitp).addScaledVector(dirv, -0.5).setY(hitp.y + 0.6), 26 * k);
+      light(V().copy(hitp).addScaledVector(dirv, -0.5).setY(hitp.y + 0.7), 10 * k);
       // damage in packets for as long as he stands in it
       S.packet -= dt;
       const at = sweepCapsule(eye, dirv, D, p.position, p.radius, p.position.y + p.height - p.radius, 0.1);
@@ -257,12 +259,13 @@ export function createAttacks(B) {
   // ------------------------------------------------------------------ heat in the stone
   function heat(act, dt) {
     const id = S.id;
-    skin.stones(shards.held ? 1.1 : shards.flying ? 1.5 : 0);
+    skin.stones(shards.flying ? 2.6 : shards.held ? 1.5 : 0);
+    for (const q of shards.list) { const hot = q.state === 'fly' || q.state === 'back'; beam.spark(hot ? q.position : null, 0.42, 0.5, q.i + 1); }
     if (!id) {
       // cools from the tip back, the vein last
       S.coolT += dt;
       const k = S.glow = S.coolFrom * Math.exp(-S.coolT * 4.5);
-      front(1.12, k); skin.front(1, 1.12, k * 0.5); skin.front(2, 1.12, k * 0.7); skin.base(0.36, 1 + k * 0.6);
+      front(1.12, k); skin.front(1, 1.12, S.coolId === 'shards' || S.coolId === 'beam' ? k * 0.5 : 0); skin.front(2, 1.12, k * 0.7); skin.base(0.36, 1 + k * 0.6);
       return;
     }
     const t = act ? act.t : 0;
@@ -276,11 +279,12 @@ export function createAttacks(B) {
       const q = clamp(s, 0, 1);
       const L = V().copy(q < 0.4 ? B.sockets.elbowR : B.blade.a).lerp(B.blade.b, q < 0.4 ? 0 : (q - 0.4) / 0.6);
       if (telling && u > 0.12) beam.spark(L, 0.16 + 0.3 * u * u, 0.35 + 0.9 * u * u); else beam.spark(null);
-      light(L, telling ? 1.5 + 3.5 * u : 1.8);              // in the blow it swings past the player's face: the vein is light enough
+      // the lamp hangs between blade and body, never on the blade: a light inside the stone burns its faces flat
+      light(L.lerp(B.sockets.core, 0.3).addScaledVector(heading(), 0.5), telling ? 0.2 + 1.7 * u * (1 - smoothstep(0.8, 1, u)) + 0.25 * u : 0.45);
     } else if (id === 'shards') {
       const u = clamp(t / 0.3, 0, 1), rest = 1 - smoothstep(0.95, 1.1, t);
       S.glow = 1.1 * rest; skin.front(1, lerp(0, 1.1, u), 1.2 * rest); front(-1, 0); skin.front(2, 0.4 * u, 0.4); skin.base(0.4, 0.9);
-      light(V().copy(B.handAbove).addScaledVector(heading(), 0.35).setY(Math.max(B.handAbove.y, B.e.position.y + 0.7)), (1 + 3 * u) * rest);
+      light(V().copy(B.handAbove).addScaledVector(heading(), 0.35).setY(Math.max(B.handAbove.y, B.e.position.y + 0.7)), (0.6 + 1.3 * u) * rest);
     } else if (id === 'beam') {
       const T = ATTACKS.beam.tell, u = clamp(t / T, 0, 1), on = t >= T;
       S.glow = on ? 1.5 : 1.3 * u;
@@ -288,7 +292,7 @@ export function createAttacks(B) {
       front(1.1 * (1 - u), 0.7 * (1 - u)); skin.front(1, 1.1 * (1 - u), 0.5 * (1 - u)); skin.front(2, 1.2 * smoothstep(0.1, 0.9, u), on ? 1.7 : 1.4 * u);
       skin.base(0.42 * (1 - 0.6 * u), 1 - 0.6 * u);
       B.visor = on ? 3.2 : 0.8 + 2.0 * u * u;
-      if (!on) light(V().copy(B.sockets.eyes).lerp(B.sockets.core, 0.4).addScaledVector(heading(), 0.35), 1 + 5 * u * u);
+      if (!on) light(V().copy(B.sockets.eyes).lerp(B.sockets.core, 0.4).addScaledVector(heading(), 0.6), 0.6 + 1.8 * u * u);
     }
   }
 

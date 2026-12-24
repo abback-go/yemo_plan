@@ -11,7 +11,7 @@ export const ANKLE = 0.14, BALL = 0.2;
 const TAU = Math.PI * 2;
 
 // speed (m/s) -> stride period (s), fraction of it on the ground. On-ground travel stays near 1 m: what the leg can span.
-const GAIT = [[0.4, 1.05, 0.68], [1.8, 0.86, 0.6], [3.2, 0.66, 0.47], [5.5, 0.58, 0.32], [10, 0.5, 0.2], [16, 0.42, 0.145], [26, 0.34, 0.11]];
+const GAIT = [[0.4, 1.05, 0.68], [1.8, 0.82, 0.6], [3.2, 0.62, 0.46], [5.5, 0.58, 0.32], [10, 0.5, 0.2], [16, 0.42, 0.145], [26, 0.34, 0.11]];
 export function gaitAt(v) {
   let k = 0; while (k < GAIT.length - 2 && v > GAIT[k + 1][0]) k++;
   const A = GAIT[k], B = GAIT[k + 1], u = clamp((v - A[0]) / (B[0] - A[0]), 0, 1);
@@ -20,7 +20,7 @@ export function gaitAt(v) {
 
 export class Feet {
   constructor() {
-    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0 }));
+    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0, psi: 0 }));
     this.phase = 0; this.moving = false; this.landed = []; this.steps = 0;
   }
   /** home: [{ r, f, yaw }, ...] ball positions in the body frame. */
@@ -70,8 +70,8 @@ export class Feet {
       if (o.planted) {
         if (gait) {
           if (psi < duty) o.done = false;
-          const late = o.over > 0.05 && (other.planted || run > 0.08);   // the leg is spent before its turn: go now
-          if ((psi >= duty && psi < 0.97 && !o.done) || late) this.lift(i, Math.max(0.12, (1 - Math.max(psi, duty)) * T), lerp(0.13, 0.2, run) + 0.1 * smoothstep(8, 14, speed), null, lerp(0.15, 0.95, run), true);
+          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || o.over > 0.2;      // the leg is spent before its turn: go now
+          if ((psi >= duty && psi < 0.97 && !o.done) || late) this.lift(i, Math.max(0.12, (1 - Math.max(psi, duty)) * T), lerp(0.13, 0.2, run) + 0.1 * smoothstep(8, 14, speed), null, lerp(0.15, 0.95, run), true), o.psi = psi;
         } else if (!B.script || o.over > 0.1) {
           const h = B.home[i];
           B.predict(0.22, P);
@@ -83,16 +83,22 @@ export class Feet {
         }
       }
       if (!o.planted) {
-        if (o.gait && gait) o.dur = Math.max(0.1, (1 - duty) * T);
-        o.u = Math.min(1, o.u + dt / o.dur);
-        const left = (1 - o.u) * o.dur, g = o.goal;
+        let left;
+        if (o.gait && gait) {
+          // locked to the stride: whenever it left the floor, it comes down on its own beat, never together with the other
+          const rest = psi < o.psi - 1e-6 ? 0 : 1 - psi, d = dt / T;
+          o.u = Math.min(1, o.u + Math.min(dt / 0.1, (1 - o.u) * d / (rest + d)));
+          if (rest > 0) o.psi = psi;
+          left = Math.max(rest * T, (1 - o.u) * 0.1);
+        } else { o.u = Math.min(1, o.u + dt / o.dur); left = (1 - o.u) * o.dur; }
+        const g = o.goal;
         B.predict(left, P);
         const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
         let r, fw, yw;
         if (g && !g.home) { r = g.r; fw = g.f; yw = g.yaw || 0; }
         else {
           const h = B.home[i];
-          r = lerp(h.r, o.s * 0.15, run); fw = lerp(h.f, BALL - 0.02, Math.min(1, speed / 2.5)); yw = lerp(h.yaw, o.s * -0.06, run);
+          r = lerp(h.r, o.s * 0.15, run); fw = lerp(h.f, BALL - 0.02 - 0.1 * (1 - run), Math.min(1, speed / 2.5)); yw = lerp(h.yaw, o.s * -0.06, run);      // walking he pushes off long and steps short
         }
         o.tx = P.x + c * r - s * fw; o.tz = P.z - s * r - c * fw; o.tyaw = P.yaw + yw;
         if (!g || g.home) {
