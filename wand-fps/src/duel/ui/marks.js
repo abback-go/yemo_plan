@@ -187,11 +187,11 @@ export function createMarks(U, A) {
   // ------------------------------------------------------------------ edge
   const edge = el('div', 'wd-edge', U.root);
   const pe = svg('svg', { viewBox: '-90 -110 100 220' }, edge);
-  const halo = svg('path', { d: 'M8,-104 Q-52,0 8,104 Z', fill: 'url(#wdEdge)' }, pe);
+  const halo = svg('path', { d: 'M8,-116 Q-84,0 8,116 Z', fill: 'url(#wdEdge)' }, pe);
   const fire = svg('g', {}, pe);
-  const flame = stroke(fire, 'M4,-92 Q-13,0 4,92 Q-3,0 4,-92 Z', 2);
+  const flame = stroke(fire, 'M4,-100 Q-19,0 4,100 Q-4,0 4,-100 Z', 2);
   const arrow = stroke(pe, 'M-21,-13 L-6,0 L-21,13 L-15.5,0 Z', 2.4);
-  svg('defs', {}, pe).innerHTML = '<radialGradient id="wdEdge" gradientUnits="userSpaceOnUse" cx="10" cy="0" r="62" gradientTransform="translate(10 0) scale(1 1.7) translate(-10 0)">'
+  svg('defs', {}, pe).innerHTML = '<radialGradient id="wdEdge" gradientUnits="userSpaceOnUse" cx="10" cy="0" r="80" gradientTransform="translate(10 0) scale(1 1.7) translate(-10 0)">'
     + '<stop offset="0" stop-color="#ff5a1e" stop-opacity="0.85"/><stop offset="0.5" stop-color="#ff4a18" stop-opacity="0.28"/><stop offset="1" stop-color="#ff4a18" stop-opacity="0"/></radialGradient>';
   const E = { a: 0, heat: 0, side: 1, out: 0, tell: null };
   function foeBearing() { const e = duel.foe.enemy; return e ? bearingOf(e.position) : null; }
@@ -231,7 +231,7 @@ export function createMarks(U, A) {
     attr(flame.f, 'fill', colour); attr(arrow.f, 'fill', colour);
     attr(fire, 'opacity', r2(E.heat)); attr(halo, 'opacity', r2(E.heat * (0.35 + 0.65 * grow * grow)));
     put(fire, 0, 0, 0, 1); attr(fire, 'transform', `scale(${r2(0.8 + 0.2 * grow)} ${r2(0.12 + 0.88 * grow)})`);
-    put(arrow.g, E.heat * (3 * grow + 4 * white), 0, 0, 0.82 + 0.42 * E.heat);
+    put(arrow.g, -E.heat * (6 + 8 * grow - 6 * white), 0, 0, 0.9 + E.heat * (0.45 + 0.35 * grow));       // comes forward as the blow comes nearer
   }
 
   // ------------------------------------------------------------------ frame

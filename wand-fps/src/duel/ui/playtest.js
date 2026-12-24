@@ -70,6 +70,13 @@ function* states(ctx) {
   yield* wait(30);
   const dot0 = st().dot;
   check('두 번째 싸움부터는 카드 없이 막대가 바로 있다', !st().card && shown('.wd-fb'), `카드 ${st().card}`);
+  // at rest the page is left alone: whatever is written has to be laid out and painted by the browser
+  yield* wait(240);
+  const writes = {}, eye = new MutationObserver(() => {}), note = () => { for (const m of eye.takeRecords()) { const n = m.target.nodeType === 1 ? m.target : m.target.parentElement, k = `${n.getAttribute('class') || n.tagName}.${m.attributeName || m.type}`; writes[k] = (writes[k] || 0) + 1; } };
+  eye.observe(document.querySelector('.wd-root'), { subtree: true, childList: true, characterData: true, attributes: true });
+  yield* wait(120); note(); eye.disconnect();
+  const many = Object.values(writes).reduce((a, b) => a + b, 0);
+  check('가만히 서 있으면 HUD는 화면을 다시 쓰지 않는다', many <= 12, `120틱에 ${many}번 ${JSON.stringify(writes)}`);
   R.hold.d_aim = true; yield* wait(30);
   const dotAim = st().dot;
   R.hold.d_aim = false; yield* wait(60);
