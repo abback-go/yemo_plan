@@ -34,14 +34,18 @@ export function inDuelBoot(lightKey) { return !FAR_LIGHTS.has(lightKey); }
 export const DUEL_GRID = { min: [-20, -1, -104], fineN: [80, 28, 128], coarseN: [40, 14, 64], occMax: [20, 39, -40] };
 
 /**
- * Baked-only fill (costs nothing per frame): moonlight standing in the aisles, one source per bay on
- * each side. The nave is lit warm from above, so a dark stone body in front of the arcade reads as a
- * silhouette against cool haze instead of black on black.
+ * Baked-only fill (costs nothing per frame).
+ *  aisles: moonlight standing low between the shelves, one source per bay on each side. The nave is
+ *          lit warm from above, so a dark stone body in front of the arcade reads as a silhouette
+ *          against cool haze instead of black on black.
+ *  nave:   a breath of warm light at chest height along the middle, so that the front of the foe
+ *          keeps its shape between two chandeliers.
  */
 export const DUEL_FILLS = [];
 for (let k = 0; k < 8; k++) for (const s of [-1, 1]) {
-  DUEL_FILLS.push({ p: [s * 12.2, 3.4, -47 - 6 * k], c: [2.6, 3.9, 7.4], range: 9.5, dmin: 1.6, skipEnd: 0.4 });
+  DUEL_FILLS.push({ p: [s * 12.5, 2.8, -47 - 6 * k], c: [2.1, 3.2, 6.1], range: 9.5, dmin: 1.8, skipEnd: 0.4 });
 }
+for (let k = 0; k < 6; k++) DUEL_FILLS.push({ p: [0, 2.9, -47 - 7.4 * k], c: [2.3, 1.9, 1.55], range: 9, dmin: 2.4, skipEnd: 0.4 });
 
 /**
  * Texture sets nothing in the hall shows (gardens, cobbles, roofs, ivy). A duel boot

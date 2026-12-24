@@ -22,7 +22,7 @@ export function createOptimizer(ctx) {
   const swaps = [];                         // { mesh, full, lean }
   const stats = { fullTriangles: 0, leanTriangles: 0, occluderTriangles: 0, lean: true, staticRenders: 0 };
   const staticMeshes = [], lights = { moon: null, spots: [] };
-  let begin = null, end = null, pre = null, dirty = true, on = true, lean = true;
+  let begin = null, end = null, pre = null, dirty = true, stored = false, on = true, lean = true;
   const copies = new Map();                 // spot light -> static depth target
 
   const isStatic = (o) => !o.isSkinnedMesh && /^(world:|props:(?!dyn:)|door:|mission:)/.test(o.name);
@@ -148,7 +148,7 @@ export function createOptimizer(ctx) {
     });
     end = marker('duel:shadowEnd', (r, o, cam, shadowCam) => {
       const l = spotOf(shadowCam);
-      if (l && dirty) blit(l.shadow.map, copies.get(l), l.shadow.mapSize);
+      if (l && dirty) { blit(l.shadow.map, copies.get(l), l.shadow.mapSize); stored = true; }
     });
     casters.add(begin);
     const all = [];
@@ -205,9 +205,13 @@ export function createOptimizer(ctx) {
     before() {
       camera.updateMatrixWorld();
       setLean(on && VIEW_BOX.containsPoint(_a.setFromMatrixPosition(camera.matrixWorld)));
-      if (dirty) { arm(); stats.staticRenders++; }
+      stored = false;
+      if (dirty) arm();
     },
-    after() { if (dirty) { dirty = false; arm(); } },
+    after() {
+      if (!dirty || !stored) return;          // (a picture without the hall, as the tools draw them, stores nothing)
+      dirty = false; stats.staticRenders++; arm();
+    },
     /** Tools: false draws every triangle again (A/B pictures). */
     get enabled() { return on; }, set enabled(v) { on = v; },
     lights,
