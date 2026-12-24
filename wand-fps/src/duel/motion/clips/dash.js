@@ -1,7 +1,10 @@
 // OWNER: duel/motion. Flash step. Forward (and sideways, turned toward the travel): the arm is already
 // out, the blade a long line low on the right, the left arm streams behind. Backward: the hand is
 // drawn in, the point stays on the enemy. The start pulls the hands back a little, the stop throws them on.
-import { V, Q, RAD, clamp } from '../math.js';
+// Going past the enemy the blade is laid out to his side, edge first, and his own way past it does the
+// cutting: it is dragged outward and swings free behind him. Going at him the point is held out at his
+// chest, and the arm gives when it lands. `meet` ties the frame of contact to the tick combat cuts at.
+import { V, Q, RAD, clamp, smooth } from '../math.js';
 import { CH } from '../clip.js';
 
 const _q = Q(), UP = V(0, 1, 0), _v = V();
@@ -14,6 +17,16 @@ function lean(o, t, env) {
   _v.fromArray(o.x, CH.Rp).applyAxisAngle(UP, yaw * 0.32).toArray(o.x, CH.Rp);
   o.qL.premultiply(_q.setFromAxisAngle(UP, yaw * 0.6));
   o.x[CH.Rp + 1] += 0.012 * Math.abs(a);
+}
+
+/** Bearing (degrees off the view) at which the passing cuts meet the enemy as written. */
+export const MEET_AT = 16;
+/** Turn the cut to where he really is; the drag never goes further out than written, and the way home is the way home. */
+function toward(o, t, env) {
+  const yaw = env.meetYaw * (1 - (env.meetOut ? smooth((t - 0.055) / 0.06) : smooth((t - 0.09) / 0.12)));
+  if (Math.abs(yaw) < 0.01) return;
+  _q.setFromAxisAngle(UP, yaw); o.qR.premultiply(_q);
+  _v.fromArray(o.x, CH.Rp).applyAxisAngle(UP, yaw * 0.3).toArray(o.x, CH.Rp);
 }
 
 export default [
@@ -33,6 +46,65 @@ export default [
       { t: 0.105, p: [-0.276, -0.146, -0.328], d: [-50, 2, 44], f: 'release' },
       { t: 0.16, p: [-0.256, -0.17, -0.352], d: [-26, 12, 54], f: 'balance' },
       { t: 0.3, p: [-0.19, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
+    ],
+  },
+  {
+    name: 'dash_pass_r', dur: 0.32, out: [0.19, 0.48], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
+    R: [
+      { t: 0, p: [0.168, -0.166, -0.42], to: [0, 9, 48], f: 'grip' },
+      { t: 0.025, p: [0.152, -0.156, -0.48], to: [3.5, 4, 36], f: 'grip', k: 0.7 },
+      { t: 0.055, p: [0.164, -0.144, -0.525], to: [16, 0, 22], f: 'point' },
+      { t: 0.075, p: [0.188, -0.143, -0.49], to: [34, -2, 14], f: 'grip' },
+      { t: 0.095, p: [0.205, -0.148, -0.446], to: [47, -4, 12], f: 'grip' },
+      { t: 0.125, p: [0.21, -0.156, -0.41], to: [50.5, -3, 16], f: 'grip' },
+      { t: 0.17, p: [0.2, -0.165, -0.394], to: [39, 5, 32], f: 'grip' },
+      { t: 0.32, p: [0.168, -0.174, -0.405], to: [2, 15.5, 54], f: 'soft' },
+    ],
+    L: [
+      { t: 0, p: [-0.2, -0.19, -0.38], d: [6, 16, 70], f: 'ready' },
+      { t: 0.03, p: [-0.216, -0.168, -0.388], d: [4, 22, 58], f: 'guide' },
+      { t: 0.085, p: [-0.27, -0.15, -0.332], d: [-44, 8, 48], f: 'release' },
+      { t: 0.16, p: [-0.262, -0.17, -0.34], d: [-30, 12, 54], f: 'balance' },
+      { t: 0.32, p: [-0.19, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
+    ],
+  },
+  {
+    name: 'dash_pass_l', dur: 0.34, out: [0.2, 0.5], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
+    R: [
+      { t: 0, p: [0.15, -0.166, -0.418], to: [-5, 11, 49], f: 'grip' },
+      { t: 0.025, p: [0.128, -0.158, -0.468], to: [-6.5, 5, 40], f: 'grip', k: 0.7 },
+      { t: 0.055, p: [0.094, -0.15, -0.505], to: [-17, 0, 30], f: 'point' },
+      { t: 0.075, p: [0.056, -0.153, -0.478], to: [-34, -3, 25], f: 'grip' },
+      { t: 0.095, p: [0.03, -0.158, -0.45], to: [-47, -5, 23], f: 'grip' },
+      { t: 0.125, p: [0.016, -0.164, -0.424], to: [-52, -4, 26], f: 'grip' },
+      { t: 0.18, p: [0.044, -0.167, -0.412], to: [-42, 2, 38], f: 'grip' },
+      { t: 0.34, p: [0.152, -0.172, -0.404], to: [-5, 14.5, 54], f: 'soft' },
+    ],
+    L: [
+      { t: 0, p: [-0.2, -0.19, -0.38], d: [6, 16, 70], f: 'ready' },
+      { t: 0.05, p: [-0.25, -0.202, -0.345], d: [-8, 28, 72], f: 'balance' },
+      { t: 0.115, p: [-0.274, -0.212, -0.322], d: [-20, 24, 72], f: 'balance' },
+      { t: 0.18, p: [-0.262, -0.206, -0.335], d: [-10, 26, 70], f: 'balance' },
+      { t: 0.34, p: [-0.19, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
+    ],
+  },
+  {
+    name: 'dash_charge', dur: 0.32, out: [0.18, 0.46], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.06, at: 0.08 },
+    R: [
+      { t: 0, p: [0.164, -0.166, -0.415], to: [-1, 10, 48], f: 'grip' },
+      { t: 0.022, p: [0.154, -0.152, -0.5], to: [1, 1.5, 34], f: 'point' },
+      { t: 0.06, p: [0.134, -0.146, -0.578], to: [2.5, -6, 20], f: 'point', k: 0.5 },
+      { t: 0.08, p: [0.13, -0.146, -0.594], to: [2.5, -7, 17], f: 'point' },
+      { t: 0.102, p: [0.14, -0.14, -0.54], to: [4.5, -5, 22], f: 'grip' },
+      { t: 0.15, p: [0.15, -0.15, -0.488], to: [7, 0, 33], f: 'grip' },
+      { t: 0.32, p: [0.166, -0.174, -0.405], to: [1, 15.5, 54], f: 'soft' },
+    ],
+    L: [
+      { t: 0, p: [-0.2, -0.19, -0.38], d: [6, 16, 70], f: 'ready' },
+      { t: 0.035, p: [-0.25, -0.164, -0.355], d: [-24, 18, 58], f: 'release' },
+      { t: 0.08, p: [-0.274, -0.15, -0.328], d: [-46, 6, 46], f: 'release' },
+      { t: 0.14, p: [-0.24, -0.172, -0.365], d: [-14, 16, 58], f: 'balance' },
+      { t: 0.32, p: [-0.19, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
     ],
   },
   {

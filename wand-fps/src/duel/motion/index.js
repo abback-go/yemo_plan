@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { MOVES, TINT } from '../moves.js';
-import { V, Q, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ } from './math.js';
+import { V, Q, RAD, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ } from './math.js';
 import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } from './clip.js';
 import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
 import { solveElbow, DEFAULT_POLE } from './arm.js';
@@ -16,6 +16,7 @@ import { createBase } from './base.js';
 import { createLayers } from './layers.js';
 import { createCameraReaction } from './camera.js';
 import { createLinks } from './links.js';
+import { MEET_AT } from './clips/dash.js';
 import { PALM, GRIP } from '../arms/index.js';
 
 const files = import.meta.glob('./clips/*.js', { eager: true });
@@ -80,7 +81,7 @@ export function createMotion(ctx, duel) {
   const OFF = CH.N + 9;                       // offset channels: scalars, then rotation vectors of qR, qL, qS
   const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, snap: 0 };
   const st = {
-    serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
+    serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
     lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1,
   };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
@@ -144,12 +145,23 @@ export function createMotion(ctx, duel) {
     return w > 0 ? o.mix(base.pose, w) : o;
   }
 
-  function play(clip, t0, { link = false, how = null } = {}) {
+  function play(clip, t0, { link = false, how = null, from = 0 } = {}) {
     st.clip = clip; st.t = t0; st.link = link; st.tail = false;
-    if (st.init) absorb(clip, 0, how || (clip ? clip.in : HOME));
+    if (st.init) absorb(clip, from, how || (clip ? clip.in : HOME));
   }
 
   // ------------------------------------------------------------------ what plays now
+  /** Clip time at action time t. A clip with `meet` reaches its contact key exactly when the act touches (st.cut). */
+  function clipTime(t) {
+    const m = st.clip && st.clip.meet, cut = st.cut;
+    if (!m || cut <= 0) return t;
+    if (t >= cut) return m.at + t - cut;
+    const wait = cut - (m.at - m.hold);
+    if (cut < m.at) return m.at - (cut - t) * Math.min(1.6, m.at / cut);
+    if (t >= wait) return m.at - (cut - t);
+    const u = t / wait, n = Math.max(1, (wait / m.hold - 0.25) / 0.75);      // sets off at full speed, then creeps
+    return m.hold * (0.25 * u + 0.75 * (1 - (1 - u) ** n));
+  }
   function choose(dtA) {
     const alive = ctx.player.alive && duel.state !== 'lost';
     if (!alive) {
@@ -170,12 +182,14 @@ export function createMotion(ctx, duel) {
       } else {
         const clip = clipFor(act);
         st.lead = Math.max(0, dtA - act.t);                    // an action that began in this very tick is already one tick old on screen
-        play(clip, act.t + st.lead);
-        off.t = st.t;                                         // the offset is as old as the action
+        const age = act.t + st.lead;
+        st.clip = clip;
+        play(clip, clipTime(age), { from: clipTime(0) });
+        off.t = age;                                          // the offset is as old as the action
         return;
       }
     } else {
-      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link || (st.clip && st.clip.own) ? st.t + dtA : act.t + st.lead; off.t += dtA;
+      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link || (st.clip && st.clip.own) ? st.t + dtA : clipTime(act.t + st.lead); off.t += dtA;
       // the blow is long over and no key is down: the flourish grows out of the way back instead of waiting for the end
       if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt) {
         const link = links.after(act.id);
@@ -196,11 +210,23 @@ export function createMotion(ctx, duel) {
   }
   function clipFor(a) {
     let n = a.id;
+    st.cut = -1;
     if (n === 'flourish') n = a.name && clips.has(a.name) ? a.name : links.names[0];
     if (n === 'dash' && a.dir) {
       const P = ctx.player, f = -(a.dir.x * Math.sin(P.yaw) + a.dir.z * Math.cos(P.yaw)), r = a.dir.x * Math.cos(P.yaw) - a.dir.z * Math.sin(P.yaw);
       api.env.dash.set(r, 0, f);
       if (f < -0.4) n = 'dash_back';
+      const D = MOVES.dash, go = Math.atan2(r, f);
+      if (a.variant === 'charge') { n = 'dash_charge'; st.cut = st.dashTime; api.env.meetYaw = -clamp(go, -0.3, 0.3); api.env.meetOut = false; }
+      else if (a.variant === 'pass') {
+        // where he stands in view at the cut; from there he slides toward his side of the path, blade and all
+        const by = go + a.side * Math.atan2(D.clear, D.cutAhead);
+        if (Math.abs(by) < 80 * RAD) {
+          n = a.side > 0 ? 'dash_pass_r' : 'dash_pass_l'; st.cut = a.cutT;
+          const more = clamp(a.side * by - MEET_AT * RAD, -0.7, 0.4);
+          api.env.meetYaw = -a.side * more; api.env.meetOut = more > 0;
+        }
+      }
     }
     return clips.get(n) || null;
   }
@@ -239,7 +265,8 @@ export function createMotion(ctx, duel) {
 
   // ------------------------------------------------------------------ events the hands feel
   const on = (t, fn) => ctx.events.on(t, (p) => { if (duel.active) fn(p); });
-  on(DEV.HIT, (p) => { if (!p.ranged && p.id !== 'dash') layers.ring(p.id === 'thrust' ? 1 : 0.75, p.id === 'thrust' ? 1 : 0); });
+  on(DEV.DASH, (p) => { st.dashTime = (MOVES.dash.time * p.from.distanceTo(p.to)) / MOVES.dash.distance; });
+  on(DEV.HIT, (p) => { if (!p.ranged) layers.ring(p.id === 'thrust' ? 1 : p.id === 'dash' ? 0.6 : 0.75, p.id === 'thrust' ? 1 : 0); });
   on(DEV.WALL, (p) => { if (p.id === 'slash1' || p.id === 'slash2' || p.id === 'thrust') layers.ring(0.9, p.id === 'thrust' ? 1 : 0); });
   on(DEV.PARRY, (p) => { layers.ring(p.perfect ? 1.6 : 1.2, 1); st.flash = p.perfect ? 3 : 1.5; });
   on(DEV.TETHER, (p) => {
@@ -259,7 +286,7 @@ export function createMotion(ctx, duel) {
     FLOURISH_TIME: Object.fromEntries([...clips.values()].filter((c) => c.flourish).map((c) => [c.name, c.dur])),
     SALUTE_TIME: clips.get('salute').dur,
     /** What clip.mod(pose, t, env) may read. */
-    env: { ctx, duel, dash: V(), foeDir: V(0, 0, -1) },
+    env: { ctx, duel, dash: V(), meetYaw: 0, meetOut: false, foeDir: V(0, 0, -1) },
     /** Tick pose without the per-frame layers (continuity tests). */
     tickPose: tickB, CH,
 
