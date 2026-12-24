@@ -45,7 +45,7 @@ node tools/strip.mjs --clips shot:duel_moves_sheet --fast --out DIR            #
 ### 어느 프레임을
 - `--from ms --to ms`: 누른 순간이 0 ms. 기본은 동작이 정한 구간.
 - `--every N`: N프레임마다. `--dense ms`: 누르기 직전부터 이 시간까지는 모든 프레임.
-- `--crop x,y,w,h`(1280×720 기준) 또는 `--crop @guard,w,h`(따라가며 자르기: `tip base guard palmL palmR`).
+- `--crop x,y,w,h` 또는 `--crop @guard,w,h`(따라가며 자르기: `tip base guard palmL palmR`). 단위는 찍은 화면의 픽셀(640×360이면 그 안에서).
 - `--cols K --cell 폭 --rows N`: 배치. 칸이 많으면 `__p1.png`, `__p2.png`로 나뉜다.
 
 ### 칸 읽는 법
