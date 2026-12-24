@@ -496,6 +496,8 @@ export default function createLighting(ctx) {
     ritual,
     stats,
     fine, coarse,
+    /** debug / tuning: shared chunk uniforms and the CPU copies of the bake */
+    LG, cpu,
     /** world shots: lighting consumes ctx.world.lightAnchors itself → no staging */
     usesWorldAnchors: true,
     get mood() { return moodName; },
