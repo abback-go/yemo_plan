@@ -3,7 +3,7 @@
 // +X = edge on the wrist side, -X = edge on the knuckle side (knuckle bow), +-Y = flats
 // (+Y carries the sight ring), metres.
 import * as THREE from 'three';
-import { lathe, merge, place, torusArc } from '../../weapons/geo.js';
+import { lathe, merge, place, torusArc, uvScale } from '../../weapons/geo.js';
 
 export const BLADE = {
   length: 0.885,                                  // guard face to tip
@@ -79,9 +79,10 @@ function hiltGeometry() {
     const q = place(torusArc(0.05, 0.0036, 1.15, 18, 8), { p: [0.004, 0, gz - 0.054], r: [Math.PI / 2, 0, 0] });
     parts.push(s < 0 ? mirrorX(q) : q);
   }
-  // knuckle bow on the -X side, in front of the fingers (inner radius clears them) and two tilted side rings
-  const bow = torusArc(0.074, 0.0032, 2.5, 34, 8);
-  parts.push(mirrorX(place(bow, { p: [0, 0, -0.004], r: [Math.PI / 2, 0, 0], s: [0.86, 1, 1] })));
+  // knuckle bow on the -X side: out of the guard block, around the fingers (they reach 49 mm), back into the pommel neck
+  const bow = new THREE.CatmullRomCurve3([[-0.008, gz - 0.006], [-0.036, gz - 0.002], [-0.058, gz + 0.026], [-0.061, 0.002], [-0.046, 0.04], [-0.02, 0.06], [-0.006, 0.063]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  parts.push(uvScale(new THREE.TubeGeometry(bow, 44, 0.0032, 8), 3.6, 0.4));
+  // two tilted side rings
   for (const s of [1, -1]) {
     const ring = torusArc(0.03, 0.0027, Math.PI * 2, 36, 7);
     parts.push(place(ring, { p: [0.004, s * 0.029, gz - 0.012], r: [s * 0.62, 0, 0], s: [1, 0.86, 1] }));
