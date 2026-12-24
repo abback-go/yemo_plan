@@ -37,15 +37,19 @@ export class AudioEngine {
   /**
    * @param {object} sounds  name -> def catalogue
    * @param {BakeCache} cache shared buffer cache (bake.js)
-   * @param {object} hooks   { pickVariation(name, def) -> int, occluded(pos) -> bool, warn(msg) }
+   * @param {object} hooks   { pickVariation(name, def) -> int, occluded(pos, voice) -> bool, warn(msg),
+   *                           ac: an OfflineAudioContext to play into (soundtracks) instead of the speakers }
    */
   constructor(sounds, cache, hooks) {
     this.sounds = sounds;
     this.cache = cache;
     this.hooks = hooks;
-    let ac;
-    try { ac = new AudioContext({ latencyHint: 'interactive', sampleRate: BAKE_RATE }); }
-    catch (e) { ac = new AudioContext({ latencyHint: 'interactive' }); }
+    let ac = hooks.ac || null;
+    this.offline = !!ac;
+    if (!ac) {
+      try { ac = new AudioContext({ latencyHint: 'interactive', sampleRate: BAKE_RATE }); }
+      catch (e) { ac = new AudioContext({ latencyHint: 'interactive' }); }
+    }
     this.ac = ac;
     this.sr = ac.sampleRate;
     this.voices = [];
@@ -53,6 +57,8 @@ export class AudioEngine {
     this._occlusionCursor = 0;
     this._lastNow = 0;
     this._build();
+    // the browser loads its head model on a thread with the first such panner, which is silent until then: ask now, not with the first placed sound
+    this.ears = new PannerNode(ac, { panningModel: 'HRTF' });
   }
 
   _build() {
@@ -97,7 +103,7 @@ export class AudioEngine {
   }
 
   get now() { return this.ac.currentTime; }
-  get running() { return this.ac.state === 'running'; }
+  get running() { return this.offline || this.ac.state === 'running'; }
   resume() { if (this.ac.state !== 'running' && this.ac.state !== 'closed') return this.ac.resume().catch(() => {}); return Promise.resolve(); }
   suspend() { if (this.ac.state === 'running') return this.ac.suspend().catch(() => {}); return Promise.resolve(); }
 
@@ -123,6 +129,7 @@ export class AudioEngine {
     const h = { name, def, alive: true, started: false, nodes: null, position: opts.position ? { x: opts.position.x, y: opts.position.y, z: opts.position.z } : null, follow: opts.follow || null, occl: 0, occlT: 0, prio: def.prio || 1, t0: this.now, loop: !!(opts.loop || def.loop), stopAt: 0, opts };
     h.stop = (fade) => this.stop(h, fade);
     h.setVolume = (x, tau = 0.05) => { h.opts.volume = x; if (h.nodes) setParam(h.nodes.gain.gain, dB(def.vol || 0) * x, this.now, tau); };
+    h.setPitch = (x, tau = 0.03) => { h.opts.pitch = x; if (h.nodes) setParam(h.nodes.src.playbackRate, x * (this._rated(h) ? this.rate : 1), this.now, tau); };
     h.setPosition = (p) => { if (!h.position) h.position = { x: 0, y: 0, z: 0 }; h.position.x = p.x; h.position.y = p.y; h.position.z = p.z; };
     const buf = this.cache.get(name, v);
     const requested = this.now;
@@ -164,7 +171,7 @@ export class AudioEngine {
       if (p) { if (!h.position) h.position = { x: p.x, y: p.y, z: p.z }; else { h.position.x = p.x; h.position.y = p.y; h.position.z = p.z; } }
       this._placePanner(panner, h.position, true);
       // initial occlusion state (no sweep on the first frame)
-      h.occl = this.hooks.occluded && this.hooks.occluded(h.position) ? 1 : 0;
+      h.occl = this.hooks.occluded && this.hooks.occluded(h.position, h) ? 1 : 0;
       h.occlT = this.now;
       lp.frequency.value = h.occl ? OCCLUDED_HZ : OPEN_HZ;
       tail.connect(lp); lp.connect(panner); panner.connect(bus.in);
@@ -187,13 +194,13 @@ export class AudioEngine {
     if (h.stopAt) this.stop(h, h.stopFade || 0.05);
   }
 
-  /** Slow motion: pitch and speed of every world voice (music and ui keep theirs). 1 = normal. */
+  /** Slow motion: pitch and speed of every world voice (music, ui and defs with `steady` keep theirs). 1 = normal. */
   setRate(r, tau = 0.03) {
     if (r === this.rate) return;
     this.rate = r;
     for (const h of this.voices) if (h.alive && h.nodes && this._rated(h)) setParam(h.nodes.src.playbackRate, (h.opts.pitch || 1) * r, this.now, tau);
   }
-  _rated(h) { const b = h.opts.bus || h.def.bus || 'sfx'; return b !== 'music' && b !== 'ui'; }
+  _rated(h) { const b = h.opts.bus || h.def.bus || 'sfx'; return !h.def.steady && b !== 'music' && b !== 'ui'; }
 
   _distSend(h) {
     if (!h.position || !this.listenerPos) return 1;
@@ -269,7 +276,7 @@ export class AudioEngine {
       if (!h || !h.alive || !h.nodes || !h.nodes.lp) continue;
       if (now - h.occlT < 0.12) continue;
       h.occlT = now; rays++;
-      const occ = this.hooks.occluded && this.hooks.occluded(h.position) ? 1 : 0;
+      const occ = this.hooks.occluded && this.hooks.occluded(h.position, h) ? 1 : 0;
       if (occ !== h.occl) {
         h.occl = occ;
         h.nodes.lp.frequency.setTargetAtTime(occ ? OCCLUDED_HZ : OPEN_HZ, now, 0.06);
@@ -340,7 +347,7 @@ export class AudioEngine {
     const old = this.reverb;
     if (old) {
       old.gain.gain.setTargetAtTime(0, now, Math.max(0.01, fade / 3));
-      setTimeout(() => { try { this.revLP.disconnect(old.conv); old.conv.disconnect(); old.gain.disconnect(); } catch (e) { /* ignore */ } }, (fade * 2 + 0.5) * 1000);
+      if (!this.offline) setTimeout(() => { try { this.revLP.disconnect(old.conv); old.conv.disconnect(); old.gain.disconnect(); } catch (e) { /* ignore */ } }, (fade * 2 + 0.5) * 1000);
     }
     this.reverb = { type, conv, gain };
   }
