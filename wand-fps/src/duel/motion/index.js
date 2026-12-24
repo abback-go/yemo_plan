@@ -251,6 +251,9 @@ export function createMotion(ctx, duel) {
     pose, clips, camera, layers, base,
     /** Names the flourish key steps through (combat reads it). */
     FLOURISHES: links.names,
+    /** Seconds each flourish and the salute hold their act (combat reads them): the length of the clip. */
+    FLOURISH_TIME: Object.fromEntries([...clips.values()].filter((c) => c.flourish).map((c) => [c.name, c.dur])),
+    SALUTE_TIME: clips.get('salute').dur,
     /** What clip.mod(pose, t, env) may read. */
     env: { ctx, duel, dash: V(), foeDir: V(0, 0, -1) },
     /** Tick pose without the per-frame layers (continuity tests). */
@@ -258,7 +261,7 @@ export function createMotion(ctx, duel) {
 
     boot() { sync(cur, 0, 0); arms.apply(pose); readGrip(); },
     reset() {
-      Object.assign(st, { serial: act.serial, clip: null, t: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1 });
+      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1 });
       off.t = 9; flex.fresh = true; wrist.R.fresh = wrist.L.fresh = true;
       base.reset(); layers.reset(); camera.reset(); links.reset();
       tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);

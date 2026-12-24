@@ -32,7 +32,7 @@
 - 앞 동작의 클립에 `linkAt: 0.3` 이 있으면 회수가 끝나기를 기다리지 않고 그 시각부터 이어진다. 끊김 없이 자라 나오는 것처럼 보이는 까닭이다.
 - 이때 `duel.act` 는 그대로(회수 또는 `idle`)라 어떤 키든 즉시 끊고, `DEV.FLOURISH { auto: true }` 로 알린다. combat 의 `LINKS` 는 쓰지 않는다: 연결은 모양일 뿐 규칙이 아니다.
 - 원을 그리는 묘기는 `to` 로 쓰면 화면에서 진짜 원이 된다(`clips/flourish.js` 의 `circle`). 첫 화면에 칼끝이 8 px 넘게 움직여야 하고(`duel_first_frame`), 손목 규칙을 지킨다.
-- 길이는 `duel.motion.clips.get(name).dur`.
+- 길이는 클립의 `dur` 이고, `duel.motion.FLOURISH_TIME[name]`·`SALUTE_TIME` 으로 combat 에 알린다.
 
 ## 들어온 요청에 대한 답
 - [tools] 숨쉬기 위상: `reset()` 뒤로 흐른 시간만 쓴다. 다시 시작하면 언제나 같은 숨에서 시작한다.
