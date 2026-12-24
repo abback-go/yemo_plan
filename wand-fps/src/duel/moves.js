@@ -115,7 +115,7 @@ export const MOVES = {
     recoil: [0.25, 0.5, 0.4], fov: 0, tint: TINT.parry,
   },
   parry_hit: {                    // the blade rings: replaces parry when a blow lands on it
-    id: 'parry_hit', windup: 0, active: null, next: 0.06, total: 0.4,
+    id: 'parry_hit', windup: 0, active: null, next: 0.06, nextPerfect: 0.02, total: 0.4,   // action time: the perfect one runs slowed
     dmg: 0, poise: 0, stop: 0, heavy: 0.6,
     recoil: [1.4, -0.9, 0.9], fov: 1.5, tint: TINT.parry,
   },
@@ -125,6 +125,7 @@ export const MOVES = {
     distance: 6.5, time: 0.16, cooldown: DASH_COOLDOWN,
     dmg: 40, poise: 12, stop: 0, heavy: 0.5,
     graze: 1.5,                   // m: passing the target's axis this close cuts it on the way
+    cutAhead: 1.35,               // m: the cut lands when he is this far ahead of the shoulder
     clear: 1.3,                   // m: the path bends so far beside the target's axis
     chargeDeg: 13, chargeMin: 2.9, // aimed this well at a target at least this far: stop in front of it instead
     recoil: [0, 0, 0], fov: 9, tint: TINT.dash,

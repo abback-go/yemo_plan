@@ -104,9 +104,10 @@ export function createBody(ctx, duel, foeOf) {
    * Path of a dash that wants to go along `dir`. Aimed at the foe from afar it is a charge: it ends in
    * striking distance in front of him. Otherwise, where the straight path would touch him, it bends to
    * pass beside. While he strikes it always passes: a dash into a blow is a dodge.
+   * -> { dir, distance, mode, along: m until he is abeam (charge: until contact), side: +1 he is on the right }
    */
   function planDash(dir, striking) {
-    const def = MOVES.dash, out = { dir: dir.clone(), distance: def.distance, mode: 'free' };
+    const def = MOVES.dash, out = { dir: dir.clone(), distance: def.distance, mode: 'free', along: 0, side: 0 };
     const d = toFoe(V());
     if (!d) return out;
     const D = d.length();
@@ -117,7 +118,7 @@ export function createBody(ctx, duel, foeOf) {
     const ang = Math.acos(clamp(dir.dot(n), -1, 1));
     const cross = dir.x * n.z - dir.z * n.x;                        // > 0: he stands to the right of the path
     if (!striking && ang <= def.chargeDeg * RAD && f.dot(n) > Math.cos(20 * RAD) && D >= def.chargeMin && D - MELEE.gap <= def.distance + 0.4) {
-      out.dir = n; out.distance = Math.min(def.distance, D - MELEE.gap); out.mode = 'charge';
+      out.dir = n; out.distance = Math.min(def.distance, D - MELEE.gap); out.mode = 'charge'; out.along = D;
       return out;
     }
     const side = Math.sin(ang) * D;
@@ -134,7 +135,7 @@ export function createBody(ctx, duel, foeOf) {
       const other = bend(onRight ? 1 : -1);
       if (duel.arena.room(P.position, other.x, other.z) > duel.arena.room(P.position, best.x, best.z)) best = other;
     }
-    out.dir = best; out.mode = 'pass';
+    out.dir = best; out.mode = 'pass'; out.along = best.dot(d); out.side = best.x * d.z - best.z * d.x > 0 ? 1 : -1;
     return out;
   }
 
