@@ -1,0 +1,222 @@
+// OWNER: duel/tether. DUEL.md §9 in numbers, measured on the real stone: the test poses the triangles of
+// the statue itself (not the radius maps the coils are made from) and asks how far every point lies off it.
+import * as THREE from 'three';
+import { DEV } from '../events.js';
+import { MOVES } from '../moves.js';
+
+const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const ahead = (ctx, dist) => {
+  const p = ctx.player, q = p.position.clone(); q.x -= Math.sin(p.yaw) * dist; q.z -= Math.cos(p.yaw) * dist;
+  return { position: ctx.duel.arena.clamp(q), yaw: p.yaw + Math.PI };
+};
+const face = (ctx) => { const e = ctx.duel.foe.enemy, p = ctx.player; if (!e) return; const d = V().subVectors(e.position, p.position); p.yaw = Math.atan2(-d.x, -d.z); p.pitch = 0; };
+const legs = (ctx, want, dir) => { const b = ctx.duel.foe.brain.state; b.rest = 99; b.since = 0; b.want = want; b.dir = dir; b.dirT = 9; };
+const kill = (ctx) => {
+  const e = ctx.duel.foe.enemy, d = V().subVectors(e.position, ctx.player.position).setY(0).normalize();
+  ctx.spells.dealDamage(e, 99999, { part: 'body', kind: 'slash1', position: e.getAimPoint(V()), direction: d, normal: d.clone().negate(), attacker: ctx.player, multiplied: true, strength: 0.6 });
+};
+const lightsIn = (scene) => { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible) n++; }); return n; };
+const pct = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : 0);
+let R = {};
+
+/** The stone of the statue under each coil, posed as it stands now. */
+const PARTS = { trunk: ['chest', 'spine', 'hips'], arm_r: ['upperarm_r', 'forearm_r', 'twist_r', 'blade0'], arm_l: ['upperarm_l', 'forearm_l', 'twist_l'], leg_r: ['thigh_r', 'shin_r'], leg_l: ['thigh_l', 'shin_l'] };
+export class Stone {
+  constructor(e) {
+    const G = e.inst.meshes[0].geometry, P = G.attributes.position.array, S = G.attributes.skinIndex.array, I = G.index.array, tpl = e.inst.tpl.tpl;
+    this.rig = e.rig; this.sets = {};
+    for (const k in PARTS) {
+      const T = [];
+      for (const bone of PARTS[k]) {
+        const id = tpl.index.get(bone), o = tpl.rest(bone), v = [];
+        for (let t = 0; t < I.length; t += 3) if (S[I[t] * 4] === id) for (let c = 0; c < 3; c++) v.push(P[I[t + c] * 3] - o.x, P[I[t + c] * 3 + 1] - o.y, P[I[t + c] * 3 + 2] - o.z);
+        T.push({ bone, rest: v, tri: [], box: new THREE.Box3() });
+      }
+      this.sets[k] = T;
+    }
+  }
+  pose() {
+    for (const k in this.sets) for (const T of this.sets[k]) {
+      const m = this.rig.b(T.bone).matrixWorld; T.tri.length = 0; T.box.makeEmpty();
+      for (let i = 0; i < T.rest.length; i += 9) {
+        const t = [0, 3, 6].map((j) => V(T.rest[i + j], T.rest[i + j + 1], T.rest[i + j + 2]).applyMatrix4(m));
+        t.forEach((q) => T.box.expandByPoint(q)); T.tri.push(new THREE.Triangle(...t));
+      }
+    }
+  }
+  /** Metres off the stone; negative inside (the way out crosses a face from behind). */
+  gap(k, x, out) {
+    let best = 9; const q = V(), ray = new THREE.Ray(x, out); let inside = false;
+    for (const T of this.sets[k]) {
+      if (T.box.distanceToPoint(x) > 0.3) continue;
+      for (const t of T.tri) {
+        t.closestPointToPoint(x, q); best = Math.min(best, q.distanceTo(x));
+        if (!inside && ray.intersectTriangle(t.a, t.b, t.c, false, q) && q.distanceTo(x) < 0.3 && t.getNormal(_n).dot(out) > 0) inside = true;
+      }
+    }
+    return inside ? -best : best;
+  }
+}
+const _n = V();
+const JOINTS = { trunk: ['hips', 'spine', 'chest', 'neck'] };
+for (const s of ['r', 'l']) { JOINTS['arm_' + s] = ['upperarm_', 'forearm_', 'hand_'].map((n) => n + s); JOINTS['leg_' + s] = ['thigh_', 'shin_', 'foot_'].map((n) => n + s); }
+export const coilSet = (s, name) => (name === 'trunk' ? 'trunk' : name + (s.sign > 0 ? '_r' : '_l'));
+
+const note = (J, k, d, where) => { if (d > J[k]) { J[k] = d; J.where[k] = `${where} @${J.now}`; } };
+/**
+ * Once per picture: did anything the player sees jump? Movement of the body and the hands themselves
+ * does not count: a point on the stone has jumped by what it moved beyond both the bone it lies on and
+ * the joints of that limb (a limb may roll over inside its coil), a point in the air by what it moved beyond its ends.
+ */
+function watchJumps(ctx, J) {
+  const T = ctx.duel.tether; if (!T.bound) { J.last = null; return; }
+  T.shape();
+  const now = { nodes: new Map(), span: [], ends: [], touch: [] }, rig = ctx.duel.foe.enemy.rig, inv = {};
+  const local = (bone, p) => { const m = inv[bone] || (inv[bone] = rig.b(bone).matrixWorld.clone().invert()); return p.clone().applyMatrix4(m); };
+  const joints = {}; for (const k in JOINTS) joints[k] = JOINTS[k].map((b) => rig.worldPos(b, V()));
+  T.eachWrapped((s, path, p, n, j) => now.nodes.set(`${s.i}${path.name}${j}`, { p: p.clone(), on: local(path.links[path.link[j]][0], p), limb: coilSet(s, path.name) }));
+  for (const s of T.sides) {
+    const pts = []; for (let i = 0; i <= 20; i++) { const u = i / 20, p = T.twist.at(u, s.sign, V()); pts.push(p.add(s.string.offset(u, V()))); }
+    now.span.push(pts); now.ends.push([s.from.clone(), s.end.clone()]);
+    now.touch.push(local('chest', s.end));
+  }
+  now.joints = joints;
+  if (J.last) {
+    const moved = {}; for (const k in joints) moved[k] = Math.max(...joints[k].map((q, i) => q.distanceTo(J.last.joints[k][i])));
+    for (const [k, p] of now.nodes) { const o = J.last.nodes.get(k); if (o) note(J, 'node', Math.min(o.on.distanceTo(p.on), o.p.distanceTo(p.p) - moved[p.limb]), `${k} ${T.state} ${T.t.toFixed(2)}`); }
+    now.span.forEach((pts, i) => pts.forEach((p, k) => {
+      const u = k / 20, e = J.last.ends[i], c = V().lerpVectors(V().subVectors(now.ends[i][0], e[0]), V().subVectors(now.ends[i][1], e[1]), u), d = V().subVectors(p, J.last.span[i][k]).sub(c).length();
+      note(J, 'span', d, `${i}:${u} ${T.state} ${T.t.toFixed(2)}`); if (d > 0.15) J.bad++;
+    }));
+    now.touch.forEach((p, i) => { const d = p.distanceTo(J.last.touch[i]); note(J, 'touch', d, `${i} ${T.state} ${T.t.toFixed(2)} psi ${T.sides[i].psi.trunk.toFixed(0)}`); if (d > 0.15) J.bad++; });
+    J.frames++;
+  }
+  J.last = now;
+}
+
+export default [
+  {
+    name: 'duel_tether_wrap',
+    desc: '§9: 석상이 5 m/s 넘게 움직이고 공격하는 동안 감긴 점의 95% 이상이 실제 돌 표면에서 −1..+6 cm, 한 프레임에 15 cm 넘는 튐 0, 줄기마다 2.5바퀴 이상, 60 m/s 비행, 0.35초 감기',
+    maxTicks: 4400,
+    renderEvery: 60,
+    setup(ctx) {
+      ctx.flags.godMode = true;
+      ctx.duel.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, 14) });
+      R = { t0: ctx.time.tick, gap: [], byCoil: {}, turns: 9, fast: 0, vmax: 0, ev: [], attacks: new Set(), casts: 0, J: { node: 0, span: 0, touch: 0, bad: 0, frames: 0, last: null, where: {}, now: 0 }, stone: null, load: [0, 0], speed: [], worst: [] };
+      ctx.events.on(DEV.TETHER, (p) => R.ev.push({ phase: p.phase, t: ctx.time.tick - R.t0 }));
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, F = ctx.duel.foe, T = ctx.duel.tether; s.clear();
+      if (!F.enemy) return;
+      F.enemy.health = F.enemy.maxHealth;
+      if (n > 2) face(ctx);
+      // five throws, 6 s apart: he runs in, circles, cuts, charges, circles the other way
+      const k = Math.floor((n - 90) / 720), m = (n - 90) - k * 720;
+      if (k < 0 || k > 5) return;
+      if (m === -1 || m === 700) ctx.player.teleport(V(k % 2 ? 3 : -3, 0.6, k % 2 ? -44 : -58), 0, 0);
+      const mode = ['run', 'circle', 'combo', 'dash', 'back', 'combo'][k];
+      if (mode !== 'combo' && mode !== 'dash') legs(ctx, mode === 'run' ? 2.6 : mode === 'back' ? 9 : 6, k % 2 ? 1 : -1); else if (m < 40) legs(ctx, 5, 1);
+      if (m === 30 || (m > 30 && m < 200 && m % 20 === 0 && !T.bound && T.state === 'idle' && T.show === 'none')) { s.tap('d_tether'); }
+      if (mode === 'combo' && (m === 100 || m === 290)) F.force('combo');
+      if (mode === 'dash' && (m === 110 || m === 280)) F.force('dash');
+      s.hold('right', mode === 'back' && m > 60);
+      if (F.attack && T.bound) R.attacks.add(F.attack);
+    },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, T = ctx.duel.tether, e = ctx.duel.foe.enemy;
+      if (T.bound && e) {
+        const v = Math.hypot(e.velocity.x, e.velocity.z); R.vmax = Math.max(R.vmax, v); if (v >= 5) R.fast++;
+        if (T.state === 'taut') { R.turns = Math.min(R.turns, T.turns(0), T.turns(1)); R.load[0] = Math.max(R.load[0], T.load); }
+        if (n % 2 === 0) { R.J.now = n; watchJumps(ctx, R.J); }
+        if (n % 17 === 0) {
+          R.stone = R.stone || new Stone(e); R.stone.rig = e.rig; R.stone.pose();
+          T.eachWrapped((s, path, p, out, j) => {
+            const coil = path.name, g = R.stone.gap(coilSet(s, coil), p, out); R.gap.push(g); (R.byCoil[coil] = R.byCoil[coil] || []).push(g);
+            if (g < -0.01 || g > 0.06) R.worst.push(`${coil}${s.i} ${j}${g < 0 ? '-' : '+'}`);
+          });
+        }
+      } else R.J.last = null;
+      return n >= 4300;
+    },
+    assert(ctx) {
+      const good = R.gap.filter((g) => g >= -0.01 && g <= 0.06).length / Math.max(1, R.gap.length), at = (p) => R.ev.filter((e) => e.phase === p).map((e) => e.t);
+      const latch = at('latch'), taut = at('taut'), cast = at('cast'), wind = taut.map((t) => { const l = latch.filter((x) => x < t).pop(); return (t - l) / 120; });
+      const cm = (x) => (x * 100).toFixed(1), tally = {}; for (const w of R.worst) { const k = w; tally[k] = (tally[k] || 0) + 1; }
+      return [
+        ok('여섯 번 던져 모두 감겼다', latch.length >= 6 && taut.length >= 6, `던짐 ${cast.length} 물림 ${latch.length} 팽팽 ${taut.length}`),
+        ok('묶인 채 5 m/s 넘게 움직이고 공격했다', R.fast > 30 && R.vmax >= 5 && R.attacks.size >= 2, `최고 ${R.vmax.toFixed(1)} m/s, 5 m/s 이상 ${(R.fast / 120).toFixed(2)}초, 공격 ${[...R.attacks].join(' ')}`),
+        ok('감긴 점의 95% 이상이 돌 표면에서 −1..+6 cm', good >= 0.95 && R.gap.length > 2000, `${(good * 100).toFixed(1)}% (점 ${R.gap.length}), 1% ${cm(pct(R.gap, 0.01))} 중앙 ${cm(pct(R.gap, 0.5))} 99% ${cm(pct(R.gap, 0.99))} cm; ` + Object.entries(R.byCoil).map(([k, a]) => `${k} ${(a.filter((g) => g >= -0.01 && g <= 0.06).length / a.length * 100).toFixed(1)}%`).join(', ') + '; 벗어난 곳 ' + ['trunk', 'arm', 'leg'].map((c) => Object.entries(tally).filter(([k]) => k.startsWith(c)).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => `${k}×${v}`).join(' ')).join(' | ')),
+        ok('한 프레임에 15 cm 넘게 튀지 않는다 (몸·손의 움직임을 뺀 값)', R.J.bad === 0 && R.J.node <= 0.15 && R.J.frames > 500, `감긴 점 ${cm(R.J.node)} 공중 ${cm(R.J.span)} 첫 접점 ${cm(R.J.touch)} cm, 튐 ${R.J.bad}, 프레임 ${R.J.frames}; 가장 큰 곳 ${JSON.stringify(R.J.where)}`),
+        ok('줄기마다 2.5바퀴 이상', R.turns >= 2.5 && R.turns < 9, R.turns.toFixed(2)),
+        ok('물고 나서 0.30~0.37초(시연 시간) 뒤 팽팽', wind.length >= 6 && wind.every((w) => w >= 0.3 && w <= 0.37 + MOVES.tether.latchStop + 0.02), wind.map((w) => w.toFixed(3)).join(' ')),
+        ok('버티는 힘이 석상의 움직임에 반응', R.load[0] > 0.7, R.load[0].toFixed(2)),
+      ];
+    },
+  },
+  {
+    name: 'duel_tether_states',
+    desc: '허공에 던지기, 대상이 쓰러짐, 순보로 끊기, 두 번째 누름, 재시작, 모두에서 상태와 화면이 깨끗이 끝난다. 늦은 컴파일 0, 빛 수 불변, 드로우콜 1',
+    maxTicks: 4200,
+    renderEvery: 60,
+    setup(ctx) {
+      ctx.flags.godMode = true;
+      const progs = ctx.render.renderer.info.programs.map((p) => p.name);
+      ctx.duel.start({ ready: 0, foe: false });
+      R = { t0: ctx.time.tick, ev: [], prog0: progs.length, progs: progs.length, mine: progs.filter((n) => /^duel:tether/.test(n)).length, lights: lightsIn(ctx.render.scene), lightsBad: 0, held: 0, nan: 0, peak: 0, marks: {}, mesh: 0 };
+      ctx.render.scene.traverse((o) => { if (o.name === 'duel:tether') R.mesh++; });
+      ctx.events.on(DEV.TETHER, (p) => R.ev.push({ phase: p.phase, t: ctx.time.tick - R.t0, p: p.position, st: ctx.duel.tether.state }));
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, D = ctx.duel; s.clear();
+      const idleFoe = (d) => { D.start({ ready: 0, foe: false }); D.start({ ready: 0, foe: 'idle', foeAt: ahead(ctx, d) }); };      // start() puts the player on his mark
+      if (n === 40) s.tap('d_tether');                                    // into the air
+      if (n === 400) idleFoe(5);
+      if (n === 440) s.tap('d_tether');
+      if (n === 560) kill(ctx);                                           // he falls while bound
+      if (n === 900) idleFoe(5);
+      if (n === 940) s.tap('d_tether');
+      if (n > 1480 && n < 1510) face(ctx);
+      s.hold('right', n > 1040 && n < 1090);
+      if (n === 1050) s.tap('d_dash');                                    // dash cuts it
+      if (n === 1500) s.tap('d_tether');
+      if (n === 1620) s.tap('d_tether');                                  // second press lets go
+      if (n === 2000) s.tap('d_tether');
+      if (n === 2030) D.restart();                                        // restart in the middle of the winding
+      if (n === 2400) s.tap('d_tether');                                  // the full hold: ends by itself
+      if (n === 3300) idleFoe(24);
+      if (n === 3340) s.tap('d_tether');
+      if (n === 3352) kill(ctx);                                          // he falls while the streams are still in the air
+    },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, T = ctx.duel.tether, r = ctx.render.renderer;
+      R.progs = Math.max(R.progs, r.info.programs.length);
+      if (lightsIn(ctx.render.scene) !== R.lights) R.lightsBad++;
+      R.held = Math.max(R.held, T.lights.held + (ctx.duel.fx.lights.slots.palm.l ? 1 : 0));
+      if (n % 2) { const b = T.draw.batch; R.peak = Math.max(R.peak, b.n); for (let i = 0; i < b.n * 52; i += 13) if (!Number.isFinite(b.data[i] + b.data[i + 1] + b.data[i + 2])) { R.nan++; break; } }
+      const snap = () => `${T.state}/${T.show}/${T.draw.batch.n}`;
+      for (const [k, t] of Object.entries({ air: 390, dead: 700, dash: 1140, second: 1720, restart: 2034, held: 2850, late: 3460 })) if (n === t) R.marks[k] = snap();
+      if (n === 1053) R.dashAct = `${ctx.duel.act.id} ${T.state}`;
+      if (n === 2100) R.restartT = ctx.duel.state;
+      return n >= 3700;
+    },
+    assert(ctx) {
+      const near = (a, b, p) => R.ev.filter((e) => e.t >= a && e.t < b).map((e) => e.phase).filter((x) => x !== 'strain').join(' ') === p, seq = (a, b) => R.ev.filter((e) => e.t >= a && e.t < b).map((e) => `${e.phase}@${e.t}`).join(' ');
+      const T = ctx.duel.tether, clean = (k) => R.marks[k] === 'idle/none/0';
+      const held = R.ev.filter((e) => e.t >= 2400 && e.t < 3300), a = held.find((e) => e.phase === 'taut'), b = held.find((e) => e.phase === 'release');
+      return [
+        ok('허공: 던지고 물지 않은 채 거두어들인다', near(0, 400, 'cast release') && clean('air'), `${seq(0, 400)} | ${R.marks.air}`),
+        ok('묶인 석상이 쓰러지면 끊어진다', near(400, 900, 'cast latch taut break') && clean('dead'), `${seq(400, 900)} | ${R.marks.dead}`),
+        ok('순보가 끊는다', near(900, 1500, 'cast latch taut release') && clean('dash') && /^dash idle/.test(R.dashAct || ''), `${seq(900, 1500)} | ${R.dashAct} | ${R.marks.dash}`),
+        ok('두 번째 누름은 놓는다', near(1500, 2000, 'cast latch taut release') && clean('second'), `${seq(1500, 2000)} | ${R.marks.second}`),
+        ok('감는 중에 재시작하면 같은 틱에 사라진다', clean('restart'), `${seq(2000, 2400)} | ${R.marks.restart} ${R.restartT}`),
+        ok('끝까지 버티면 스스로 놓는다', a && b && (b.t - a.t) / 120 > 2 && (b.t - a.t) / 120 < 3.4 && clean('held'), `${seq(2400, 3300)} | ${R.marks.held}`),
+        ok('나는 동안 쓰러져도 깨끗이 끝난다', R.ev.some((e) => e.t >= 3340 && (e.phase === 'break' || e.phase === 'release')) && clean('late'), `${seq(3300, 3800)} | ${R.marks.late}`),
+        ok('신호가 나갈 때 위치는 유한하고 상태가 이미 바뀌어 있다', R.ev.every((e) => Number.isFinite(e.p.x + e.p.y + e.p.z) && ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] === e.st), R.ev.filter((e) => ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] !== e.st).map((e) => e.phase + e.st).join(' ') || 'ok'),
+        ok('프로그램 1, 메시 1, 늦은 컴파일 0', R.mine === 1 && R.mesh === 1 && R.progs === R.prog0, `프로그램 ${R.mine} 메시 ${R.mesh}, 전체 ${R.prog0} → ${R.progs}`),
+        ok('빛 수 불변, 잡은 빛 2개 이하, 사각형 풀 안', R.lightsBad === 0 && R.held <= 2 && R.nan === 0 && T.draw.batch.dropped === 0 && R.peak > 100, `잡은 빛 ${R.held}, 사각형 최대 ${R.peak}/${T.draw.batch.cap}, 버림 ${T.draw.batch.dropped}, NaN ${R.nan}`),
+      ];
+    },
+  },
+];
