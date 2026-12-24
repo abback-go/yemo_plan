@@ -57,12 +57,13 @@ const headline = (s) => {
   return o;
 };
 
-/** Crop rectangle in frame pixels; "@guard,w,h" follows a track. */
+/** Crop rectangle in frame pixels; "@guard,w,h" follows a track and stays inside the picture. */
 export function cropRect(spec, rec, W, H) {
   if (!spec) return null;
   if (spec.track) {
     const p = rec.pts[spec.track] || [W * 360 / H, 360], s = H / 720;
-    return { x: Math.round(p[0] * s - spec.w / 2), y: Math.round(p[1] * s - spec.h / 2), w: spec.w, h: spec.h };
+    const at = (c, size, full) => Math.round(Math.max(0, Math.min(full - size, c * s - size / 2)));
+    return { x: at(p[0], spec.w, W), y: at(p[1], spec.h, H), w: spec.w, h: spec.h };
   }
   return spec;
 }
