@@ -248,7 +248,9 @@ export function createFx(ctx, duel) {
       pop(0.16, () => {}, { screen: (u) => { R.exposureBias += 0.42 * (1 - u) * (1 - u) * flash(); } });
     }
     const i = (perfect ? 3.6 : 1.5) * flash();
-    lights.flash(at.clone().addScaledVector(fwd, 0.55).addScaledVector(UP, 0.12), mixc(tint, WHITE, 0.1), i, perfect ? 11 : 7, perfect ? 0.03 : 0.016, perfect ? 0.05 : 0.04);
+    // a stone he threw is itself where the light would stand: it would burn out to a white lump. So the light comes from our side then, and weaker
+    const stone = e.source === 'shard', from = stone ? at.clone().addScaledVector(fwd, -0.12).addScaledVector(UP, 0.5) : at.clone().addScaledVector(fwd, 0.55).addScaledVector(UP, 0.12);
+    lights.flash(from, mixc(tint, WHITE, 0.1), i * (stone ? 0.2 : 1), perfect ? 11 : 7, perfect ? 0.03 : 0.016, perfect ? 0.05 : 0.04);
     last.parry = { tick: ctx.time.tick, perfect, light: i };
   }
 
@@ -463,7 +465,9 @@ export function createFx(ctx, duel) {
       if (l.kind === 'shard') drawReturned(b, at, k);
       else if (l.kind === 'bolt') drawBolt(b, at, 0.55 + 0.6 * open, k);
       else drawCrescent(b, at, (l.width * 1.2 / CHORD) * open, k);
-      if (!lead) lead = { p: at.clone().addScaledVector(b.dir, -0.3), i: (l.kind === 'bolt' ? 14 : 8) * k, c: l.kind === 'shard' ? DRAWN.parry : DRAWN.steel, d: 9 };
+      // the light of a stone sent home hangs over the thread behind it: any nearer and the stone burns out to a white lump
+      if (!lead) lead = l.kind === 'shard' ? { p: at.clone().addScaledVector(b.dir, -0.8).addScaledVector(UP, 0.7), i: 1.1 * k, c: DRAWN.parry, d: 9 }
+        : { p: at.clone().addScaledVector(b.dir, -0.3), i: (l.kind === 'bolt' ? 14 : 8) * k, c: DRAWN.steel, d: 9 };
     }
     return lead;
   }

@@ -67,7 +67,7 @@ export function createBrain(ctx, duel, B) {
     heardShot() { S.ranged = Math.min(4, S.ranged + 1); },
     onAttackEnd() { S.rest = rest(); S.since = 0; plan(); if (rng.float(0, 1) < 0.45) S.dir *= -1; },
     /** Thrown off balance for t seconds: the rest starts after that. */
-    wait(t) { S.rest = t + rng.float(0, 0.2); S.since = 0; plan(); },
+    wait(t) { S.rest = t + rng.float(0, 0.2); S.since = 0; S.hop = 0; plan(); },        // a spring that was broken off is over
     /** One more blow on his blade: he waits less, and if the player is that close he knows with what he will answer. */
     warded() { S.rest = Math.max(0.05, S.rest - FOE.ward.answer); if (S.rest < 0.4) S.next = S.hist[S.hist.length - 1] === 'combo' && S.hist[S.hist.length - 2] === 'combo' ? 'dash' : 'combo'; S.crowd = 0; },
     /** Behind his raised blade he has waited long enough: he answers out of the guard. */

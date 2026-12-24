@@ -7,6 +7,7 @@
 | `strip.mjs` | **연속 프레임 띠.** 동작 하나를 매 프레임 찍어 시각과 이벤트를 새긴다. 손맛 작업의 기본 도구 |
 | `record.mjs` | 결정론 영상(mp4). 브라우저 여러 개로 나눠 그리고, 끊기면 이어서 한다 |
 | `single.mjs` | 더블클릭으로 켜지는 단일 HTML 빌드와 `file://` 점검 |
+| `acceptance.mjs` | 전투 시연 완료 기준(DUEL.md §10) 전체를 한 명령으로 재고 `docs/duel/measurements-stage1.md`를 쓴다 |
 | `capture.mjs` | 이름 붙은 샷의 정지 화면. 비평과 회귀 비교의 기준 |
 | `diff.mjs` | 두 캡처 폴더의 픽셀 단위 비교 |
 | `playtest.mjs` | 시나리오 자동 시험(그리지 않음) |
@@ -97,6 +98,15 @@ node tools/record.mjs --clip duel_fight --fps 60 --wav fight.wav --out DIR/fight
 - `--jobs`는 혼자 쓸 때 3이 가장 빠르다. 다른 작업과 함께 돌면 1이나 2가 낫다(기본 2).
 
 ---
+
+## acceptance.mjs: 완료 기준 표
+
+```
+node tools/acceptance.mjs --jobs 3          # 모든 플레이테스트 + 옛 모드 샷 비교 + 단일 HTML
+node tools/acceptance.mjs --quick           # 결투 시나리오만 (재지 않은 줄은 '재지 않음')
+```
+
+옛 모드 비교 기준은 `--base`(기본 `shots/_oldmode_base`)의 사진들이고 픽셀이 하나라도 다르면 실패다. 모든 줄이 통과해야 종료 코드 0. 표를 손으로 고치지 않는다.
 
 ## single.mjs: 단일 HTML
 

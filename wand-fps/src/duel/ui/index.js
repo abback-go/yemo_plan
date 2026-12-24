@@ -109,6 +109,7 @@ export function createUi(ctx, duel) {
 
     start() { ctx.hudRoot.classList.add('duel'); fresh = true; },
     reset() {
+      if (U.S.menu === 'results') ctx.hud.menu(null);  // a new fight never starts under the record of the last
       hold(false);
       U.now += 1;                                    // nothing of the last fight is still "a moment ago"
       run = freshRun(); wonAt = -1;
