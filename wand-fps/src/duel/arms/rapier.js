@@ -113,18 +113,18 @@ function bud(F, p, along, { bone = 0, k = 1 } = {}) {
 }
 
 /** Knuckle bow: out of the guard, around the fingers (they reach 49 mm), back into the pommel. */
-export const BOW = new THREE.CatmullRomCurve3([[-0.006, -0.002, -0.086], [-0.028, -0.004, -0.0885], [-0.049, -0.007, -0.078], [-0.0605, -0.009, -0.052], [-0.0625, -0.009, -0.018], [-0.0555, -0.007, 0.018], [-0.04, -0.004, 0.046], [-0.021, -0.001, 0.0615], [-0.0055, 0, 0.065]].map((p) => V(...p)), false, 'centripetal');
+export const BOW = new THREE.CatmullRomCurve3([[-0.006, -0.002, -0.086], [-0.029, -0.004, -0.0885], [-0.052, -0.007, -0.078], [-0.0640, -0.009, -0.052], [-0.0660, -0.009, -0.018], [-0.0590, -0.007, 0.018], [-0.043, -0.004, 0.046], [-0.022, -0.001, 0.0615], [-0.0055, 0, 0.065]].map((p) => V(...p)), false, 'centripetal');
 
 function hiltParts(F) {
   // ---- grip: leather over a swelling core, bound with a pair of twisted wires
-  const zA = 0.0535, zB = -0.0665, gr = (z) => { const u = (zA - z) / (zA - zB); return 0.0083 + 0.0009 * Math.sin(PI * clamp(u, 0, 1)); };
+  const zA = 0.0535, zB = -0.0665, gr = (z) => { const u = (zA - z) / (zA - zB); return 0.0091 + 0.0010 * Math.sin(PI * clamp(u, 0, 1)); };
   const rows = []; for (let i = 0; i <= 40; i++) { const z = mix(zA, zB, i / 40); rows.push({ z, r: gr(z) }); }
   F.add(lathe(rows, { radial: 28, uTile: 0.05, vTile: 0.05 }), 'leather');
   const turns = 21, wire = (o) => { const p = V(); return (t) => { const a = TAU * turns * t, z = mix(zA - 0.002, zB + 0.002, t) + o, r = gr(z) - 0.00002; return p.set(Math.cos(a) * r, Math.sin(a) * r, z); }; };
   for (const o of [-0.0004, 0.0004]) F.add(sweep(wire(o), turns * 11, 0.00042, { radial: 4, caps: false, ref: V(0, 0, 1), cav: (t, a) => 0.6 + 0.4 * Math.abs(Math.cos(a)) }), 'wire');
 
   // ---- pommel: cut drop held by four gold leaves, a small gem in its foot
-  F.add(lathe([{ z: 0.0665, r: 0.0074 }, { z: 0.063, r: 0.0088 }, { z: 0.0605, r: 0.0102 }, { z: 0.058, r: 0.0088 }, { z: 0.0555, r: 0.0098 }, { z: 0.0525, r: 0.0096 }], { radial: 24, uTile: 0.05, vTile: 0.05 }), 'silver');
+  F.add(lathe([{ z: 0.0665, r: 0.0074 }, { z: 0.063, r: 0.0088 }, { z: 0.0605, r: 0.0102 }, { z: 0.058, r: 0.0088 }, { z: 0.0555, r: 0.0104 }, { z: 0.0525, r: 0.0102 }], { radial: 24, uTile: 0.05, vTile: 0.05 }), 'silver');
   F.add(facet(lathe([{ z: 0.0935, r: 0.0046 }, { z: 0.0895, r: 0.0088 }, { z: 0.0815, r: 0.0122 }, { z: 0.073, r: 0.0112 }, { z: 0.066, r: 0.0072 }], { radial: 8, uTile: 0.05, vTile: 0.05 })), 'silver');
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (PI / 2), o = V(Math.cos(a), Math.sin(a), 0);
@@ -134,10 +134,10 @@ function hiltParts(F) {
   F.add(gem, 'gem', 0, mat([0, 0, 0.0945]));
 
   // ---- guard block: collar, waist, the lozenge boss the blade rises from
-  F.add(lathe([{ z: -0.063, r: 0.0091 }, { z: -0.0645, r: 0.0108 }, { z: -0.0665, r: 0.0112 }, { z: -0.0685, r: 0.0098 }, { z: -0.0705, r: 0.0094 }, { z: -0.0735, r: 0.0114, ry: 0.93 }, { z: -0.0785, r: 0.0136, ry: 0.86 },
+  F.add(lathe([{ z: -0.063, r: 0.0098 }, { z: -0.0645, r: 0.0112 }, { z: -0.0665, r: 0.0115 }, { z: -0.0685, r: 0.0102 }, { z: -0.0705, r: 0.0098 }, { z: -0.0735, r: 0.0114, ry: 0.93 }, { z: -0.0785, r: 0.0136, ry: 0.86 },
     { z: -0.0845, r: 0.0146, ry: 0.8 }, { z: -0.0905, r: 0.014, ry: 0.76 }, { z: -0.096, r: 0.0126, ry: 0.68 }, { z: -0.1015, r: 0.0128, ry: 0.56 }, { z: -0.1075, r: 0.0131, ry: 0.42 }, { z: -0.1115, r: 0.0126, ry: 0.36 }, { z: -0.1118, r: 0.0002 }], { radial: 32, uTile: 0.05, vTile: 0.05 }), 'silver');
   // two gold beads round the collar, gold chape leaves up both flats of the blade
-  for (const [z, r] of [[-0.0697, 0.0099], [-0.0632, 0.0096]]) F.add(sweep(circle(r, 0, TAU, [0, 0, z]), 40, 0.0011, { radial: 7, closed: true }), 'gold');
+  for (const [z, r] of [[-0.0697, 0.0102], [-0.0632, 0.0103]]) F.add(sweep(circle(r, 0, TAU, [0, 0, z]), 40, 0.0011, { radial: 7, closed: true }), 'gold');
   for (const s of [1, -1]) {
     F.add(leaf(0.027, 0.0048, { curl: 0.0002, thick: 0.0007, wrap: 0.05 }), 'gold', 0, basisYZ(V(0, 0.0052 * s, -0.1035), V(0, -0.055 * s, -1), V(0, s, 0)));
     for (const x of [1, -1]) F.add(leaf(0.0165, 0.0032, { curl: 0.0008, thick: 0.0006, wrap: 0.2 }), 'gold', 0, basisYZ(V(0.0062 * x, 0.0058 * s, -0.1), V(0.42 * x, -0.06 * s, -1), V(0.25 * x, s, 0)));

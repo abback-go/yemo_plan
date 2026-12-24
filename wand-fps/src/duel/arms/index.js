@@ -17,7 +17,7 @@
 // was drawn for (R.p, sword frame parallel to the view).
 import * as THREE from 'three';
 import { rngFor } from '../../engine/rng.js';
-import { buildHand, solveGrip } from './hands.js';
+import { buildHand, solveGrip, gloveMaterial, shadeBones } from './hands.js';
 import { POSES as BASE, copyPose, lerpPose } from './poses.js';
 import { buildSleeve, paintSleeve } from './sleeve.js';
 import { paintGloveAtlas } from './glove.js';
@@ -36,11 +36,11 @@ const SLEEVE_AT = 0.055;                      // hem behind the wrist, m
 const EYE_TO_RING = 0.392;                    // m: at this distance the opening is 14 degrees wide
 
 /** The rapier grip: handle oblique in the fist, thumb wrapped over the index finger. */
-export const GRIP = { rc: 0.0089, oblique: 40, roll: 15, flipAt: -0.012 };
+export const GRIP = { rc: 0.0098, oblique: 40, roll: 15, flipAt: -0.012, bend: [[0.75, 1.45], [1.0, 1.55], [1.15, 1.5], [1.2, 1.4]] };
 export function solveRapierGrip() {
   const a = (GRIP.oblique * Math.PI) / 180;
   const G = solveGrip({
-    rc: GRIP.rc, dir: [-Math.cos(a), 0.08, -Math.sin(a)], through: [0, -0.063], cup: 0.25,
+    rc: GRIP.rc, dir: [-Math.cos(a), 0.08, -Math.sin(a)], through: [0, -0.063], cup: 0.25, bend: GRIP.bend,
     thumb: { wrap: true, side: 0.9, along: 0.7, shaft: 3, pref: [0.6, 0, 0, 0.65, 0.5], win: [1.2, 1.2, 1.2] },
   });
   // Sword frame inside the right hand: tip along the solved axis, +X toward the wrist, +Y out of the palm,
@@ -57,16 +57,17 @@ export function createArms(ctx) {
 
   // ---- materials
   const q = ctx.mode === 'playtest' ? 0.25 : 1, seed = (k) => rngFor('duel:tex:' + k).int(1, 1e6), S = (n) => Math.max(32, Math.round(n * q));
-  const gloveSet = buildSet('duel_glove', S(GLOVE_ATLAS.W * 1.5), S(GLOVE_ATLAS.H * 1.5), paintGloveAtlas(seed('glove')), { normalStrength: 0.75 });
+  const gloveSet = buildSet('duel_glove', S(GLOVE_ATLAS.W * 1.5), S(GLOVE_ATLAS.H * 1.5), paintGloveAtlas(seed('glove'), q), { normalStrength: 0.75 });
   const sleeveSet = buildSet('duel_sleeve', S(512), S(1024), paintSleeve(seed('sleeve')), { normalStrength: 1.2 });
+  const leather = () => gloveMaterial({ map: gloveSet.map, normalMap: gloveSet.normalMap, roughnessMap: gloveSet.rm, metalnessMap: gloveSet.rm, roughness: 1, metalness: 1, envMapIntensity: 0.8 });
   const M = {
-    glove: new THREE.MeshStandardMaterial({ map: gloveSet.map, normalMap: gloveSet.normalMap, roughnessMap: gloveSet.rm, metalnessMap: gloveSet.rm, roughness: 1, metalness: 1, envMapIntensity: 0.8 }),
+    glove: leather(), gloveL: leather(),               // same program; each hand has its own contact shade
     sleeve: new THREE.MeshPhysicalMaterial({
       map: sleeveSet.map, normalMap: sleeveSet.normalMap, roughnessMap: sleeveSet.rm, metalnessMap: sleeveSet.rm, roughness: 1, metalness: 1,
       sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.16, 0.19, 0.32), envMapIntensity: 0.6,
     }),
   };
-  M.glove.name = 'duel_glove'; M.sleeve.name = 'duel_sleeve';
+  M.sleeve.name = 'duel_sleeve';
 
   // ---- grip
   const G = solveRapierGrip();
@@ -79,7 +80,7 @@ export function createArms(ctx) {
   // ---- meshes
   const rig = new THREE.Group(); rig.name = 'duel:rig';
   const rapier = buildRapier({ env: ctx.render.renderer ? buildHallEnvironment(ctx.render.renderer) : null, detail: buildWear(seed('wear'), S(256)) });
-  const handR = buildHand('right', M.glove), handL = buildHand('left', M.glove);
+  const handR = buildHand('right', M.glove), handL = buildHand('left', M.gloveL);
   const sleeveR = buildSleeve('right', M.sleeve), sleeveL = buildSleeve('left', M.sleeve);
   rig.add(rapier.group, handR.mesh, handL.mesh, sleeveR, sleeveL);
   vmScene.add(rig);
@@ -97,6 +98,7 @@ export function createArms(ctx) {
   let scope01 = 0, flash = 0, fresh = true;
 
   const camPos = V(), camQ = Q(), _s = V(), _p = V(), _q = Q(), _q2 = Q();
+  const _mT = new THREE.Matrix4(), _mR = new THREE.Matrix4(), handle = { a: V(), b: V(), r: GRIP.rc };
   const _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _h = V(), _prev = V(), ONE = V(1, 1, 1);
 
   function syncCamera(fov) {
@@ -144,6 +146,10 @@ export function createArms(ctx) {
     handL.mesh.quaternion.copy(pose.L.q);
     handL.mesh.position.copy(pose.L.p).sub(_x.copy(PALM).applyQuaternion(pose.L.q));
     handL.setPose(pose.L.fingers || POSES.relaxed);
+    // ---- contact shade: where the handle lies in the right hand
+    _mR.compose(handR.mesh.position, handR.mesh.quaternion, ONE).invert().multiply(_mT.compose(W.position, W.quaternion, ONE));
+    handle.a.set(0, 0, -0.064).applyMatrix4(_mR); handle.b.set(0, 0, 0.052).applyMatrix4(_mR);
+    shadeBones(handR, handR.pose, handle); shadeBones(handL, handL.pose);
     placeArm(sleeveR, handR, pose.R.elbow);
     placeArm(sleeveL, handL, pose.L.elbow);
     // ---- sight and runes
@@ -158,7 +164,6 @@ export function createArms(ctx) {
     anchorsView.palmL.copy(pose.L.p);
     anchorsView.palmR.copy(PALM).applyQuaternion(handR.mesh.quaternion).add(handR.mesh.position);
   }
-  const _mT = new THREE.Matrix4(), _mR = new THREE.Matrix4();
 
   // ------------------------------------------------------------------ light
   const _amb = new THREE.Color(), _kd = V(), _rd = V(), camR = V(), camU = V(), camF = V();
@@ -172,7 +177,7 @@ export function createArms(ctx) {
     const lift = lum < 0.16 ? 0.16 / Math.max(lum, 1e-3) : 1;
     const hemi = L['vm:hemi'], key = L['vm:key'], rim = L['vm:rim'], tip = L['vm:tip'];
     hemi.color.copy(_amb).multiplyScalar(Math.min(3, s.ambientIntensity * lift * 1.6));
-    hemi.groundColor.setRGB(0.09, 0.075, 0.06).multiplyScalar(Math.min(3, lift));
+    hemi.groundColor.setRGB(0.15, 0.13, 0.115).multiplyScalar(Math.min(3, lift));
     hemi.intensity = 1;
     // the key swings over as the player runs from lamp to lamp; a flash is taken at once
     const want = clamp(s.keyIntensity * 1.5, 1.3, 3.2), k = fresh ? 1 : 1 - Math.exp(-9 * dt), up = want > lamp.i ? 1 : k;
