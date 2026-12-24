@@ -64,6 +64,13 @@ export function steel(S, dest, t, { f0, level = 1, t60 = 0.6, beat = 2.5, bright
   return S.modal(dest, t, { f0, partials: P, jitter, dur: t60 * 1.5, level, strike, strikeTau: 0.0012, a, bend });
 }
 
+/** Two blades meeting: both ring at once, so the ear gets a dense, short clash instead of one note. */
+export function clash(S, dest, t, { f0, level = 1, t60 = 0.4, bright = 1 }) {
+  const P = [[1, 0.5, 1], [1.59, 0.6, 0.85], [2.14, 0.7, 0.8], [2.756, 0.9, 0.75], [3.46, 0.6, 0.6], [4.21, 0.62, 0.5], [5.404, 0.6, 0.42], [6.83, 0.42, 0.34], [8.93, 0.3, 0.26], [11.3, 0.18, 0.2]];
+  steel(S, dest, t, { f0, level: level * 0.62, t60, beat: 7, bright, strike: 0.25, jitter: 0.02, partials: P });
+  return steel(S, dest, t + 0.0007, { f0: f0 * 1.283, level: level * 0.45, t60: t60 * 0.8, beat: 11, bright, strike: 0, jitter: 0.02, partials: P });
+}
+
 /** Tiny contacts: rate(u) per second, env(u), centre frequencies f, decays d (s). Loudest grain = level: a few big cracks, many small ones. */
 export function grit(S, dest, t, { dur, rate = 400, env = (u) => 1 - u, f = [300, 3000], d = [0.002, 0.01], Q = 3, level = 1, drift = 0 }) {
   const R = S.rng, dens = typeof rate === 'function' ? rate : () => rate;

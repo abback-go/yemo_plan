@@ -21,20 +21,20 @@ F.duel_tell_dash = {
   recipe(S) {
     const sum = glue(S, 1.8, 0.9), T = 0.55;
     grit(S, sum, 0, { dur: T, rate: (u) => 250 + 1500 * u * u, env: (u) => 0.3 + 0.7 * u * u, f: [180, 1700], d: [0.003, 0.014], level: 1.2, drift: 0.6 });
-    chest(S, sum, 0, { dur: T + 0.05, f0: 52, f1: 96, level: 0.75, env: (u) => Math.pow(u, 1.3) * Math.min(1, (1 - u) * 12) });
+    chest(S, sum, 0, { dur: T + 0.05, f0: 50, f1: 118, level: 1.15, open: [340, 900], env: (u) => Math.pow(u, 1.3) * Math.min(1, (1 - u) * 12) });
     S.thump(sum, 0.01, { f0: 110, f1: 58, sweep: 0.04, tau: 0.05, level: 0.8 }); stone(S, sum, 0.01, { f0: 230, level: 0.3 });
   },
 };
 F.duel_tell_combo = {
-  ...foe, dur: 0.6, vars: 2, norm: { peak: -2 }, vol: -6, prio: 6,
+  ...foe, dur: 0.6, vars: 2, norm: { peak: -2 }, vol: -3, prio: 6,
   desc: '예고 — 연격: 돌칼을 끌어 올리는 쇳돌 마찰, 짧게 걸리는 소리',
   recipe(S) {
     const sum = glue(S, 1.6, 0.9), T = 0.4, n = S.noise('white', 0, T), v = S.g(0);
     curve(v.gain, 0, T, (u) => Math.pow(u, 0.8) * Math.min(1, (1 - u) * 14));
-    for (const [f, q, g] of [[640, 12, 1.1], [1130, 14, 0.9], [1850, 16, 0.55]]) { const bp = S.f('bandpass', f, q), gg = S.g(g * 2.2); S.exp(bp.frequency, 0, [[0, f], [T, f * 1.6]]); S.to(n, bp, gg, v); }
+    for (const [f, q, g] of [[620, 24, 1.8], [1010, 26, 1.6], [1640, 30, 1.2], [2710, 30, 0.6]]) { const bp = S.f('bandpass', f, q), gg = S.g(g * 2.2); S.exp(bp.frequency, 0, [[0, f], [T, f * 1.6]]); S.to(n, bp, gg, v); }
     S.to(S.am(v, 0, T, 46, 0.6, 'triangle'), sum);
-    grit(S, sum, 0, { dur: T, rate: 900, env: (u) => u, f: [500, 2600], d: [0.002, 0.006], level: 0.8, drift: 0.7 });
-    chest(S, sum, 0.04, { dur: 0.34, f0: 74, f1: 88, level: 0.5 });
+    grit(S, sum, 0, { dur: T, rate: 900, env: (u) => u, f: [500, 2600], d: [0.002, 0.006], level: 0.4, drift: 0.7 });
+    chest(S, sum, 0.04, { dur: 0.34, f0: 74, f1: 88, level: 0.28 });
     steel(S, sum, T, { f0: 290, level: 0.12, t60: 0.2, beat: 11, strike: 0.5 }); S.thump(sum, T, { f0: 170, f1: 90, sweep: 0.02, tau: 0.03, level: 0.5 });
   },
 };
@@ -67,8 +67,9 @@ F.duel_foe_swing = {
   desc: '돌칼 휘두름: 문짝만 한 날이 미는 무거운 바람',
   recipe(S) {
     const j = S.j(1, 0.07), sum = glue(S, 1.8, 0.9);
-    swish(S, sum, 0, { dur: 0.58, speed: stroke(0.2, 0.13, 0.26), f: [48, 230 * j], Q: 1.3, level: 1.7, air: 0.8, color: 'pink' });
-    swish(S, sum, 0, { dur: 0.5, speed: stroke(0.23, 0.1, 0.2), f: [160, 860 * j], Q: 2, level: 0.75, air: 0.7 });
+    swish(S, sum, 0, { dur: 0.58, speed: stroke(0.2, 0.13, 0.26), f: [48, 230 * j], Q: 1.3, level: 1.2, air: 0.8, color: 'pink' });
+    const beat = S.g(1); S.to(S.am(beat, 0, 0.6, 31 * j, 0.65), sum);
+    swish(S, beat, 0, { dur: 0.56, speed: stroke(0.24, 0.14, 0.26), f: [130, 640 * j], Q: 2.6, level: 1.5, air: 0.5 });
     S.thump(sum, 0.07, { f0: 96, f1: 46, sweep: 0.1, tau: 0.08, level: 0.6, a: 0.025 });
     grit(S, sum, 0.02, { dur: 0.22, rate: 260, env: (u) => Math.sin(Math.PI * u), f: [250, 1200], level: 0.3 });
   },
@@ -78,7 +79,7 @@ F.duel_foe_rush = {
   desc: '돌진: 바닥을 박차는 쿵, 덩어리가 밀고 오는 바람과 긁힘',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 2, 0.9);
-    S.thump(sum, 0, { f0: 125 * j, f1: 40, sweep: 0.07, tau: 0.1, level: 1.2, drive: 1.6 }); stone(S, sum, 0, { f0: 190 * j, level: 0.36 });
+    S.thump(sum, 0, { f0: 125 * j, f1: 40, sweep: 0.07, tau: 0.1, level: 0.94, drive: 1.6 }); stone(S, sum, 0, { f0: 190 * j, level: 0.58 });
     swish(S, sum, 0, { dur: 0.8, speed: stroke(0.26, 0.2, 0.36), f: [60, 420 * j], Q: 1, level: 1.5, air: 0.9, color: 'pink' });
     grit(S, sum, 0.01, { dur: 0.5, rate: (u) => 500 * (1 - u) + 100, env: (u) => Math.pow(1 - u, 1.1), f: [220, 1900], d: [0.003, 0.012], level: 0.9 });
   },
@@ -89,17 +90,17 @@ F.duel_foe_slam = {
   recipe(S) {
     const j = S.j(1, 0.06), sum = glue(S, 2.2, 0.88);
     S.burst(S.out, 0, { type: 'highpass', freq: 1300, tau: 0.004, a: 0.0002, level: 0.8 });
-    S.thump(sum, 0, { f0: 130 * j, f1: 37, sweep: 0.09, tau: 0.16, level: 1.3, drive: 2 }); stone(S, sum, 0, { f0: 150 * j, level: 0.5, ring: 1.5 });
+    S.thump(sum, 0, { f0: 130 * j, f1: 37, sweep: 0.09, tau: 0.16, level: 1.01, drive: 2 }); stone(S, sum, 0, { f0: 150 * j, level: 0.8, ring: 1.5 });
     grit(S, sum, 0.003, { dur: 0.3, rate: (u) => 860 * (1 - u) + 150, env: (u) => Math.pow(1 - u, 1.5), f: [200, 2600], d: [0.003, 0.014], level: 1.1 });
     pebbles(S, S.out, 0.08, { count: 14, span: [0.08, 0.6], size: [0.3, 0.9], level: 0.24 });
   },
 };
 F.duel_foe_step = {
-  ...foe, dur: 0.6, vars: 5, norm: { peak: -1.5 }, vol: -8, ref: 4, send: 0.18, prio: 3, poly: 4,
+  ...foe, dur: 0.6, vars: 5, norm: { peak: -1.5 }, vol: -6.5, ref: 4, send: 0.18, prio: 3, poly: 4,
   desc: '돌 발걸음: 판석을 누르는 둔한 쿵과 발목의 갈림',
   recipe(S) {
     const j = S.j(1, 0.09), sum = glue(S, 1.7, 0.9);
-    S.thump(sum, 0.004, { f0: 105 * j, f1: 44, sweep: 0.05, tau: 0.075, level: 1.1, a: 0.002, drive: 1.3 }); stone(S, sum, 0.004, { f0: 175 * j, level: 0.36, bright: 0.6 });
+    S.thump(sum, 0.004, { f0: 105 * j, f1: 44, sweep: 0.05, tau: 0.075, level: 0.86, a: 0.002, drive: 1.3 }); stone(S, sum, 0.004, { f0: 175 * j, level: 0.58, bright: 0.6 });
     S.burst(sum, 0.004, { color: 'pink', freq: 720 * j, Q: 0.8, a: 0.001, tau: 0.02, level: 0.55 });
     grit(S, sum, 0.05, { dur: 0.17, rate: 420, env: (u) => Math.sin(Math.PI * u) ** 0.7, f: [260, 1500], d: [0.003, 0.01], level: 0.45 });
   },
@@ -109,8 +110,8 @@ F.duel_foe_flinch = {
   desc: '움찔: 돌가슴이 갈리며 짧게 내뱉는 신음',
   recipe(S) {
     const j = S.j(1, 0.08), sum = glue(S, 1.7, 0.9);
-    chest(S, sum, 0.012, { dur: 0.3, f0: 94 * j, f1: 60 * j, level: 1.1, env: (u) => Math.min(1, u * 9) * Math.pow(1 - u, 0.9), open: [330 * j, 760 * j] });
-    grit(S, sum, 0.01, { dur: 0.26, rate: 900, env: (u) => Math.min(1, u * 6) * (1 - u), f: [240, 1800], d: [0.003, 0.012], level: 0.9, drift: -0.7 });
+    chest(S, sum, 0.045, { dur: 0.32, f0: 94 * j, f1: 60 * j, level: 1.1, env: (u) => Math.min(1, u * 9) * Math.pow(1 - u, 0.9), open: [390 * j, 880 * j] });
+    grit(S, sum, 0.04, { dur: 0.28, rate: 900, env: (u) => Math.min(1, u * 6) * (1 - u), f: [300, 2000], d: [0.003, 0.012], level: 0.9, drift: -0.7 });
   },
 };
 F.duel_foe_stagger = {
@@ -141,14 +142,14 @@ F.duel_foe_rip = {
   desc: '돌판 뜯기: 손이 바닥을 움켜쥐고 뿌리째 뽑는다',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 2, 0.9);
-    S.burst(S.out, 0, { type: 'highpass', freq: 1500, tau: 0.004, a: 0.0002, level: 0.8 }); S.thump(sum, 0, { f0: 140 * j, f1: 50, sweep: 0.06, tau: 0.08, level: 1.1, drive: 1.6 }); stone(S, sum, 0, { f0: 210 * j, level: 0.42 });
+    S.burst(S.out, 0, { type: 'highpass', freq: 1500, tau: 0.004, a: 0.0002, level: 0.8 }); S.thump(sum, 0, { f0: 140 * j, f1: 50, sweep: 0.06, tau: 0.08, level: 0.86, drive: 1.6 }); stone(S, sum, 0, { f0: 210 * j, level: 0.67 });
     grit(S, sum, 0.01, { dur: 0.36, rate: 900, env: (u) => Math.pow(1 - u, 0.6) * (0.7 + 0.3 * Math.sin(u * 30)), f: [260, 2300], d: [0.002, 0.011], level: 1.2, drift: 0.9 });
     [0.1, 0.19, 0.27].forEach((t, i) => stone(S, sum, t, { f0: (300 + i * 90) * j, level: 0.3 }));
     pebbles(S, S.out, 0.12, { count: 12, span: [0.05, 0.5], size: [0.25, 0.6], level: 0.18 });
   },
 };
 F.duel_foe_throw = {
-  ...foe, dur: 0.55, vars: 3, norm: { peak: -2.5 }, vol: -6, ref: 6, send: 0.18, poly: 5,
+  ...foe, dur: 0.55, vars: 3, norm: { peak: -2.5 }, vol: -4, ref: 6, send: 0.18, poly: 5,
   desc: '파편 던지기: 짧게 채는 바람, 돌면서 날아오는 윙윙',
   recipe(S) {
     const j = S.j(1, 0.08);
@@ -166,11 +167,11 @@ F.duel_shard_fly = {
   },
 };
 F.duel_shard_break = {
-  ...foe, transient: true, dur: 1, vars: 3, norm: { peak: -1.5 }, vol: -5, ref: 6, send: 0.28, prio: 4, poly: 4,
+  ...foe, transient: true, dur: 1, vars: 3, norm: { peak: -1.5 }, vol: -2.7, ref: 6, send: 0.28, prio: 4, poly: 4,
   desc: '파편이 벽·바닥에 깨짐',
   recipe(S) {
     const j = S.j(1, 0.08), sum = glue(S, 1.8, 0.88);
-    S.burst(S.out, 0, { type: 'highpass', freq: 1700, tau: 0.003, a: 0.0002, level: 0.8 }); S.thump(sum, 0, { f0: 165 * j, f1: 62, sweep: 0.04, tau: 0.06, level: 1 }); stone(S, sum, 0, { f0: 300 * j, level: 0.45 });
+    S.burst(S.out, 0, { type: 'highpass', freq: 1700, tau: 0.003, a: 0.0002, level: 0.8 }); S.thump(sum, 0, { f0: 165 * j, f1: 62, sweep: 0.04, tau: 0.06, level: 0.78 }); stone(S, sum, 0, { f0: 300 * j, level: 0.72 });
     grit(S, sum, 0.002, { dur: 0.16, rate: (u) => 860 * (1 - u) + 120, env: (u) => 1 - u, f: [300, 3000], level: 1 }); pebbles(S, S.out, 0.03, { count: 16, span: [0.02, 0.45], size: [0.25, 0.7], level: 0.24 });
   },
 };
@@ -210,7 +211,7 @@ F.duel_foe_collapse = {
   desc: '무너짐: 금이 달리고, 몸통이 내려앉고, 세 덩어리가 바닥을 친 뒤 가루가 흐른다',
   recipe(S) {
     const sum = glue(S, 2.4, 0.88);
-    crack(S, 0, { level: 0.7, hp: 1400, bright: 2600, tau: 0.004 }); S.thump(sum, 0, { f0: 170, f1: 55, sweep: 0.06, tau: 0.09, level: 0.9 }); stone(S, sum, 0, { f0: 200, level: 0.4 });
+    crack(S, 0, { level: 0.7, hp: 1400, bright: 2600, tau: 0.004 }); S.thump(sum, 0, { f0: 170, f1: 55, sweep: 0.06, tau: 0.09, level: 0.7 }); stone(S, sum, 0, { f0: 200, level: 0.64 });
     chest(S, sum, 0.05, { dur: 1.25, f0: 90, f1: 34, level: 0.95, env: (u) => Math.min(1, u * 10) * Math.pow(1 - u, 0.6), open: [300, 640] });
     grit(S, sum, 0.05, { dur: 1.4, rate: (u) => 300 + 1500 * u, env: (u) => 0.35 + 0.65 * u, f: [200, 2100], d: [0.003, 0.014], level: 0.95, drift: -0.5 });
     [[0.62, 0.75, 170], [0.98, 0.9, 140], [1.42, 1.5, 105]].forEach(([t, g, f]) => {

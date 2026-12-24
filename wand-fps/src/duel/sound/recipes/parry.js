@@ -1,6 +1,6 @@
 // OWNER: duel/sound. Guard, parry, evade.
 import { crack } from '../../../audio/sounds/weapons.js';
-import { glue, stone, steel, grit, pebbles, swish, stroke } from './kit.js';
+import { glue, stone, steel, clash, grit, pebbles, swish, stroke } from './kit.js';
 
 const P = {};
 const def = { cat: 'duel', bus: 'sfx', ch: 2, prio: 6, poly: 3, send: 0.18, transient: true };
@@ -16,14 +16,14 @@ P.duel_guard = {
   },
 };
 P.duel_parry = {
-  ...def, dur: 0.9, vars: 4, norm: { peak: -1 }, vol: -4,
+  ...def, dur: 0.9, vars: 4, norm: { peak: -1 }, vol: -0.5,
   desc: '쳐내기: 돌칼을 옆으로 흘리는 짧고 꽉 찬 쇳소리',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 1.7, 0.85);
-    crack(S, 0, { level: 1, hp: 2300, bright: 3600 * j, tau: 0.0024 });
+    crack(S, 0, { level: 0.7, hp: 2300, bright: 3600 * j, tau: 0.0024 });
     S.thump(sum, 0, { f0: 200 * j, f1: 80, sweep: 0.03, tau: 0.036, level: 0.7, drive: 1.5 });
     stone(S, sum, 0.0005, { f0: 230 * j, level: 0.3, ring: 0.9 });
-    steel(S, S.out, 0.0003, { f0: 392 * j, level: 0.44, t60: 0.48, beat: 6, strike: 0.2, bright: 0.95, partials: [[1, 0.7, 1], [2.756, 1, 0.75], [4.1, 0.45, 0.5], [5.404, 0.5, 0.45], [8.933, 0.2, 0.25]] });
+    clash(S, S.out, 0.0003, { f0: 440 * j, level: 0.5, t60: 0.5, bright: 0.95 });
     // the stone blade slides off the steel
     const n = S.noise('white', 0.008, 0.16), bp = S.f('bandpass', 2000, 5), v = S.g(0);
     S.exp(bp.frequency, 0.008, [[0, 1500 * j], [0.13, 3100 * j]]); S.perc(v.gain, 0.008, 0.5, 0.012, 0.04); S.to(S.am(n, 0.008, 0.16, 120, 0.5, 'triangle'), bp, v, S.out);
@@ -31,9 +31,9 @@ P.duel_parry = {
   },
 };
 /** Bell partials without the minor third: hum, strike note, fifth, octave, twelfth, double octave. */
-const BELL = [[0.5, 0.5, 1.15], [1, 1, 1], [1.5, 0.42, 0.62], [2, 0.75, 0.72], [3.01, 0.34, 0.46], [4.06, 0.22, 0.32], [5.43, 0.12, 0.2]];
+const BELL = [[0.5, 0.32, 1.15], [1, 0.9, 1], [1.5, 0.42, 0.62], [2, 0.9, 0.78], [3.01, 0.5, 0.5], [4.06, 0.36, 0.36], [5.43, 0.2, 0.24], [6.8, 0.1, 0.16]];
 P.duel_parry_perfect = {
-  ...def, dur: 3, vars: 3, norm: { peak: -1 }, vol: -1.5, send: 0.4, prio: 8, poly: 2, steady: true, transient: { headMs: 14, ratio: 0.9 },
+  ...def, dur: 3, vars: 3, norm: { peak: -1 }, vol: -0.5, send: 0.4, prio: 8, poly: 2, steady: true, transient: { headMs: 14, ratio: 0.9 },
   desc: '완벽한 쳐내기: 한순간 비었다가 맑은 종처럼 길게 우는 강철, 아래로 꺼지는 저음',
   recipe(S, v) {
     const f0 = [587.33, 587.33, 587.33][v] * S.j(1, 0.002), sum = glue(S, 2, 0.8);
@@ -42,7 +42,7 @@ P.duel_parry_perfect = {
     stone(S, sum, 0, { f0: 190, level: 0.26 });
     // the bell: struck by the crack, opens over a few ms, beats slowly
     const bell = S.g(1); bell.connect(S.out);
-    steel(S, bell, 0.0006, { f0, level: 0.5, t60: 2.3, beat: [1.6, 2.1, 1.3][v], strike: 0, a: 0.0022, jitter: 0.0008, partials: BELL });
+    steel(S, bell, 0.0006, { f0, level: 0.62, t60: 2.3, beat: [1.6, 2.1, 1.3][v], strike: 0, a: 0.0022, jitter: 0.0008, partials: BELL });
     // edge of the steel: high, brief, keeps it metal and not a church
     steel(S, S.out, 0.0004, { f0: 1510 * S.j(1, 0.03), level: 0.1, t60: 0.3, beat: 8, strike: 0, partials: [[1, 1, 1], [1.83, 0.6, 0.7], [2.756, 0.45, 0.5]] });
     S.crackle(S.out, 0.004, { dur: 0.4, rate: 420, tau: 0.12, hp: 3500, level: 0.1 });
@@ -50,13 +50,13 @@ P.duel_parry_perfect = {
   },
 };
 P.duel_deflect = {
-  ...def, dur: 1, vars: 3, norm: { peak: -1.5 }, vol: -4.5, send: 0.24,
+  ...def, dur: 1, vars: 3, norm: { peak: -1.5 }, vol: -0.5, send: 0.24,
   desc: '파편 되돌리기: 짧은 땡, 돌조각이 돌며 멀어지는 윙',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 1.5, 0.85);
-    crack(S, 0, { level: 0.95, hp: 2800, bright: 4300 * j });
+    crack(S, 0, { level: 0.62, hp: 2800, bright: 4300 * j });
     S.thump(sum, 0, { f0: 260 * j, f1: 120, sweep: 0.02, tau: 0.022, level: 0.55 });
-    stone(S, sum, 0, { f0: 520 * j, level: 0.36, ring: 0.7 });
+    stone(S, sum, 0, { f0: 520 * j, level: 0.6, ring: 0.8 });
     steel(S, S.out, 0.0003, { f0: 880 * j, level: 0.34, t60: 0.5, beat: 5, strike: 0.2, partials: [[1, 1, 1], [2, 0.5, 0.7], [2.756, 0.7, 0.6], [5.404, 0.25, 0.3]] });
     // spinning away: tremolo that slows and sinks
     const L = 0.75, n = S.noise('white', 0.02, L), bp = S.f('bandpass', 1700, 6), v = S.g(0);
@@ -100,13 +100,13 @@ P.duel_hurt = {
     const j = S.j(1, 0.05), sum = glue(S, 2.2, 0.85);
     S.burst(S.out, 0, { type: 'lowpass', freq: 2600, tau: 0.004, a: 0.0003, level: 0.9 });
     S.thump(sum, 0, { f0: 150 * j, f1: 46, sweep: 0.07, tau: 0.1, level: 1, drive: 2 });
-    stone(S, sum, 0, { f0: 175 * j, level: 0.3 });
-    S.burst(sum, 0.002, { color: 'pink', freq: 560, freqTo: 220, sweep: 0.12, Q: 0.8, tau: 0.05, level: 1 });      // cloth and body
+    stone(S, sum, 0, { f0: 215 * j, level: 0.5 });
+    S.burst(sum, 0.002, { color: 'pink', freq: 560, freqTo: 220, sweep: 0.12, Q: 0.8, tau: 0.05, level: 1.6 });      // cloth and body
     grit(S, sum, 0.004, { dur: 0.1, rate: 900, f: [400, 2600], level: 0.5 });
     // breath knocked out (no voice)
     const n = S.noise('pink', 0.05, 0.4), v = S.g(0); S.lin(v.gain, 0.05, [[0, 0], [0.05, 0.55], [0.12, 0.35], [0.38, 0]]);
     const a = S.f('bandpass', 700 * j, 3), b = S.f('bandpass', 1350 * j, 4), bg = S.g(0.5); n.connect(a); n.connect(b); a.connect(v); S.to(b, bg, v); v.connect(S.out);
-    const o = S.osc('sine', 1975, 0.02, 0.95), og = S.g(0); S.lin(og.gain, 0.02, [[0, 0], [0.12, 0.022], [0.9, 0]]); S.to(o, og, S.out);   // ears
+    const o = S.osc('sine', 1975, 0.02, 0.95), og = S.g(0); S.lin(og.gain, 0.02, [[0, 0], [0.1, 0.013], [0.5, 0.005], [0.9, 0]]); S.to(o, og, S.out);   // ears
   },
 };
 P.duel_hurt_heavy = {

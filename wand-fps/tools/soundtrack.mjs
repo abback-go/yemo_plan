@@ -45,7 +45,8 @@ async function benchPage(browser) {
     window.M = await import('/src/duel/sound/mixdown.js');
     window.b64 = (f) => { const u = new Uint8Array(f.buffer, f.byteOffset, f.byteLength); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   });
-  return { page, errors, close: async () => { await context.close(); await srv.close(); } };
+  page.on('crash', () => errors.push('page crashed'));
+  return { page, errors, close: async () => { await context.close().catch(() => {}); await srv.close(); } };
 }
 
 // ------------------------------------------------------------------ analysis

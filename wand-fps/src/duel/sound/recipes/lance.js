@@ -12,7 +12,7 @@ function tick(S, t, f, level, pan = 0) {
   S.thump(q, t, { f0: f * 0.32, f1: f * 0.2, sweep: 0.006, tau: 0.006, level: 0.35 * level });
 }
 L.duel_ring_open = {
-  ...own, dur: 0.5, vars: 2, norm: { peak: -3 }, vol: -13,
+  ...own, dur: 0.5, vars: 2, norm: { peak: -3 }, vol: -9.5,
   desc: '고리 조준경 펼침: 빠르게 맞물리는 톱니 여덟 번, 딸깍 잠김, 얇은 유리 울림',
   recipe(S) {
     const j = S.j(1, 0.04);
@@ -23,7 +23,7 @@ L.duel_ring_open = {
   },
 };
 L.duel_ring_close = {
-  ...own, prio: 2, dur: 0.3, vars: 2, norm: { peak: -4 }, vol: -18,
+  ...own, prio: 2, dur: 0.3, vars: 2, norm: { peak: -4 }, vol: -16,
   desc: '조준경 접힘: 톱니가 거꾸로 풀리고 툭',
   recipe(S) { const j = S.j(1, 0.04); for (let i = 0; i < 5; i++) tick(S, 0.004 + i * 0.022, (1500 - i * 120) * j, 0.6 - i * 0.06, i * 0.05); S.thump(S.out, 0.115, { f0: 240, f1: 130, sweep: 0.014, tau: 0.016, level: 0.55 }); },
 };
@@ -49,7 +49,7 @@ L.duel_charge = {
 const NOTES = [293.66, 349.23, 440, 523.25, 587.33, 698.46, 880];           // D F A C D F A
 /** variation = index of the pip, so that the notes always climb. */
 L.duel_pip = {
-  ...own, steady: true, poly: 8, early: 7, dur: 0.7, vars: 7, norm: { fixedDb: -2, ceil: -3 }, vol: -12, send: 0.12,
+  ...own, steady: true, poly: 8, early: 7, dur: 0.7, vars: 7, norm: { fixedDb: -2, ceil: -3 }, vol: -9.6, send: 0.12,
   desc: '충전 눈금 일곱: 라-파-라-도-라-파-라로 한 칸씩 오르는 유리 종',
   recipe(S, v) {
     const f = NOTES[v], q = S.sp(-0.3 + v * 0.1); q.connect(S.out);
@@ -58,7 +58,7 @@ L.duel_pip = {
   },
 };
 L.duel_full = {
-  ...own, steady: true, dur: 1.5, vars: 1, norm: { peak: -3 }, vol: -10.5, send: 0.2, prio: 5,
+  ...own, steady: true, dur: 1.5, vars: 1, norm: { peak: -3 }, vol: -8.7, send: 0.2, prio: 5,
   desc: '만충: 고리가 닫히는 딸깍 위로 라단조 화음이 반짝이며 열린다',
   recipe(S) {
     tick(S, 0, 1500, 1.1); S.thump(S.out, 0, { f0: 294, f1: 147, sweep: 0.03, tau: 0.05, level: 0.5 });
@@ -80,15 +80,15 @@ L.duel_ready = {
 
 // ---------------------------------------------------------------- the shots
 L.duel_quickshot = {
-  ...own, prio: 6, poly: 3, transient: true, dur: 0.7, vars: 3, norm: { peak: -1.5 }, vol: -5.5, send: 0.2,
+  ...own, prio: 6, poly: 3, transient: true, dur: 0.7, vars: 3, norm: { peak: -1.5 }, vol: -2.4, send: 0.2,
   desc: '빠른 사격: 짧게 내리꽂는 빛의 탁, 꼬리 거의 없음',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 1.8, 0.85);
     crack(S, 0, { level: 1, hp: 2600, bright: 4700 * j });
     S.fm(sum, 0, { fc: 2100 * j, fcTo: 330 * j, sweep: 0.05, ratio: 1.5, index: 1.6, indexTo: 0.2, dur: 0.16, a: 0.0006, tau: 0.026, level: 0.6 });
-    S.thump(sum, 0, { f0: 190 * j, f1: 66, sweep: 0.04, tau: 0.05, level: 1, drive: 1.5 });
-    S.burst(sum, 0.001, { color: 'pink', freq: 1500, freqTo: 500, sweep: 0.08, Q: 0.8, tau: 0.03, level: 0.7 });
-    S.modal(S.out, 0, { f0: 1174.7, partials: [[1, 0.6, 0.3], [1.5, 0.4, 0.25]], dur: 0.4, level: 0.07 });
+    S.thump(sum, 0, { f0: 190 * j, f1: 66, sweep: 0.04, tau: 0.036, level: 0.8, drive: 1.5 });
+    S.burst(sum, 0.001, { color: 'pink', freq: 1700, freqTo: 500, sweep: 0.08, Q: 0.8, tau: 0.03, level: 1.4 });
+    S.modal(S.out, 0, { f0: 1174.7, partials: [[1, 0.6, 0.3], [1.5, 0.4, 0.25], [2.01, 0.3, 0.2]], dur: 0.4, level: 0.2 });
   },
 };
 L.duel_lance = {
@@ -122,19 +122,20 @@ L.duel_lance_hit = {
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 2.6, 0.85);
     crack(S, 0, { level: 1.1, hp: 1800, bright: 3200 * j, tau: 0.003 });
-    S.thump(sum, 0, { f0: 170 * j, f1: 44, sweep: 0.08, tau: 0.13, level: 1.25, drive: 2 }); stone(S, sum, 0, { f0: 185 * j, level: 0.42, ring: 1.6 });
+    S.thump(sum, 0, { f0: 170 * j, f1: 44, sweep: 0.08, tau: 0.11, level: 1.05, drive: 2 }); stone(S, sum, 0, { f0: 205 * j, level: 0.7, ring: 1.7 });
     grit(S, sum, 0.003, { dur: 0.34, rate: (u) => 1260 * (1 - u) + 220, env: (u) => Math.pow(1 - u, 1.2), f: [240, 3400], d: [0.002, 0.012], level: 1.3 });
-    S.modal(S.out, 0.001, { f0: 880 * j, partials: [[1, 0.5, 0.8], [1.335, 0.4, 0.7], [2.01, 0.3, 0.5]], dur: 1.2, level: 0.08 });
+    S.modal(S.out, 0.001, { f0: 880 * j, partials: [[1, 0.5, 0.8], [1.335, 0.4, 0.7], [2.01, 0.3, 0.5]], dur: 1.2, level: 0.22 });
     pebbles(S, S.out, 0.12, { count: 26, span: [0.08, 0.9], size: [0.25, 0.9], level: 0.2 });
   },
 };
 L.duel_quick_hit = {
-  ...own, prio: 5, poly: 3, transient: true, ref: 8, dur: 0.7, vars: 2, norm: { peak: -1.5 }, vol: -6, send: 0.22,
+  ...own, prio: 5, poly: 3, transient: true, ref: 8, dur: 0.7, vars: 2, norm: { peak: -1.5 }, vol: -2.5, send: 0.22,
   desc: '빠른 사격 적중: 작게 튀는 돌과 빛',
   recipe(S) {
     const j = S.j(1, 0.06), sum = glue(S, 1.6, 0.85);
-    crack(S, 0, { level: 0.9, hp: 2600, bright: 4200 * j }); S.thump(sum, 0, { f0: 190 * j, f1: 84, sweep: 0.03, tau: 0.04, level: 0.9 }); stone(S, sum, 0, { f0: 330 * j, level: 0.32 });
-    grit(S, sum, 0.002, { dur: 0.09, rate: 760, f: [600, 4000], level: 0.8 }); pebbles(S, S.out, 0.03, { count: 6, span: [0.03, 0.3], size: [0.2, 0.4], level: 0.13 });
+    crack(S, 0, { level: 0.9, hp: 2600, bright: 4200 * j }); S.thump(sum, 0, { f0: 190 * j, f1: 84, sweep: 0.03, tau: 0.03, level: 0.6 }); stone(S, sum, 0, { f0: 380 * j, level: 0.6 });
+    S.modal(S.out, 0.001, { f0: 1760, partials: [[1, 0.6, 0.26], [1.5, 0.4, 0.2]], dur: 0.35, level: 0.2 });
+    grit(S, sum, 0.002, { dur: 0.09, rate: 760, f: [600, 4000], level: 1.1 }); pebbles(S, S.out, 0.03, { count: 6, span: [0.03, 0.3], size: [0.2, 0.4], level: 0.13 });
   },
 };
 

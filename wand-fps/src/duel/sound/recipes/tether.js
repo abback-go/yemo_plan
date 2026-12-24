@@ -9,7 +9,7 @@ const def = { cat: 'duel', bus: 'sfx', ch: 2, prio: 4, poly: 2, send: 0.14 };
 const links = (S, dest, t, { n, gap, f = 2600, level = 0.1, close = 0 }) => { let x = t; for (let i = 0; i < n; i++) { steel(S, dest, x, { f0: f * S.r(0.82, 1.2), level: level * S.r(0.6, 1), t60: 0.09, beat: 15, strike: 0.4 }); x += gap * (1 - close * i / n) * S.r(0.8, 1.2); } return x; };
 
 T.duel_tether_cast = {
-  ...def, dur: 0.6, vars: 2, norm: { peak: -3 }, vol: -8.5,
+  ...def, dur: 0.6, vars: 2, norm: { peak: -3 }, vol: -5,
   desc: '속박 사슬 던지기: 튕긴 현이 휘파람을 달고 앞으로 풀려 나간다',
   recipe(S) {
     const j = S.j(1, 0.04);
@@ -20,7 +20,7 @@ T.duel_tether_cast = {
   },
 };
 T.duel_tether_latch = {
-  ...def, ch: 1, dur: 0.8, vars: 2, norm: { peak: -2 }, vol: -4.5, ref: 6, send: 0.2, prio: 5,
+  ...def, ch: 1, dur: 0.8, vars: 2, norm: { peak: -2 }, vol: -2.3, ref: 6, send: 0.2, prio: 5,
   desc: '감김: 고리들이 점점 촘촘히 감기다 꽉 — 현이 낮은 라로 당겨진다',
   recipe(S) {
     const sum = glue(S, 1.7, 0.9);
@@ -46,7 +46,7 @@ T.duel_tether_taut = {
   },
 };
 T.duel_tether_strain = {
-  ...def, ch: 1, dur: 0.6, vars: 3, norm: { peak: -3 }, vol: -8, ref: 5,
+  ...def, ch: 1, dur: 0.6, vars: 3, norm: { peak: -3 }, vol: -5, ref: 5,
   desc: '버팀: 묶인 돌이 몸을 틀 때 현이 끼익 오른다',
   recipe(S) {
     const j = S.j(1, 0.08);
@@ -56,7 +56,7 @@ T.duel_tether_strain = {
   },
 };
 T.duel_tether_release = {
-  ...def, dur: 0.9, vars: 2, norm: { peak: -3 }, vol: -10, send: 0.22,
+  ...def, dur: 0.9, vars: 2, norm: { peak: -3 }, vol: -7.5, send: 0.22,
   desc: '풀림: 현이 늘어지며 내려앉고 고리가 흩어진다',
   recipe(S) {
     const j = S.j(1, 0.04);
@@ -67,7 +67,7 @@ T.duel_tether_release = {
   },
 };
 T.duel_tether_break = {
-  ...def, transient: true, ch: 1, dur: 0.9, vars: 2, norm: { peak: -1.5 }, vol: -5, ref: 6, send: 0.25, prio: 5,
+  ...def, transient: true, ch: 1, dur: 0.9, vars: 2, norm: { peak: -1.5 }, vol: -1.5, ref: 6, send: 0.25, prio: 5,
   desc: '끊어짐: 팽팽하던 현이 터지는 딱, 채찍처럼 되돌아오는 바람',
   recipe(S) {
     const j = S.j(1, 0.05);
