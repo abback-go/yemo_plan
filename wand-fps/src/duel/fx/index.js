@@ -137,8 +137,10 @@ export function createFx(ctx, duel) {
       // ---- driven through: a round wound in front, the burst leaves on the far side
       const k = id === 'thrust' ? 0.55 + 0.25 * s : 0.8 + 0.9 * charge;
       const out = e.exit ? e.exit.clone() : P.clone().addScaledVector(D, THICK), deep = out.distanceTo(P);
-      star(front, C, 0.7 * k + 0.12, mul(hot, 2.4), 1, 0.055 + 0.03 * charge, 1); st.flash++;
-      glow(P.clone().addScaledVector(D, deep + 0.35), 2.3 * k, mul(tint, 2.4), 1, 0.12);
+      // sizes are set for a foe across the hall; point-blank the same burst would be the whole screen
+      const dist = P.distanceTo(eye), near = id === 'lance_fire' ? clamp(dist / 9, 0.35, 1) : 1;
+      star(front, C, (0.7 * k + 0.12) * (0.4 + 0.6 * near), mul(hot, 2.4), 1, 0.055 + 0.03 * charge, 1); st.flash++;
+      glow(P.clone().addScaledVector(D, deep + 0.35), Math.min(2.3 * k, 1.2 + 0.2 * dist), mul(tint, 2.4), 0.25 + 0.75 * near, 0.12);
       pop(0.075, (u) => { const w = 0.03 * k * (1 - u), a = V().copy(P).addScaledVector(D, -0.5), b = V().copy(out).addScaledVector(D, 1.9 * k); world.seg(a, out, w * 0.4, w, KIND.BEAM, mul(hot, 6), 0, flash(), 0, 0.5, 0.35); world.seg(out, b, w, w * 0.2, KIND.BEAM, mul(hot, 6), flash() * (1 - u), 0, 0.5, 1, 0.35); });
       // thrown back at the entry: a flat crown around the wound
       spark(front, N, Math.round(7 + 8 * k), { cone: 1.3, speed: [2.5, 8 + 4 * k], life: [0.12, 0.34], width: 0.0045, color: mul(hot, 5), end: mul(tint, 2), pre: 0.02 });
@@ -150,7 +152,7 @@ export function createFx(ctx, duel) {
       dust(out.clone().addScaledVector(D, 0.15), Math.round(3 + 5 * k), D, { speed: [1.5, 4 + 2 * k], cone: 0.7, size0: [0.08, 0.14], size1: [0.4, 0.55 + 0.35 * k], life: [0.5, 0.9 + 0.5 * charge], alpha: 0.4 });
       dust(P.clone().addScaledVector(N, 0.1).addScaledVector(UP, -0.12), 2, V().copy(N).addScaledVector(UP, -0.6).normalize(), { speed: [0.6, 1.4], size0: [0.05, 0.08], size1: [0.2, 0.32], alpha: 0.26 });
       marks.add({ kind: id === 'thrust' ? MARK.PIERCE : MARK.CRATER, at: P, normal: N, along: C, half: 0.17 + 0.17 * charge + (id === 'thrust' ? 0 : 0.06), wide: 0.17 + 0.17 * charge + (id === 'thrust' ? 0 : 0.06), tint: hot, t, seed: rng.next(), actor: e.target, part: e.part }); st.mark = true;
-      const i = (1.0 + 2.7 * k * k) * flash();
+      const i = (1.0 + 2.7 * k * k) * (0.3 + 0.7 * near) * flash();
       lights.flash(V().copy(P).addScaledVector(N, 0.7).addScaledVector(UP, 0.35).addScaledVector(camR, -0.3), mixc(tint, WHITE, 0.1), i, 6 + 5 * k, 0.016, 0.04 + 0.05 * charge); st.light = i;
       if (charge > 0.5) VF.motes(out, Math.round(14 * charge), { color: mul(tint, 4), dir: D, cone: 0.9, speed: [1, 5], size: [0.008, 0.02], life: [0.5, 1.2], gravity: -0.1, drag: 2.4, cell: CELL.diamond, curve: CURVES.mote, twinkle: true, flow: 0.4 });
     }
@@ -240,8 +242,8 @@ export function createFx(ctx, duel) {
     pop(0.36, (u) => {
       const p = ctx.player.position, tip = V(p.x, p.y + 1.18, p.z).addScaledVector(S, 0.22).addScaledVector(D, -0.55);
       if (tip.clone().sub(from).dot(D) < 0.2) return;
-      const f = smooth(0.7, 2.2, tip.distanceTo(eye));
-      world.ribbon([from, V().lerpVectors(from, tip, 0.35), V().lerpVectors(from, tip, 0.7), tip], 4, { kind: KIND.LINGER, width: (i) => 0.09 + 0.05 * i * (1 - u), color: mul(DRAWN.dash, 4.5), strength: (i) => (0.45 + 0.2 * i) * (1 - u) * (i === 3 ? f : 1) * flash(), p: 0.1 + 0.8 * u, seed });
+      const line = [0, 0.2, 0.4, 0.6, 0.8, 1].map((x) => V().lerpVectors(from, tip, x));
+      world.ribbon(line, 6, { kind: KIND.LINGER, width: (i) => 0.05 + 0.016 * i * (1 - u), color: mul(DRAWN.dash, 3.8), strength: (i) => (0.5 + 0.1 * i) * (1 - u) * smooth(1.2, 4, line[i].distanceTo(eye)) * flash(), p: 0.1 + 0.8 * u, seed });
     });
     dust(F.clone().add(V(0, 0.08, 0)).addScaledVector(D, -0.3), 4, V().copy(D).multiplyScalar(-1).addScaledVector(UP, 0.35).normalize(), { speed: [1, 3], cone: 0.8, size0: [0.08, 0.14], size1: [0.35, 0.6], life: [0.4, 0.8], alpha: 0.35 });
     last.dash = { tick: ctx.time.tick };
@@ -312,16 +314,16 @@ export function createFx(ctx, duel) {
       }
     });
     // ---- light that runs down the nave with it, pillar after pillar
-    const lp = V(), far = Math.min(L - 0.8, 6 + 18 * c), li = 5 + 13 * c;
+    const lp = V(), far = Math.min(L - 0.8, 6 + 18 * c), shotD = e.hits && e.hits.length ? e.hits[0].distanceTo(eye) : L, near = clamp(shotD / 9, 0.3, 1), li = (5 + 13 * c) * near;
     pop(0.34, () => {}, { screen: (u) => { lp.copy(A).addScaledVector(D, Math.min(far, 1.6 + far * (1 - (1 - u) * (1 - u)))).addScaledVector(UP, 0.25); mover.lance = { p: lp, i: li * (u < 0.3 ? 1 : 1 - (u - 0.3) / 0.7) * flash(), c: tint, d: 14 + 6 * c }; } });
     if (c >= 0.5) {
       const k = (c - 0.4) / 0.6, end = e.hits && e.hits.length ? e.hits[0].clone() : B;
       pop(0.3, () => {}, { screen: (u) => {
         const f = (1 - u) * (1 - u) * flash() * k;
-        R.radial = Math.max(R.radial, 0.85 * f); R.chroma = Math.max(R.chroma, 0.42 * f); R.radialInner = 0.10 + 0.05 * u; centerOn(B);
-        R.exposureBias += 0.22 * f * f;
+        R.radial = Math.max(R.radial, 0.85 * f * (0.5 + 0.5 * near)); R.chroma = Math.max(R.chroma, 0.42 * f * near); R.radialInner = 0.10 + 0.05 * u; centerOn(B);
+        R.exposureBias += 0.22 * f * f * near;
       } });
-      pop(0.28, () => {}, { screen: (u) => { const f = (1 - u) * k; distort(end, 1.5 * (0.35 + u), 0.9 * f); distort(V().copy(A).addScaledVector(D, 3.2 + 20 * u), 0.7 + 0.7 * u, 0.55 * f); } });
+      pop(0.28, () => {}, { screen: (u) => { const f = (1 - u) * k * near, ahead = 3.2 + 20 * u; distort(end, Math.min(1.5 * (0.35 + u), 0.12 * shotD), 0.9 * f); if (ahead < shotD - 1.5) distort(V().copy(A).addScaledVector(D, ahead), 0.7 + 0.7 * u, 0.55 * f); } });
     }
     last.lance = { tick: ctx.time.tick, charge: c };
   }

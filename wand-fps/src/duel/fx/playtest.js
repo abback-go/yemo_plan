@@ -22,9 +22,9 @@ let R = {};
  * additive light hides something once it adds more than `lim` to the picture (linear, exposure 1).
  */
 const GRID = 9;
-function coverage(batch, cam, worldFov, lim = 0.55) {
+function coverage(batch, cam, worldFov, lim = 0.55, deg = 6) {
   const D13 = batch.data, n = batch.n, q = [V(), V(), V(), V()], m = cam.matrixWorldInverse, sum = new Float32Array(GRID * GRID);
-  const half = (f) => Math.tan(f * Math.PI / 360), tan6 = Math.tan(6 * Math.PI / 180) * half(cam.fov) / half(worldFov);      // same disc on screen for both cameras
+  const half = (f) => Math.tan(f * Math.PI / 360), tan6 = Math.tan(deg * Math.PI / 180) * half(cam.fov) / half(worldFov);      // same disc on screen for both cameras
   for (let i = 0; i < n; i++) {
     let behind = false;
     for (let k = 0; k < 4; k++) { const j = (i * 4 + k) * 13; q[k].set(D13[j], D13[j + 1], D13[j + 2]).applyMatrix4(m); if (q[k].z > -0.05) { behind = true; break; } q[k].set(q[k].x / -q[k].z, q[k].y / -q[k].z, 0); }
@@ -176,9 +176,9 @@ export default [
   {
     name: 'duel_fx_no_cover',
     desc: 'D6: 조준점 둘레 6도 안에서 이펙트가 절반 넘게 덮는 시간이 한 번에 0.12초를 넘지 않는다(별창 발사 순간은 예외로 따로 잰다)',
-    maxTicks: 1500,
+    maxTicks: 1900,
     renderEvery: 60,
-    setup(ctx) { start(ctx, 2.6); R = { t0: ctx.time.tick, runs: {}, cur: 0, lance: 0, lanceMax: 0, peak: {} }; },
+    setup(ctx) { start(ctx, 2.6); R = { t0: ctx.time.tick, runs: {}, cur: 0, peak: {}, wide: 0, wideMax: 0, wideAct: '', shot: 0 }; },
     script(tick, s, ctx) {
       const n = tick - R.t0; s.clear();
       for (const k of [60, 81, 102, 220, 241, 262]) if (n === k) s.tap('d_attack');
@@ -187,8 +187,10 @@ export default [
       if (n === 620) s.tap('d_dash');
       if (n === 780) ctx.player.teleport(V(0, 0.6, -50), 0, 0);
       for (const k of [800, 821, 842]) if (n === k) s.tap('d_attack');
-      s.hold('d_aim', n > 940 && n < 1200);
-      s.hold('d_attack', n > 990 && n < 1120);
+      // one full lance down the hall, one into the foe from four metres
+      if (n === 1230) { const e = ctx.duel.foe.enemy.position; ctx.player.teleport(ctx.duel.arena.clamp(V(e.x, 0.6, e.z + 4)), 0, 0); }
+      s.hold('d_aim', (n > 940 && n < 1200) || (n > 1250 && n < 1500));
+      s.hold('d_attack', (n > 990 && n < 1120) || (n > 1300 && n < 1430));
     },
     until(ctx) {
       const n = ctx.time.tick - R.t0, F = ctx.duel.fx;
@@ -196,7 +198,12 @@ export default [
       const act = ctx.duel.act.id, lance = /^lance/.test(act), cov = Math.max(coverage(F.batches.world, ctx.render.camera, ctx.render.camera.fov), coverage(F.batches.vm, ctx.render.viewmodel.camera, ctx.render.camera.fov));
       R.peak[act] = Math.max(R.peak[act] || 0, cov);
       if (cov > 0.5) { R.cur += 2 / 120; R.runs[act] = Math.max(R.runs[act] || 0, R.cur); } else R.cur = 0;
-      return n >= 1300;
+      // the whole view: no blow may turn the screen into one white sheet, not even a full lance point-blank
+      const wide = coverage(F.batches.world, ctx.render.camera, ctx.render.camera.fov, 0.55, 22);
+      if (wide > 0.5) { R.wide += 2 / 120; if (R.wide > R.wideMax) { R.wideMax = R.wide; R.wideAct = act; } } else R.wide = 0;
+      R.widePeak = Math.max(R.widePeak || 0, wide);
+      if (F.last.lance && F.last.hit && F.last.hit.id === 'lance_fire') R.shot = ctx.player.eye.distanceTo(ctx.duel.foe.enemy.position);
+      return n >= 1640;
     },
     assert() {
       const fight = Object.entries(R.runs).filter(([k]) => !/^lance/.test(k)), lance = Object.entries(R.runs).filter(([k]) => /^lance/.test(k));
@@ -204,6 +211,7 @@ export default [
       return [
         ok('베기·찌르기·쳐내기·순보: 절반 넘게 덮는 구간 0.12초 이하', fight.every(([, v]) => v <= 0.12), f(fight)),
         ok('별창 발사도 0.2초 이하', lance.every(([, v]) => v <= 0.2), f(lance)),
+        ok('화면 전체(둘레 22도)가 하얗게 덮이는 시간 0.07초 이하, 코앞에서 쏜 충전 별창 포함', R.wideMax <= 0.07 && R.shot > 0 && R.shot < 6, `${(R.wideMax * 1000).toFixed(0)}ms ${R.wideAct}, 가장 넓게 ${((R.widePeak || 0) * 100).toFixed(0)}%, 별창 거리 ${R.shot.toFixed(1)}m`),
         ok('측정이 살아 있다(이펙트가 중앙을 스친 적이 있다)', Object.values(R.peak).some((v) => v > 0.02), Object.entries(R.peak).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(', ')),
       ];
     },
