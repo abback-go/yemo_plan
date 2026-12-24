@@ -132,6 +132,7 @@ uniform vec4 uDistZ[ 16 ];         // x = view depth of centre, y = world radius
 uniform vec4 uDuelA;               // radial blur strength, centre u, centre v, sharp radius (uv-y units)
 uniform vec4 uDuelB;               // extra chromatic aberration, edge darkening, desaturation, -
 uniform vec4 uDuelC;               // focus strength, focus depth (m), scope blur, scope radius (uv-y units)
+uniform float uDuelD;              // edge antialiasing for the quality steps without MSAA
 #endif
 varying vec2 vUv;
 
@@ -217,6 +218,32 @@ void main() {
 	float vmMask = uVM * clamp( c0.a, 0.0, 1.0 );
 	col.r = texture2D( tScene, uv + caOff + offCA ).r;
 	col.b = texture2D( tScene, uv - caOff - offCA ).b;
+
+#ifdef DUEL_FX
+	// post antialiasing (quality steps without a multisample buffer): blur along the edge direction,
+	// weighted in a compressed range so that a bright blade does not fatten
+	if ( uDuelD > 0.0 ) {
+		vec3 A = texture2D( tScene, uv + vec2( -0.5, -0.5 ) * uTexel ).rgb, B = texture2D( tScene, uv + vec2( 0.5, -0.5 ) * uTexel ).rgb;
+		vec3 C = texture2D( tScene, uv + vec2( -0.5, 0.5 ) * uTexel ).rgb, D = texture2D( tScene, uv + vec2( 0.5, 0.5 ) * uTexel ).rgb;
+		float la = luma( A ), lb = luma( B ), lc = luma( C ), ld = luma( D ), lm = luma( c0.rgb );
+		la /= 1.0 + la; lb /= 1.0 + lb; lc /= 1.0 + lc; ld /= 1.0 + ld; lm /= 1.0 + lm;
+		float mn = min( lm, min( min( la, lb ), min( lc, ld ) ) ), mx = max( lm, max( max( la, lb ), max( lc, ld ) ) );
+		if ( mx - mn > max( 0.012, mx * 0.1 ) ) {
+			vec2 dir = vec2( ( lc + ld ) - ( la + lb ), ( la + lc ) - ( lb + ld ) );
+			float inv = 1.0 / ( min( abs( dir.x ), abs( dir.y ) ) + max( ( la + lb + lc + ld ) * 0.03, 0.002 ) );
+			dir = clamp( dir * inv, vec2( -6.0 ), vec2( 6.0 ) ) * uTexel;
+			vec3 p0 = texture2D( tScene, uv + dir * ( 1.0 / 3.0 - 0.5 ) ).rgb, p1 = texture2D( tScene, uv + dir * ( 2.0 / 3.0 - 0.5 ) ).rgb;
+			vec3 p2 = texture2D( tScene, uv - dir * 0.5 ).rgb, p3 = texture2D( tScene, uv + dir * 0.5 ).rgb;
+			p0 /= 1.0 + luma( p0 ); p1 /= 1.0 + luma( p1 ); p2 /= 1.0 + luma( p2 ); p3 /= 1.0 + luma( p3 );
+			vec3 near = 0.5 * ( p0 + p1 ), far = 0.5 * near + 0.25 * ( p2 + p3 );
+			float lf = luma( far );
+			vec3 r = lf < mn || lf > mx ? near : far;
+			r /= max( 1.0 - luma( r ), 1e-3 );
+			col = mix( col, r, uDuelD );
+			c0.rgb = mix( c0.rgb, r, uDuelD );
+		}
+	}
+#endif
 
 	// mild adaptive sharpening on a compressed luminance proxy (no halos around lights)
 	if ( uLook.z > 0.0 ) {
