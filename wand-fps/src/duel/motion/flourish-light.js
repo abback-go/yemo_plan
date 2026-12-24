@@ -89,11 +89,11 @@ export function createFlourishLight(ctx, duel) {
       const u = 0.28 + 0.09 * i, at = A.guard.clone().lerp(A.tip, u), dir = way.clone().multiplyScalar(0.75 + 0.5 * u).addScaledVector(out, 0.55).normalize();
       fx.sparks.spawn(at, dir, 3 + (i >> 1), { cone: 0.3, speed: [2 + 3 * u, 5 + 8 * u], life: [0.16, 0.34 + 0.3 * u], width: 0.0042, color: mul(STEEL, 6 * duel.opts.flash), end: mul([0.35, 0.5, 0.85], 2 * duel.opts.flash), floor, drag: 3.4, gravity: 7, pre: 0.02 });
       if (VF && i % 2 === 0) {
-        fx.lights.quiet(() => VF.smoke(at, 2, { albedo: [0.44, 0.42, 0.39], dir, cone: 0.5, speed: [0.9 + u, 2.4 + 2 * u], size0: [0.02, 0.045], size1: [0.14, 0.3], life: [0.35, 0.8], alpha: 0.3, gravity: 0.5, drag: 4.2, curve: CURVES.dust, soft: { n: UP, d: -floor }, softDist: 0.2 }));
+        fx.dust(at, 2, dir, { albedo: [0.44, 0.42, 0.39], cone: 0.5, speed: [0.9 + u, 2.4 + 2 * u], size0: [0.02, 0.045], size1: [0.14, 0.3], life: [0.35, 0.8], alpha: 0.3, gravity: 0.5, drag: 4.2 });
       }
       // what was only lying on the steel stays behind where the blade stopped and hangs there for a breath
       if (VF && i % 2) {
-        fx.lights.quiet(() => VF.smoke(at.addScaledVector(way, -0.1 - 0.12 * u), 1, { albedo: [0.5, 0.48, 0.45], dir: UP, cone: 1, speed: [0.05, 0.3], size0: [0.05, 0.08], size1: [0.2, 0.34], life: [0.7, 1.2], alpha: 0.34, gravity: 0.12, drag: 2, curve: CURVES.dust }));
+        fx.dust(at.addScaledVector(way, -0.1 - 0.12 * u), 1, UP, { albedo: [0.5, 0.48, 0.45], cone: 1, speed: [0.05, 0.3], size0: [0.05, 0.08], size1: [0.2, 0.34], life: [0.7, 1.2], alpha: 0.34, gravity: 0.12, drag: 2 });
       }
     }
   }

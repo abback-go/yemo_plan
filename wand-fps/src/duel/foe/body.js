@@ -29,7 +29,7 @@ export function createBody(ctx, e, skin) {
   const lean = new Spring3(130, 17), dip = new Spring(260, 19), jolt = new Spring3(420, 26), shake = new Spring3(900, 30);
   const flinches = [];
   const vel = V(), want = V(), disp = V(), was = V(), acc = V(), lastVel = V(), look = V();
-  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0 };
+  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, loose: 0, heaveT: 0.3, heaveWas: 0.3, heaveN: 0 };
   const P = { x: 0, z: 0, yaw: 0 };
 
   function displacement(t, out) {
@@ -67,11 +67,11 @@ export function createBody(ctx, e, skin) {
   }
   const M = { t: 0, run: 0, walk: 0, phase: 0, side: 0, back: 0 };
 
-  /** 0.6 at the very tick of the blow, 1 two frames later, through zero and home inside a quarter second. */
-  const ring = (t, dur) => {
+  /** 0.62 at the very tick of the blow (a heavy one less of its longer way: 0.2 m of the head is all an eye takes for a movement), 1 two frames later, through zero and home inside a quarter second. */
+  const ring = (t, dur, k0) => {
     if (t >= dur) return 0;
     const u = t / dur;
-    if (u < 0.13) return lerp(0.62, 1, Math.sin(u / 0.13 * Math.PI / 2));
+    if (u < 0.13) return lerp(clamp(0.5 / k0, 0.42, 0.62), 1, Math.sin(u / 0.13 * Math.PI / 2));
     const k = (u - 0.13) / 0.87;
     return Math.cos(k * Math.PI * 1.32) * (1 - k) * (1 - k);
   };
@@ -81,7 +81,7 @@ export function createBody(ctx, e, skin) {
     get act() { return S.act; },
     get speed() { return Math.hypot(vel.x, vel.z); },
     reset() {
-      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.turn = FOE.turn; S.accel = FOE.accel;
+      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = S.loose = 0; S.heaveT = S.heaveWas = 0.3; S.heaveN = 0; S.turn = FOE.turn; S.accel = FOE.accel;
       vel.set(0, 0, 0); want.set(0, 0, 0); lastVel.set(0, 0, 0); flinches.length = 0;
       for (const s of [lean, jolt, shake]) s.reset(); dip.reset();
       feet.reset(e.position.x, e.position.y, e.position.z, e.yaw, HOME.guard); blend.snap(); sk.reset();
@@ -92,7 +92,7 @@ export function createBody(ctx, e, skin) {
     run(spec) {
       S.moves.length = 0;
       S.act = { ...spec, t: 0, cue: 0, step: 0 };
-      blend.cut(spec.blend || 0.09, spec.keep === undefined ? 1 : spec.keep);
+      blend.cut((spec.blend || 0.09) * (1 + 0.8 * S.bind), spec.keep === undefined ? 1 : spec.keep);        // wound up he starts everything heavily
       if (spec.home) S.home = spec.home; else S.home = null;
       return S.act;
     },
@@ -109,7 +109,7 @@ export function createBody(ctx, e, skin) {
       if (flinches.length > 5) flinches.shift();
       // seen from the front a push straight back barely shows: a blow always turns him a little as well
       const side = px < 0 ? -1 : 1, lever = clamp((pz * dx - px * dz) * 2.4, -1, 1), tw = Math.abs(lever) < 0.4 ? 0.4 * (Math.abs(dz) > 0.5 ? side * -Math.sign(dz) : Math.sign(lever) || 1) : lever;
-      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: 0.45 + 0.75 * strength, dx, dz, tw, h: at.y - e.position.y, side, part, tag });
+      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: (0.45 + 0.75 * strength) / (1 + 0.6 * api.flinching), /* still rocking from the last blow: the next adds less, or a flurry throws his head about */ dx, dz, tw, h: at.y - e.position.y, side, part, tag });
     },
     /** Impulse through the sword arm (steel met stone). */
     clank(k) { jolt.v.x += -k * 9; jolt.v.z += k * 7; shake.v.set(k * 3, k * 2, -k * 3); },
@@ -169,8 +169,24 @@ export function createBody(ctx, e, skin) {
       add.hip.y += dip.x; add.hipR.x += lean.x.x; add.sp.x += lean.x.x * 0.9; add.hipR.z += lean.x.z * 0.7; add.sp.z += lean.x.z; add.hd.x -= lean.x.x * 0.8;
       add.bladeR.set(jolt.x.x, 0, jolt.x.z); add.armR.copy(shake.x).multiplyScalar(0.5); add.ch.x += shake.x.y * 0.6;
       if (S.tremble > 0) { const q = S.tremble; add.ch.x += 0.012 * q * Math.sin(S.t * 71); add.ch.z += 0.01 * q * Math.sin(S.t * 83 + 1); add.armR.y += 0.012 * q * Math.sin(S.t * 97); add.armL.y += 0.016 * q * Math.sin(S.t * 89 + 2); add.hd.y += 0.02 * q * Math.sin(S.t * 67); }
+      // wound up in the streams: the arms are dragged in and toward the pull, the trunk hangs back against it, everything shakes
+      S.bind += clamp((e.dying ? 0 : S.bound) - S.bind, -dt / 0.12, dt / 0.16);
+      S.loose += clamp((act && act.id !== 'ward' && !act.coast ? 1 : 0) - S.loose, -dt / 0.16, dt / 0.16);        // an attack of his own takes most of the slack out of it
+      if (S.bind > 0.01) {
+        const q = S.bind, tight = smoothstep(0.5, 0.8, q), P0 = ctx.player.position, hx = P0.x - e.position.x, hz = P0.z - e.position.z, hl = Math.hypot(hx, hz) || 1, shk = (f, ph) => Math.sin(S.t * f + ph) * tight;
+        const free = 1 - 0.65 * smoothstep(0, 1, S.loose);
+        // he heaves against it: a hard jerk backwards with the shoulders, then the streams win the ground back, slower
+        S.heaveT = (S.heaveT + dt * tight / 0.74) % 1; const hv = S.heaveT < 0.2 ? smoothstep(0, 0.2, S.heaveT) : 1 - smoothstep(0.3, 1, S.heaveT), heave = hv * tight * free, sag = (1 - hv) * tight * free;
+        add.ch.x -= 0.2 * q * free + 0.2 * heave - 0.1 * sag; add.sp.x -= 0.1 * q * free + 0.16 * heave - 0.08 * sag; add.hipR.x -= 0.05 * tight + 0.1 * heave; add.hip.y -= 0.05 * q + 0.05 * tight + 0.07 * sag; add.hd.x += 0.24 * q * free - 0.34 * heave;
+        add.ch.y += 0.2 * heave * (S.heaveN & 1 ? 1 : -1); add.sp.z += 0.07 * heave * (S.heaveN & 1 ? 1 : -1); if (S.heaveT < S.heaveWas) S.heaveN++; S.heaveWas = S.heaveT;
+        add.hip.x -= (hx / hl * c - hz / hl * s) * 0.07 * heave; add.hip.z -= (hx / hl * s + hz / hl * c) * 0.1 * heave;
+        add.ch.y += 0.05 * shk(23, 0) * free; add.ch.z += 0.045 * shk(17, 1.3); add.hd.z += 0.05 * shk(29, 0.4);
+        const c2 = Math.cos(e.yaw), s2 = Math.sin(e.yaw), pull = (0.1 * q + 0.1 * tight) * free, inn = (0.1 * q + 0.08 * tight) * free;
+        add.armL.x += (hx / hl) * pull + c2 * inn; add.armL.z += (hz / hl) * pull - s2 * inn; add.armL.y += -0.06 * q + 0.03 * shk(41, 0.7);
+        add.armR.x += (hx / hl) * pull * 0.8 - c2 * inn * 0.6; add.armR.z += (hz / hl) * pull * 0.8 + s2 * inn * 0.6; add.armR.y += -0.05 * q + 0.03 * shk(37, 2.1);
+      }
       for (let i = flinches.length - 1; i >= 0; i--) {
-        const f = flinches[i], g = ring(f.t, f.dur) * f.k;
+        const f = flinches[i], g = ring(f.t, f.dur, f.k) * f.k;
         f.t += dt;
         if (f.t >= f.dur) { flinches.splice(i, 1); continue; }
         const arm = f.part === 'limb' && f.h > 0.95, leg = f.h < 0.95, head = f.part === 'head' && f.h > 1.9, tk = arm ? 1.25 : leg ? 0.5 : 1;
@@ -190,11 +206,12 @@ export function createBody(ctx, e, skin) {
         pl.k = clamp(pl.k + (out ? -dt / 0.14 : dt / 0.05), 0, 1);
         if (out && pl.k <= 0) sk.state.plant = null;
       }
+      sk.state.swift = !!(act && act.swift);
       sk.apply(shown, add, feet, S.look === false ? null : look, dt);
       if (skin) skin.tick(dt);
     },
     /** A blow's reaction as it stands right now (tests): sum of live flinch strengths. */
-    get flinching() { return flinches.reduce((m, f) => m + Math.abs(ring(f.t, f.dur) * f.k), 0); },
+    get flinching() { return flinches.reduce((m, f) => m + Math.abs(ring(f.t, f.dur, f.k) * f.k), 0); },
   };
   return api;
 }

@@ -18,6 +18,7 @@ export function createSkin(mat) {
     foeBase: { value: new THREE.Vector4(0.42, 1, 0, 0) },      // x resting crack level, y blade level, z whole-body flare
     foeHit: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) },   // xyz rest-pose point, w strength
     foeHitR: { value: new THREE.Vector4(0.1, 0.1, 0.1, 0.1) },
+    foeRim: { value: new THREE.Vector4(0.36, 0.42, 0.78, 1.1) },       // rgb light of the great window along his edges, w how much of the hall's own light the stone gives back; both only grow with distance
   };
   const before = mat.onBeforeCompile;
   const swap = (src, a, b) => { if (!src.includes(a)) throw new Error('duel/foe skin: shader text not found: ' + a.slice(0, 50)); return src.replace(a, b); };
@@ -30,6 +31,7 @@ export function createSkin(mat) {
 varying vec4 vFoe;
 uniform vec4 foeFront, foeGain, foeBase, foeHitR;
 uniform vec4 foeHit[ ${HITS} ];
+uniform vec4 foeRim;
 float foeHeat = 0.0;
 float foeVein = 0.0;
 `);
@@ -70,7 +72,12 @@ float foeVein = 0.0;
 		float heat = clamp( e * 0.62, 0.0, 1.0 );
 		vec3 hue = mix( vec3( 1.0, 0.15, 0.025 ), vec3( 1.0, 0.36, 0.075 ), smoothstep( 0.04, 0.45, heat ) );
 		hue = mix( hue, vec3( 1.0, 0.66, 0.26 ), smoothstep( 0.55, 1.0, heat ) );
-		totalEmissiveRadiance += hue * e * 4.2 * aiGlow.x * pulse;`);
+		totalEmissiveRadiance += hue * e * 4.2 * aiGlow.x * pulse;
+		// across the hall a dark body in front of dark wood has no outline: the window behind catches his edges, more on what faces up
+		float far = smoothstep( 2.2, 6.5, length( vViewPosition ) );
+		vec3 nv = normalize( mix( normal, nonPerturbedNormal, 0.6 ) );
+		float edge = 1.0 - clamp( dot( nv, normalize( vViewPosition ) ), 0.0, 1.0 );
+		totalEmissiveRadiance += far * ( foeRim.rgb * edge * edge * edge * ( 0.25 + 0.75 * smoothstep( -0.3, 0.7, nv.y ) ) * 1.05 + diffuseColor.rgb * vec3( 1.0, 0.8, 0.62 ) * foeRim.w * 0.22 * ( 0.5 + 0.5 * nv.y ) );`);
     // the crack map's darkening channel is needed again further down
     f = swap(f, 'float aiEdge = 0.0;', 'float aiEdge = 0.0;\nfloat mk_g = 0.0;');
     f = swap(f, 'aiNoise = mk.a;', 'aiNoise = mk.a;\n\tmk_g = mk.g;');

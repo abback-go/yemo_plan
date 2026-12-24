@@ -69,7 +69,7 @@ export default function createDuel(ctx) {
     active: false,
     state: 'off',                    // off | ready | fight | won | lost
     /** Seconds of real time in the current state / in the fight (stops at win or loss). */
-    stateT: 0, fightT: 0,
+    stateT: 0, fightT: 0, simT: 0, tick0: 0,      // simT: action time since the opening, summed from zero (the engine clock rounds differently in every bout); tick0: engine tick of the opening
     /** 0..1 multipliers every shake / every flash must honour (D5). Change through setOpts(). */
     opts: { shake: 1, flash: 1 },
     MOVES, ARENA,
@@ -166,7 +166,7 @@ export default function createDuel(ctx) {
     for (let i = undo.length - 1; i >= 0; i--) { const [o, k, v] = undo[i]; o[k] = v; }
     undo = null; camBase = null;
     P.freeAttack = false; P.autoSprint = false; P.adsSlow = true;
-    delete P.timeDomain;
+    delete P.timeDomain; P.shakeT = null;
     P.viewPunch.pitch = P.viewPunch.yaw = P.viewPunch.roll = 0;
     P.fovScale = 1; P.speedScale = 1;
     if (ctx.audio && ctx.audio.director) ctx.audio.director.mute = null;
@@ -184,7 +184,8 @@ export default function createDuel(ctx) {
     ctx.physics.clearRagdolls();
     ctx.player.respawn(at.position.clone(), at.yaw || 0, at.pitch || 0);
     ctx.player.viewPunch.pitch = ctx.player.viewPunch.yaw = ctx.player.viewPunch.roll = 0;
-    ctx.player.fovScale = 1;
+    ctx.player.fovScale = 1; ctx.render.camera.fov = ctx.player.baseFov; ctx.render.camera.updateProjectionMatrix();
+    ctx.player.bob.phase = 0; ctx.player.sinceSprint = 99; ctx.player.shakeT = 0; duel.simT = 0; duel.tick0 = ctx.time.tick;       // the same duel again: not one step of the last one is left in the hands
     Object.assign(duel.act, { id: 'idle', serial: duel.act.serial + 1, t: 0, def: MOVES.idle, phase: 'idle', combo: 0, charge: 0, aim01: 0, dir: null, hitDone: false, queued: null });
     duel.tally = freshTally();
     duel.fightT = 0;
@@ -251,7 +252,7 @@ export default function createDuel(ctx) {
     clock.tick();
     input.tick();
     const dtA = clock.dtA;
-    duel.stateT += dt;
+    duel.stateT += dt; duel.simT += dtA; ctx.player.shakeT = duel.simT;
     if (duel.state === 'fight') duel.fightT += dt;
     if (duel.state === 'ready' && duel.stateT >= duel.readyFor) setState('fight');
     if (arena.update) arena.update(dtA, dt);

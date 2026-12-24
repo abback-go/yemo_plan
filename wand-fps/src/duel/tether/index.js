@@ -12,7 +12,7 @@
 //
 // For other modules:
 //   state, bound (wrap | taut), load 0..1 (also in act.strain while the act holds), t (s in the state)
-//   cast(origin, direction, target | null), release(), reset()
+//   cast(origin, direction, target | null), release(), snap() (the foe tears loose), reset()
 //   turns(i)            how often strand i (0 blue, 1 gold) goes round him right now
 //   eachWrapped(fn)     fn(strand, path, world point, outward normal, node) for every point on the stone (path.name: trunk|arm|leg)
 //   pull(), clash()     stage 2, return false
@@ -59,7 +59,7 @@ export function createTether(ctx, duel) {
   const def = MOVES.tether, DEG = Math.PI / 180;
   const S = {
     t: 0, target: null, show: 'none', showT: 0, cut: -1, gather: 0,
-    flown: 0, dist: 1, turns: 2, run: 0, even: 1, near: 0.3, waist: 0.1, load: 0, peakT: 9, seed: 0, heat: 0, tight: 0, flash: 0,
+    flown: 0, dist: 1, turns: 2, run: 0, even: 1, near: 0.3, waist: 0.1, load: 0, peakT: 9, seed: 0, heat: 0, tight: 0, flash: 0, whirl: 0, fresh: true,
   };
   let state = 'idle', draw = null, lights = null, frames = null;
   const twist = new Twist();
@@ -73,7 +73,7 @@ export function createTether(ctx, duel) {
   const arcs = Array.from({ length: 6 }, () => ({ on: false, t: 0, life: 0.06, u: 0.5, du: 0, j: new Float32Array(10), seed: 0 }));
   const AP = Array.from({ length: 6 }, () => V()), AS = new Float32Array(6), AK = new Float32Array(6), AH = new Float32Array(6);
   let arcT = 0;
-  const a = V(), b = V(), c = V(), d = V(), e = V(), n0 = V(), mid = V(), lastC = V(), velC = V(), lastA = V(), ray = { o: V(), d: V(0, 0, -1) };
+  const a = V(), b = V(), c = V(), d = V(), e = V(), n0 = V(), mid = V(), lastC = V(), velC = V(), lastA = V(), half = V(), ray = { o: V(), d: V(0, 0, -1) };
 
   const foeOf = () => (duel.foe.enemy && duel.foe.enemy.alive && !duel.foe.dying ? duel.foe.enemy : null);
   const live = () => state === 'wrap' || state === 'taut';
@@ -86,7 +86,7 @@ export function createTether(ctx, duel) {
   function contacts(s, dt) {
     const P = s.paths, F = frames, g = s.psi;
     const slew = (k, want, rate) => { g[k] = dt > 0 ? g[k] + clamp(want - g[k], -rate * dt, rate * dt) : want; };
-    slew('trunk', P.trunk.touch(F, s.from, g.trunk), 880);
+    slew('trunk', P.trunk.touch(F, s.from, g.trunk), 700);
     P.trunk.at(F, Math.max(FORK, g.trunk + 8), LIFT.taut, a); slew('arm', P.arm.touch(F, a, g.arm), 1000);
     P.trunk.at(F, P.trunk.psi1, LIFT.taut, a); slew('leg', P.leg.touch(F, a, g.leg), 1000);
     P.trunk.at(F, g.trunk, liftNow(), s.touch);
@@ -184,7 +184,7 @@ export function createTether(ctx, duel) {
       s.string.packet(c, -s.sign * 0.07, 2.6);
       wound(s, 14, 0.7);
     }
-    tug(0.7, 0);
+    tug(duel.foe.attack ? 0.5 : 0.7, 0);                       // in the middle of a blow he has his feet set
     emit('taut', mid);
   }
   /** Sparks along the coils. */
@@ -230,6 +230,7 @@ export function createTether(ctx, duel) {
   }
 
   function clear() {
+    Object.assign(S, { flown: 0, dist: 1, turns: 2, even: 1, near: 0.3, waist: 0.1, seed: 0, whirl: 0, fresh: true });
     state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
     for (const s of sides) { s.string.reset(); s.n = s.an = 0; s.wound = 0; }
     for (const k of arcs) k.on = false;
@@ -368,6 +369,8 @@ export function createTether(ctx, duel) {
     sides, S, twist, shape: () => { if (draw && S.show !== 'none') shape(); }, get draw() { return draw; }, get lights() { return lights; },
     cast,
     release() { finish('release'); },
+    /** He tears loose (foe). */
+    snap() { finish('break'); },
     /** Stage 2: haul him to his knees / meet his beam. */
     pull() { return false; }, clash() { return false; },
     boot() {
@@ -431,8 +434,11 @@ export function createTether(ctx, duel) {
       S.near = 0.3 + (state === 'taut' ? 0.32 * smooth(0, 0.26, S.t) : 0);                   // starts from rest: first the string snaps straight, then the twist slides toward him
       // ---- the strings
       const tautHz = lerp(3.4, 6.2 + 2.4 * S.load, S.tight), hz = state === 'taut' ? tautHz : state === 'wrap' ? lerp(1.8, 3.4, S.run) : 1.6;
+      // while he whirls round, the pair is flung round with him: that much less is left for the strings to swing on their own
+      c.subVectors(sides[0].end, sides[1].end).multiplyScalar(0.5); if (dtA > 1e-6) { S.whirl += (Math.min(20, S.fresh ? 0 : c.distanceTo(half) / dtA) - S.whirl) * (1 - Math.exp(-dtA / 0.02)); half.copy(c); S.fresh = false; }
+      const vmax = Math.min(clamp(5.2 - 0.32 * S.whirl, 2, 5.2), state === 'taut' ? lerp(3.2, 5.2, clamp(S.t / 0.08, 0, 1)) : 9);       // and the snap itself comes from the hands
       for (const s of sides) {
-        s.string.step(dtA, s.from, live() || S.was === 'bound' ? s.touch : s.head, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6);
+        s.string.step(dtA, s.from, live() || S.was === 'bound' ? s.touch : s.head, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6, vmax);
         if (state === 'taut' && dtA > 1e-5) {
           // the hum: fine, fast, never at rest; loud when he pulls
           const k = (0.35 + 1.5 * S.load * S.load) * Math.sqrt(dtA * 120);

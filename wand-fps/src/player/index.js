@@ -52,6 +52,7 @@ export default function createPlayer(ctx) {
     /** Weapons write transient view punch (radians) every frame. */
     viewPunch: { pitch: 0, yaw: 0, roll: 0 },
     shake: 0,              // trauma 0..1 (shake magnitude = trauma²)
+    shakeT: null,          // time its noise reads, null = the engine clock (duel: its own clock, so the same bout shakes the same)
     fovScale: 1,           // weapons write ADS zoom (1 = hip fire)
     baseFov: C.baseFov,    // vertical FOV, degrees
     speedScale: 1,         // weapons may write (weapon weight)
@@ -333,7 +334,7 @@ export default function createPlayer(ctx) {
     p.sinceSprint += dt;
     p.timeSinceDamage += dt;
     p.shake = Math.max(0, p.shake - C.shakeDecay * dt);
-    if (p.invulnerable && !S.dash && ctx.time.t >= S.invulnUntil) p.invulnerable = false;
+    if (p.invulnerable && !S.dash && ctx.time.t >= S.invulnUntil - 1e-6) p.invulnerable = false;
 
     if (!p.alive) { updateDead(dt); finishTick(dt); return; }
 
@@ -671,7 +672,7 @@ export default function createPlayer(ctx) {
     _cam.y += p.bob.y;
     // trauma shake (gradient noise on the engine clock)
     const tr = p.shake * p.shake;
-    const tt = ctx.time.t * C.shakeFreq;
+    const tt = (p.shakeT === null ? ctx.time.t : p.shakeT) * C.shakeFreq;
     let sYaw = 0, sPitch = 0, sRoll = 0;
     if (tr > 0) {
       sYaw = C.shakeYaw * tr * noise1(tt, 11);

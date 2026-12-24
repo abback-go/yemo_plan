@@ -30,8 +30,9 @@ export const KICK = {
   thrust: { on: { pitch: 0.2, fov: 0.9, z: 0.012 }, go: { pitch: -0.3, roll: 0.5, fov: -2.6, z: -0.034, y: -0.012 }, hit: { pitch: 0.95, roll: -0.7, fov: 1.6, z: 0.02 } },
   parry: { on: { yaw: 0.3, pitch: 0.35, roll: 0.6, z: -0.006 } },
   parry_hit: { on: { pitch: -1.3, yaw: 0.55, roll: 1.5, fov: 1.4, z: 0.03, y: -0.006 } },
-  dash: { on: { pitch: -0.25, z: 0.02 } },
-  lance_fire: { on: { pitch: 2.5, yaw: 0.35, roll: 0.8, fov: 3, z: 0.035 }, full: { pitch: 4, yaw: 0.6, roll: 2, fov: 6, z: 0.07 } },
+  dash: { on: { pitch: -0.25, z: 0.02 }, hit: { yaw: 0.3, roll: 0.9, z: 0.012 } },
+  lance_fire: { on: { pitch: 2.5, yaw: 0.35, roll: 0.8, fov: 3, z: 0.035 }, full: { pitch: 4, yaw: 0.6, roll: 2, fov: 6, z: 0.07 }, hit: { roll: -0.5, fov: -1.2, z: -0.012 } },
+  far: { hit: { roll: 0.28, fov: -0.45, z: -0.004 } },          // sword-light or a returned stone lands across the hall: a nod, not a shove
   tether: { on: { fov: 0.8, z: 0.01 }, go: { pitch: 0.35, fov: -1.8, z: -0.026 } },
   latch: { on: { pitch: -0.5, fov: -0.8, z: -0.02 } },
   snap: { on: { pitch: 0.7, roll: 0.4, z: 0.03 } },
@@ -69,7 +70,13 @@ export function createCameraReaction(ctx, duel) {
     if (!k) return;
     if (p.id === 'lance_fire') { kick(mixKick(k.on, k.full, p.charge || 0)); rumble = 0.35 + 0.65 * (p.charge || 0); rumbleT = 0; } else kick(k.go);
   });
-  on(DEV.HIT, (p) => { const k = KICK[p.id]; if (k && k.hit && !p.ranged) { kick(k.hit, p.weak ? 1.25 : 1); if (p.id === 'thrust') { rumble = 0.45; rumbleT = 0; } } });
+  on(DEV.HIT, (p) => {
+    const k = KICK[p.id];
+    if (p.id === 'lance_fire') { kick(k.hit, 0.5 + 0.5 * (p.charge || 0)); return; }
+    if (p.ranged || !k || !k.hit) { kick(KICK.far.hit, p.id === 'slash2' ? -1 : 1); return; }
+    kick(k.hit, p.weak ? 1.25 : p.blocked ? 1.15 : 1);
+    if (p.id === 'thrust') { rumble = 0.45; rumbleT = 0; }
+  });
   on(DEV.PARRY, (p) => { if (p.perfect) { rumble = 0.6; rumbleT = 0; } });
   on(DEV.TETHER, (p) => { if (p.phase === 'latch') kick(KICK.latch.on); else if (p.phase === 'break') kick(KICK.snap.on); });
   on(DEV.PLAYER_HIT, (p) => {

@@ -198,6 +198,26 @@ export const RECOIL = {
   left: recoil({ p: [-0.3, 1.5, 0.6], d: [-0.8, 0.45, 0.3], el: 20 }, { p: [-0.3, 1.68, 0.56], d: [-0.86, 0.45, -0.2], el: 34 }, { p: [0.0, 1.34, 0.74], d: [-0.66, -0.05, 0.72] }, 30, [-0.86, 0.94, 0.0]),
   up: recoil({ p: [0.36, 2.0, 0.42], d: [0.25, 0.92, 0.2], el: 24 }, { p: [0.62, 2.3, -0.1], d: [0.3, 0.6, -0.74], el: 34 }, { p: [0.92, 1.56, 0.12], d: [0.84, 0.18, 0.3] }, -18),
 };
+/**
+ * The blade put in the way, both hands behind it. Named after where the player's cut comes from as HE
+ * sees it: left (high, his left: the first beat of the dance), right (low, his right: the second, a
+ * hanging blade), point (the thrust, struck aside). In place at 0.055 s, rings, and home by the end.
+ */
+const ward = (body, R, R2, L) => compileClip({
+  dur: 0.46, lag: { hd: 0.01 },
+  keys: [
+    { ...from, t: 0 },
+    { t: 0.055, hip: [0, -0.2, 0.04], hipR: [12, body[0], 0], sp: [9, body[1], 0], ch: [6, body[2], 0], hd: [-2, 0, 0], look: 1, aim: 0.8, fi: [0.12, 0.2, 0.1], R: { ...R, el: 14 }, L: { ...L, el: 6 } },
+    { t: 0.15, hip: [0, -0.22, -0.04], hipR: [6, body[0] * 1.15, 0], sp: [4, body[1] * 1.15, 0], ch: [2, body[2] * 1.15, 0], R: { ...R2, el: 16 }, L: { ...L, el: 6 } },
+    { t: 0.27, hip: [0, -0.17, 0], R: { ...R, el: 12 } },
+    { ...from, t: 0.46 },
+  ],
+});
+export const WARD = {
+  left: ward([-8, 4, 8], { p: [0.2, 1.16, 0.66], d: [-0.5, 0.82, 0.28], e: [-0.7, -0.5, 0.5] }, { p: [0.26, 1.2, 0.52], d: [-0.36, 0.9, 0.05], e: [-0.7, -0.4, 0.5] }, { p: [-0.26, 1.62, 0.66], d: [0.45, 0.6, 0.6], n: [0.6, -0.5, 0.6] }),
+  right: ward([-30, -8, -12], { p: [0.6, 1.66, 0.52], d: [0.14, -0.86, 0.5], e: [0.8, 0.1, 0.5] }, { p: [0.6, 1.72, 0.38], d: [-0.06, -0.92, 0.38], e: [0.8, 0.1, 0.5] }, { p: [-0.5, 1.36, 0.52], d: [0.2, 0.55, 0.8], n: [0.35, -0.7, 0.45] }),
+  point: ward([-2, 8, 12], { p: [0.4, 1.12, 0.7], d: [-0.84, 0.4, 0.36], e: [0.1, 0.4, 0.9] }, { p: [0.2, 1.24, 0.62], d: [-0.9, 0.42, -0.05], e: [0, 0.4, 0.9] }, { p: [-0.42, 1.3, 0.62], d: [0.4, 0.5, 0.75], n: [0.5, -0.6, 0.6] }),
+};
 /** Driven back by a heavy blow: two short steps, blade comes across as cover. */
 export const REEL = compileClip({
   dur: 0.62,
@@ -231,4 +251,4 @@ export const COLLAPSE = compileClip({
     { t: 0.72, hip: [0.05, -0.66, 0.1], hipR: [30, -4, 6], sp: [30, 0, 6], ch: [22, 0, 6], hd: [36, 0, 12], R: { p: [0.8, 0.66, 0.4], d: [0.3, -0.35, 0.86], e: [0, -0.9, -0.4], el: 4 }, L: { p: [-0.6, 0.5, 0.46], d: [0, -0.9, 0.4], n: [0.9, 0, 0.2], el: 0 } },
   ],
 });
-export const NAMED = { guard: GUARD, charge: CHARGE, dash_tell: DASH_TELL, dash_slash: DASH_SLASH, string: STRING, shards: SHARDS, beam: BEAM, recoil_right: RECOIL.right, recoil_left: RECOIL.left, recoil_up: RECOIL.up, reel: REEL, stagger: STAGGER, collapse: COLLAPSE };
+export const NAMED = { guard: GUARD, charge: CHARGE, dash_tell: DASH_TELL, dash_slash: DASH_SLASH, string: STRING, shards: SHARDS, beam: BEAM, recoil_right: RECOIL.right, recoil_left: RECOIL.left, recoil_up: RECOIL.up, ward_left: WARD.left, ward_right: WARD.right, ward_point: WARD.point, reel: REEL, stagger: STAGGER, collapse: COLLAPSE };

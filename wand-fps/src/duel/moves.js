@@ -62,6 +62,7 @@ export const SLOWMO = Object.freeze({
   lanceWindow: 0.35,              // s after a dash ends in which aiming still slows time
   lanceK: 0.3, lanceTime: 0.5,    // aiming out of a dash or in the air (real s)
   parryK: 0.35, parryTime: 0.22,  // after the hit-stop of a perfect parry (real s)
+  killK: 0.32, killTime: 0.5,     // the last blow: he is seen to break (real s, its hit-stop included)
 });
 
 export const DASH_COOLDOWN = 2.0;   // s, real time of the fight clock

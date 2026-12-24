@@ -2,11 +2,10 @@
 // Recipes: ./recipes/ (names "duel_…", table in sounds.js). Notes: ./NOTES.md.
 //
 // Own blade: not placed, stereo, panned by the stroke. Foe, flying things and far impacts: placed in
-// the hall. Cues that belong to a later moment of an action (a flourish's catch, the late boom) sit
-// on a small timeline: action time for what the hands do, real time for what the hall does.
+// the hall. Cues that belong to a later moment of an action (a flourish's catch, the late boom) are
+// announced by motion (DEV.FLOURISH_BEAT); what the hall answers later sits on a small real-time list.
 import { EV } from '../../engine/events.js';
 import { DEV } from '../events.js';
-import { EXTRA } from '../combat/index.js';
 
 /** The old game's reactions that stay silent during a duel (director.js skips them; core hands the set over). */
 const MUTED = [
@@ -19,15 +18,15 @@ const BOOM = [0.18, 0.07];                       // s after the shot: least + sh
 const QUICK = 0.25;                              // charge below which the lance is a quick shot
 const TELLS = { dash: 1, combo: 1, shards: 1, beam: 1 };
 
-/** Flourishes: [s into the clip, cue, volume, pan, pitch]. Times follow the clips in duel/motion/clips/. */
-const FLOURISH = {
-  wrist: [[0.03, 'duel_flick', 0.8, 0.25, 0.92], [0.2, 'duel_flick', 1, 0.45, 1.06], [0.47, 'duel_catch', 0.7, 0.2]],
-  circle: [[0, 'duel_circle', 1, 0.05], [0.52, 'duel_catch', 0.6, 0.15]],
-  reverse: [[0.05, 'duel_flick', 0.9, 0.2, 0.96], [0.19, 'duel_catch', 1, 0.2], [0.4, 'duel_flick', 1, 0.2, 1.1], [0.56, 'duel_catch', 0.85, 0.2, 1.08]],
-  finish: [[0.05, 'duel_finish', 1, 0], [0.42, 'duel_flick', 0.4, 0, 0.72], [0.56, 'duel_catch', 0.7, 0]],
-  salute: [[0.12, 'duel_finish', 1, 0], [0.5, 'duel_salute', 1, 0], [1.2, 'duel_flick', 0.6, 0.1, 0.8], [1.5, 'duel_catch', 0.7, 0.1]],
+/** Moments of a flourish (DEV.FLOURISH_BEAT): cue, volume, pan, pitch. motion decides when; a figure that is broken off simply has no more of them. */
+const BEATS = {
+  gather: ['duel_flick', 0.5, 0.2, 0.84], whirl: ['duel_flick', 1, 0.35, 1.02], stop: ['duel_catch', 0.7, 0.2, 1],
+  write: ['duel_circle', 1, 0.05, 1], close: ['duel_catch', 0.55, 0.1, 1.12], answer: ['duel_finish', 0.55, -0.1, 1.12],
+  release: ['duel_flick', 0.9, 0.2, 1], catch: ['duel_catch', 1, 0.2, 1],
+  shed: ['duel_finish', 1, 0, 1], raise: ['duel_flick', 0.45, 0.05, 0.78], salute: ['duel_salute', 1, 0, 1], lower: ['duel_flick', 0.6, 0.1, 0.8],
+  flick: ['duel_flick', 0.75, 0.25, 1.12],
 };
-const ANY_FLOURISH = [[0.04, 'duel_flick', 0.9, 0.2], [0.24, 'duel_flick', 0.8, 0.3, 1.08], [0.5, 'duel_catch', 0.8, 0.2]];
+const LINK = 0.62;                               // the short ones that carry the hand home stay under the fight
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -40,7 +39,7 @@ export function createSound(ctx, duel) {
   const j = (p) => 1 + rng.float(-p, p);
   const fresh = () => ({
     swing: null, charge: null, ready: null, taut: null, tell: null, beam: null, hum: null,
-    rush: null, launch: 0, crumble: null, line: [], act: 0, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1,
+    rush: null, crumble: null, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1,
   });
   let S = fresh();
 
@@ -48,11 +47,6 @@ export function createSound(ctx, duel) {
   const stop = (key, fade = 0.08) => { if (S[key]) { S[key].stop(fade); S[key] = null; } };
   /** At most one per `s` seconds of real time. */
   const every = (key, s) => { const now = T.tick; if (S.last[key] !== undefined && now - S.last[key] < s * 120) return false; S.last[key] = now; return true; };
-  const line = (steps) => { S.line = steps.map((e) => [...e]); S.act = 0; runLine(0); };
-  function runLine(dtA) {
-    S.act += dtA;
-    while (S.line.length && S.line[0][0] <= S.act + 1e-6) { const [, name, volume = 1, pan = 0, pitch = 1] = S.line.shift(); cue(name, { volume: volume * j(0.06), pan, pitch: pitch * j(0.02) }); }
-  }
   const later = (seconds, fn) => S.later.push({ tick: T.tick + Math.round(seconds * 120), fn });
   const right = (v) => { const y = ctx.player.yaw; return v.x * Math.cos(y) - v.z * Math.sin(y); };
   /** Where a point lies on the stereo stage, -1 left … 1 right (for things too near to be placed). */
@@ -65,7 +59,6 @@ export function createSound(ctx, duel) {
   // ------------------------------------------------------------------ what the player does
   const LANCE = new Set(['lance_aim', 'lance_fire']);
   function onAction(p) {
-    if (p.id !== 'flourish' && p.id !== 'salute') S.line.length = 0;
     if (p.id !== 'lance_aim') { stop('charge', 0.05); stop('ready', 0.06); }
     if (p.id === 'lance_aim' && p.prev !== 'lance_fire') cue('duel_ring_open', { volume: 1 });
     else if (LANCE.has(p.prev) && !LANCE.has(p.id) && every('close', 0.2)) cue('duel_ring_close', { volume: p.id === 'idle' ? 1 : 0.6 });
@@ -73,7 +66,6 @@ export function createSound(ctx, duel) {
       case 'slash1': case 'slash2': S.swing = cue('duel_' + p.id, { pitch: j(0.025), volume: j(0.06) }); break;
       case 'thrust': S.swing = cue('duel_thrust', { pitch: p.variant === 'riposte' ? 0.94 : j(0.02), volume: p.variant === 'riposte' ? 1.12 : 1 }); break;
       case 'parry': S.swing = cue('duel_guard', { pitch: j(0.03) }); break;
-      case 'salute': line(FLOURISH.salute); break;
       default:
     }
   }
@@ -84,6 +76,7 @@ export function createSound(ctx, duel) {
   /** A stone breaks: the foe reports the end of it, combat the hit it made; one sound for the two. */
   const shatter = (at, volume = 1) => { if (every('shatter', 0.02)) cue('duel_shard_break', { position: at, volume, pitch: j(0.07) }); };
   function onHit(p) {
+    if (p.blocked) { onWard(p); return; }
     const s = p.strength === undefined ? 0.5 : p.strength, at = p.position;
     under(p.id === 'thrust' ? 0.5 : 0.3);
     if (p.id === 'shard_return') { cue('duel_hit_light', { position: at, pitch: 0.92, volume: 0.9 }); shatter(at, 1.1); duck(6, 0.1, 0.5); return; }
@@ -98,6 +91,21 @@ export function createSound(ctx, duel) {
     const name = p.id === 'thrust' ? 'duel_hit_thrust' : p.id === 'slash2' ? 'duel_hit_heavy' : 'duel_hit';
     cue(name, { pan: side(at) * 0.45, pitch: j(0.025) * (p.weak ? 1.04 : 1), volume: (p.weak ? 1.08 : 1) * (p.killed ? 1.1 : 1) });
     duck(p.id === 'thrust' ? 8 : 5, 0.09, 0.45);
+  }
+  /** Steel on his stone blade: the ring of ours, the weight of his. */
+  function onWard(p) {
+    const s = p.strength === undefined ? 0.5 : p.strength, at = p.position, pan = side(at) * 0.4;
+    under(0.3);
+    if (p.ranged) { cue('duel_light_break', { position: at, pitch: 0.94 * j(0.04), volume: 1.1 }); return; }
+    cue('duel_parry', { pan, volume: 0.62 + 0.2 * s, pitch: (p.id === 'thrust' ? 0.78 : p.id === 'slash2' ? 0.9 : 0.84) * j(0.025) });
+    cue('duel_wall', { pan, volume: 0.7 + 0.35 * s, pitch: 0.8 * j(0.03) });
+    duck(4 + 3 * s, 0.07, 0.35);
+  }
+  function onBeat(p) {
+    const b = BEATS[p.phase];
+    if (!b) return;
+    const k = p.auto ? LINK : 1;
+    cue(b[0], { volume: b[1] * k * j(0.06), pan: b[2], pitch: b[3] * j(0.02) });
   }
   function onWall(p) {
     const at = p.position;
@@ -148,10 +156,10 @@ export function createSound(ctx, duel) {
         stop('tell', 0.05);
         // a tell behind the player's back has to be louder than one he can see
         S.tell = cue('duel_tell_' + (TELLS[p.attack] ? p.attack : 'combo'), { position: at, follow: foePos, volume: p.offscreen ? 1.35 : 1 });
-        S.launch = p.attack === 'dash' ? p.duration || 0 : 0;                 // the charge itself has no event: it starts when the tell is over
         break;
+      case 'launch': stop('tell', 0.1); S.rush = cue('duel_foe_rush', { position: foePos(), follow: foePos }); break;
       case 'strike':
-        stop('tell', 0.1); stop('rush', 0.12); S.launch = 0;
+        stop('tell', 0.1); stop('rush', 0.12);
         if (p.attack === 'beam') { cue('duel_foe_beam_fire', { position: at }); stop('beam'); S.beam = cue('duel_foe_beam', { position: at, follow: foePos, fadeIn: 0.06 }); }
         else if (p.attack === 'shards') cue('duel_foe_throw', { position: at, pitch: j(0.05) });
         else if (p.attack === 'dash') cue('duel_foe_swing', { position: at, follow: foePos, volume: 1.15, pitch: 0.88 * j(0.03) });
@@ -159,7 +167,6 @@ export function createSound(ctx, duel) {
         break;
       case 'end':
         if (p.cut) { stop('tell', 0.06); stop('rush', 0.08); }
-        S.launch = 0;
         if (S.beam) { stop('beam', 0.12); cue('duel_foe_beam_end', { position: at }); }
         break;
       case 'grab': cue('duel_foe_rip', { position: at }); break;
@@ -179,7 +186,6 @@ export function createSound(ctx, duel) {
     if (S.dead) return;
     S.dead = true;
     for (const k of ['tell', 'rush', 'beam', 'taut']) stop(k, 0.08);
-    S.launch = 0;
     S.crumble = cue('duel_foe_break', { position: at || foePos() });
     duck(8, 0.5, 1);
   }
@@ -206,7 +212,7 @@ export function createSound(ctx, duel) {
   function onState(p) {
     const d = director();
     if (p.state === 'won') { for (const k of ['charge', 'ready']) stop(k); if (d) d.setMood('victory'); }
-    if (p.state === 'lost') { for (const k of ['charge', 'ready', 'taut']) stop(k); stop('hum', 0.8); S.line.length = 0; }
+    if (p.state === 'lost') { for (const k of ['charge', 'ready', 'taut']) stop(k); stop('hum', 0.8); }
   }
 
   // ------------------------------------------------------------------ things in flight
@@ -228,9 +234,9 @@ export function createSound(ctx, duel) {
   const on = (type, fn) => ctx.events.on(type, (p) => { if (duel.active) fn(p || {}); });
   on(DEV.ACTION, onAction); on(DEV.RELEASE, onRelease); on(DEV.HIT, onHit); on(DEV.WALL, onWall); on(DEV.PARRY, onParry); on(DEV.DASH, onDash);
   on(DEV.LANCE, onLance); on(DEV.TETHER, onTether); on(DEV.FOE, onFoe); on(DEV.PLAYER_HIT, onPlayerHit); on(DEV.STATE, onState);
-  on(DEV.FLOURISH, (p) => line(FLOURISH[p.name] || ANY_FLOURISH));
-  on(EXTRA.DENY, () => { if (every('deny', 0.25)) cue('duel_deny'); });
-  on(EXTRA.DODGE, (p) => { if (every('dodge', 0.25)) cue('duel_dodge', { variation: side(p.position && p.position.distanceToSquared(ctx.player.position) > 0.01 ? p.position : foePos()) > 0 ? 1 : 0 }); });
+  on(DEV.FLOURISH_BEAT, onBeat);
+  on(DEV.DENY, () => { if (every('deny', 0.25)) cue('duel_deny'); });
+  on(DEV.DODGE, (p) => { if (every('dodge', 0.25)) cue('duel_dodge', { variation: side(p.position && p.position.distanceToSquared(ctx.player.position) > 0.01 ? p.position : foePos()) > 0 ? 1 : 0 }); });
   on(EV.ENEMY_DEATH, (p) => { if (p.enemy && p.enemy === duel.foe.enemy) shattered(foePos()); });
   on('physics:impact', onPiece);
 
@@ -255,8 +261,6 @@ export function createSound(ctx, duel) {
       const d = director(); if (d) d.setMood('explore');
     },
     update(dtA) {
-      if (S.line.length) runLine(dtA);
-      if (S.launch > 0 && (S.launch -= dtA) <= 1e-6) { S.launch = 0; S.rush = cue('duel_foe_rush', { position: foePos(), follow: foePos }); }
       for (let i = 0; i < S.later.length; i++) if (T.tick >= S.later[i].tick) { const e = S.later.splice(i--, 1)[0]; e.fn(); }
       flights();
       // slow motion bends every world sound; a hit-stop does not (it would only sound broken)

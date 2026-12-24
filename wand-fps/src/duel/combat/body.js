@@ -28,6 +28,16 @@ export function createBody(ctx, duel, foeOf) {
     const e = foeOf();
     return e ? out.subVectors(e.position, P.position).setY(0) : null;
   }
+  /**
+   * How close a blow may carry the player to the foe's axis: MELEE.gap, and as much more as he hangs over
+   * toward him. On his knees he bends half a metre forward; from 1.7 m one would only look down on his back.
+   */
+  function gap() {
+    const e = foeOf(), h = e && duel.foe && duel.foe.enemy === e && duel.foe.anchors ? duel.foe.anchors.head : null;
+    if (!h) return MELEE.gap;
+    const x = P.position.x - e.position.x, z = P.position.z - e.position.z, d = Math.hypot(x, z) || 1;
+    return MELEE.gap + clamp(((h.x - e.position.x) * x + (h.z - e.position.z) * z) / d - 0.3, 0, 0.6);
+  }
   /** Where the movement keys point in the world (flat unit vector), null when none is held. */
   function wish(out = V()) {
     const I = ctx.input;
@@ -42,16 +52,17 @@ export function createBody(ctx, duel, foeOf) {
 
   /**
    * Step into the target: only toward one that is in front (within fanDeg), in reach, and not while
-   * the player is backing off. Stops MELEE.gap in front of it.
+   * the player is backing off. Stops gap() in front of it.
    */
   function stepIn(def) {
     const d = toFoe(_d);
     if (!d || !def.lunge) return false;
     const dist = d.length(), f = P.forward(_e).setY(0).normalize(), w = wish(V());
-    if (dist > def.reach + 0.25 || dist - MELEE.gap < 0.03) return false;
+    const near = gap();
+    if (dist > def.reach + 0.25 || dist - near < 0.03) return false;
     d.multiplyScalar(1 / dist);
     if (d.dot(f) < Math.cos((def.fanDeg + 12) * RAD) || (w && w.dot(d) < -0.3)) return false;
-    glide = { dir: d.clone(), dist: Math.min(def.lunge, dist - MELEE.gap), time: MELEE.lungeTime, t: 0, done: 0, chase: true };
+    glide = { dir: d.clone(), dist: Math.min(def.lunge, dist - near), time: MELEE.lungeTime, t: 0, done: 0, chase: true };
     return true;
   }
 
@@ -67,7 +78,7 @@ export function createBody(ctx, duel, foeOf) {
       const d = toFoe(_d);
       if (!d) { glide = null; return; }
       const dist = d.length();
-      step = Math.min(step, dist - MELEE.gap);
+      step = Math.min(step, dist - gap());
       if (step <= 0) { glide = null; return; }
       g.dir.copy(d).multiplyScalar(1 / dist);                       // he moves, the step follows
     }
@@ -84,7 +95,7 @@ export function createBody(ctx, duel, foeOf) {
     if (!e || !P.alive) return;
     const d = _d.subVectors(P.position, e.position).setY(0);
     let dist = d.length();
-    if (dist > MELEE.gap) return;
+    if (dist > Math.max(MELEE.gap, keep)) return;
     const before = Math.hypot(P.prevPosition.x - e.position.x, P.prevPosition.z - e.position.z);
     const least = Math.max(MELEE.bodies, Math.min(keep, before));   // a wider spacing only stops the approach
     if (dist >= least) return;
@@ -141,6 +152,7 @@ export function createBody(ctx, duel, foeOf) {
 
   return {
     shift, toFoe, wish, push, stepIn, stepGlide, separate, planDash,
+    gap,
     /** Spacing the running action keeps from the foe (0 = none). */
     set spacing(v) { keep = v; },
     get gliding() { return !!glide; },

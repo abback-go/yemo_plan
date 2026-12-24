@@ -4,6 +4,7 @@
 // so `event.tick - ctx.time.tick at the tap` is the latency (0 = the same tick).
 import * as THREE from 'three';
 import { DEV } from '../events.js';
+import { FOE } from '../foe/tuning.js';
 import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO } from '../moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -12,8 +13,8 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const deg = 180 / Math.PI, f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
 const FLOOR = 0.6, CX = 0, CZ = -64;
 
-/** One scenario from a generator body(ctx, k, checks). k: tap/hold/look for the coming tick, on(event), helpers. */
-function play(name, desc, maxTicks, start, body) {
+/** (also used by ../bot/playtest.js) One scenario from a generator body(ctx, k, checks). k: tap/hold/look for the coming tick, on(event), helpers. */
+export function play(name, desc, maxTicks, start, body) {
   let gen, done, checks, io, keys;
   return {
     name, desc, maxTicks,
@@ -59,8 +60,8 @@ function play(name, desc, maxTicks, start, body) {
     assert() { if (!done) checks.push(ok('시나리오가 끝까지 돌았다', false, `${maxTicks}틱 초과`)); return checks; },
   };
 }
-const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
-const sandbag = (z = CZ) => ({ foeAt: { position: V(CX, FLOOR, z), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, z + 6), yaw: 0 } });
+export const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
+export const sandbag = (z = CZ) => ({ foeAt: { position: V(CX, FLOOR, z), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, z + 6), yaw: 0 } });
 
 export default [
   play('duel_time_to_hit', '누른 틱부터 적중까지: 거리 1.4~3.6 m, 좌우로 벗어난 조준, 세 타 모두, 달리면서', 9000, sandbag(), function* (ctx, k, out) {
@@ -290,7 +291,7 @@ export default [
       for (let u = 0.18; u <= 0.8001; u += 0.01) best = Math.min(best, seg(F.blade, F.tip, V().lerpVectors(A.base, A.tip, u)));
       met.push({ own: seg(A.base, A.tip, p.position), src: p.source, attack: p.attack, gap, best });
     });
-    const RANGE = { combo: 3.4, dash: 7, shards: 12, beam: 12 }, first = {};       // dash: from 9~10 m he stops 1.9 m short and cuts air (reported to foe)
+    const RANGE = { combo: 3.4, dash: 9.5, shards: 12, beam: 12 }, first = {};
     const begin = function* (id) {
       d.start({ ready: 99, foeAt: { position: V(CX, FLOOR, CZ - 8), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, CZ - 8 + RANGE[id]), yaw: 0 } });
       yield* wait(4); d.combat.refresh(); P.health = P.maxHealth; hits.length = taken.length = 0; d.foe.force(id);
@@ -340,7 +341,7 @@ export default [
     out.push(
       ok('3연격·돌진·파편: 정확 0.11 s, 보통 0.20 s, 늦으면 피격', ['combo', 'dash', 'shards'].every(w) && !bad.length, JSON.stringify(res) + bad.join(' ')),
       ok('3연격을 타마다 막으면 피해 없음', string.join() === 'parry,parry,parry' && lost === 0, `${string.join(' ')}, 피해 ${lost}, 닿는 틱 ${lands.join(' ')}`),
-      ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= 65, `체간 ${poise.toFixed(0)}`),
+      ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= FOE.poise - MOVES.parry.perfectPoise + 5, `체간 ${poise.toFixed(0)} / ${FOE.poise}`),
       ok('파편 묶음은 한 번 눌러 모두 되돌린다', volley.join() === 'perfect,perfect,perfect' && back === 3, `${volley.join(' ')}, 되돌려 맞힘 ${back}`),
 ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄다', melee.length > 20 && [...melee, ...steel].every((m) => m.own <= 0.01) && melee.every((m) => m.src !== 'melee' || m.gap <= m.best + 0.01), ['combo', 'dash'].map((id) => `${id}: 두 날의 축 사이 ${f2(Math.min(...melee.filter((m) => m.attack === id).map((m) => m.gap)))}~${f2(Math.max(...melee.filter((m) => m.attack === id).map((m) => m.gap)))} m`).join(', ')),
       ok('광선은 쳐내지 못한다', beam.length >= 4 && beam.every((r) => r === 'hit'), beam.join(' ')),

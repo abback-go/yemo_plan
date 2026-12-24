@@ -85,8 +85,10 @@
 - 단일 HTML 배포본은 `VITE_DUEL=1`로 빌드하므로 열자마자 결투 부트이고, 타이틀에서 바로 시작된다.
 
 ### 전투장
-- 바닥 y = 0.6. 놀이 공간 `x ∈ [−7.3, 7.3], z ∈ [−84, −45]`(14.6 × 39 m). 기둥 줄 x = ±8.2. 기둥 사이 아케이드와 북쪽 끝(z −84.5)은 보이지 않는 벽(플레이어·적의 이동만 막음)으로 닫고, 사격 판정에서는 `ignoreStatic`으로 무시한다.
+- 바닥 y = 0.6. 놀이 공간 `x ∈ [−7.2, 7.2], z ∈ [−84, −45]`(14.4 × 39 m, 폭은 기둥 충돌체가 벽면보다 튀어나오지 않게 잡았다). 기둥 줄 x = ±8.2. 기둥 사이 아케이드와 북쪽 끝(z −84.5)은 보이지 않는 벽(플레이어·적의 이동만 막음)으로 닫고, 사격 판정에서는 `ignoreStatic`으로 무시한다.
 - 시작: 플레이어 (0, 0.6, −50) yaw 0, 파수병 (0, 0.6, −72) yaw π.
+- 투명 벽의 충돌체에는 `moveOnly`가 있다: 몸만 막고 사격·시선은 지난다.
+- 화질: `duel.arena.quality`(`auto | high | medium | low`, 자동은 한 장의 시간으로 해상도와 단계를 고른다). 그림자를 드리우는 물체는 부트 때 모두 정해진다(뒤에 켜면 새 프로그램이 생긴다). 텍스처는 `materials.start()` 뒤에 채워진다.
 
 ---
 
@@ -185,9 +187,9 @@ duelPost.preRender(frameDt)  // vfx.preRender 뒤
 - 근접 사거리 3.6 m, 판정 부채꼴 ±38도(베기)·±14도(찌르기). 그보다 멀면 검기 투사체 70 m/s, 최대 34 m.
 - 순보와 쳐내기는 언제나 다른 행동을 끊는다. 순보 재사용 2.0초. 입력 버퍼 0.18초.
 - 가까운 적에게는 공격과 함께 앞으로 짧게 파고든다(최대 1.6 m, 적과 1.7 m 간격 유지). 시점을 강제로 돌리지 않는다.
-- 슬로: 순보 종료 0.35초 안 또는 공중에서 조준을 시작하면 실시간 0.5초 동안 slow 0.3. 정확한 쳐내기는 히트스톱 뒤 실시간 0.22초 동안 0.35.
+- 슬로: 순보 종료 0.35초 안 또는 공중에서 조준을 시작하면 실시간 0.5초 동안 slow 0.3. 정확한 쳐내기는 히트스톱 뒤 실시간 0.22초 동안 0.35. 마지막 타격은 히트스톱을 포함해 0.5초 동안 0.32.
 
-### 포즈 (motion → arms). 뷰 공간(미터, −Z 앞), 검 좌표계: 원점 = 손잡이 중심, −Z = 검끝, ±X = 양날, ±Y = 검면
+### 포즈 (motion → arms). 뷰 공간(미터, −Z 앞), 검 좌표계: 원점 = 손잡이 중심, −Z = 검끝, ±X = 양날(−X 손가락 마디 쪽·너클 보, +X 손목 쪽), ±Y = 검면(+Y 고리 조준경이 서는 면)
 ```
 pose = {
   R: { p:Vector3, q:Quaternion(검의 자세), fingers:POSE, flip:0..1(역수), elbow:Vector3 },
@@ -198,22 +200,25 @@ pose = {
 ```
 arms 제공: `apply(pose)`, `frame(dt)`, `anchors = { tip, base, guard, palmL, palmR, tipVel }`(월드 좌표, 뷰→월드 FOV 보정 포함), `anchorsView`, `BLADE = { length, gripToTip, scopeCenter:Vector3(검 좌표계) }`, `POSES`, `setRunes`, 뷰모델 라이트 `glow(which:'blade'|'left', color, intensity)`.
 
-### 이벤트 (`events.js`의 `DEV`)
+### 이벤트 (`events.js`의 `DEV`. 모든 벡터는 새 복사본)
 | 이벤트 | payload |
 |---|---|
 | `duel:state` | {state, prev} |
 | `duel:action` | {id, serial, def, combo} 행동 시작 |
 | `duel:release` | {id, serial, position, direction, charge, ranged} 힘이 풀리는 순간(베기 유효 시작, 발사) |
-| `duel:hit` | {id, target, part, position, normal, direction, amount, strength:0..1, weak, killed, ranged} |
+| `duel:hit` | {id, target, part, position, normal, direction, amount, strength:0..1, weak, killed, ranged, blocked, variant}. `blocked`: 파수병이 돌검으로 막음(`part: 'blade'`, `position`은 그 날 위) |
 | `duel:whiff`, `duel:wall` | {id, position, normal, surface} |
 | `duel:parry` | {perfect, position, direction, source:'melee'\|'shard'\|'beam', attack} |
 | `duel:dash` | {from, to, direction} |
 | `duel:lance` | {phase:'aim'\|'charge'\|'pip'\|'full'\|'fire'\|'cancel', charge, from, to, hits} |
 | `duel:tether` | {phase:'cast'\|'latch'\|'taut'\|'strain'\|'release'\|'break', position} |
-| `duel:flourish` | {name, serial, auto} |
-| `duel:slow` | {on, k, reason} |
-| `duel:foe` | {phase:'tell'\|'strike'\|'end'\|'flinch'\|'stagger'\|'kneel'\|'rise'\|'footfall'\|'death', attack, position, duration, level} |
+| `duel:flourish` | {name, serial, auto} 하나가 시작됨 |
+| `duel:flourish_beat` | {name(가족), clip, phase, serial, auto, position} 그 안의 박자(소리와 빛이 여기에 맞춘다) |
+| `duel:slow` | {on, k, reason:'lance'\|'parry'\|'kill'} |
+| `duel:foe` | {phase:'tell'\|'launch'\|'strike'\|'end'\|'block'\|'flinch'\|'stagger'\|'kneel'\|'rise'\|'footfall'\|'grab'\|'impact'\|'death', attack, position, duration, level, index, offscreen, bearing, cut, surface, direction}. `launch`: 돌진의 몸이 떠나는 순간. `block`: 막음 |
 | `duel:player_hit` | {amount, attack, direction, position} |
+| `duel:deny` | {action, left} 아직 재사용 중인 키 |
+| `duel:dodge` | {attack, source, position} 순보로 비껴감 |
 
 옛 공용 이벤트 중 `WEAPON_FIRE, WEAPON_EQUIP, EQUIP_USE, EXPLOSION`은 결투에서 내지 않는다(완드 소리와 파란 돔이 딸려 온다). 피해는 `ctx.spells.dealDamage`로 넣되, `HIT_CONFIRM`에 딸린 옛 히트마커·소리는 결투 중 끈다.
 
@@ -248,12 +253,15 @@ arms 제공: `apply(pose)`, `frame(dt)`, `anchors = { tip, base, guard, palmL, p
 
 - `ctx.ai.spawn('sentinel')`로 얻은 몸에 결투 컨트롤러를 주입한다. 기존 두뇌와 애니메이터는 쓰지 않는다(상체 피치 부호 오류, 주먹이 바닥에 닿지 않음, 느린 회전).
 - 오른 전완에서 자라난 **돌검**(두꺼운 석재 날, 균열 속 용암빛)으로 근접전을 한다. 쳐내기가 "검 대 검"으로 읽히게 하기 위한 연출 결정이다.
-- 체력 1500, 체간(poise) 100. 체간이 0이 되면 크게 비틀거린다(1.4 s). 회복 12/s(2초 뒤부터).
-- 이동: 접근 5.5 m/s, 돌진 14 m/s, 회전 6 rad/s(공격 중 2). 간격을 2.4~9 m로 유지하며 옆으로도 돈다.
+- 체력 5900, 체간(poise) 220. 체간이 0이 되면 무릎을 꿇는다(1.4 s). 회복 12/s(2초 뒤부터). 처음 값 1500 / 100은 시연 봇이 20초 안에 이겼다.
+- **막기**: 손이 비고 플레이어가 보이면 돌검을 들어 베기와 찌르기를 막는다. 피해는 12 %만 들어가고 체간이 1.2배 깎이며, 막을수록 빨리 반격한다. 막지 못하는 것: 공격 중과 그 뒤의 빈틈, 순보·쳐내기 뒤의 찌르기, 별창과 되돌아온 파편, 등 뒤, 줄기에 묶인 동안. 같은 버튼만 두드려서는 이길 수 없고, 쳐내기·순보·속박이 틈을 연다.
+- **압박 시계**: 마지막 공격이 끝난 뒤 1.1초가 지나면 물러나거나 끊기지 않고, 1.8초가 지나면 가장 먼저 되는 공격을 시작하고, 2.5초가 지나면 줄기도 끊고 나온다. 공백은 3초를 넘지 않는다.
+- **전투 길이 맞추기**: 받는 피해에 0.85~1.3을 곱한다. 남은 체력이 72초짜리 전투의 진행보다 뒤처지면 돌이 조금 더 깎이고 앞서면 덜 깎인다. 화면에는 드러나지 않는다.
+- 이동: 접근 5.5 m/s, 돌진 14~29 m/s, 회전 6 rad/s(공격 중 2). 간격을 2.4~9 m로 유지하며 옆으로도 돈다.
 
 | 공격 | 거리 | 예고 | 타격 | 막는 법 |
 |---|---|---|---|---|
-| 돌진 베기 | 5~14 m | 0.55 s: 몸을 낮추고 돌검을 뒤로, 균열이 어깨→날 끝으로 밝아짐 | 0.45 s 안에 도달해 가로베기, 26 | 쳐내기, 순보 |
+| 돌진 베기 | 4.4~14 m(두 번 연속 3연격 뒤에는 2.6 m부터) | 0.55 s: 몸을 낮추고 돌검을 뒤로, 균열이 어깨→날 끝으로 밝아짐 | 0.45 s 안에 도달해 가로베기(속도는 거리에 따라 14~29 m/s), 26 | 쳐내기, 순보 |
 | 3연격 | ~4 m | 0.42 s | 0 / 0.40 / 0.92 s(마지막은 늦고 무거움), 14·14·24 | 타마다 쳐내기 |
 | 파편 투척 | 6~30 m | 0.60 s: 왼손으로 바닥 돌을 뜯어 올려 공중에 띄움 | 0.16 s 간격 3발, 38 m/s, 각 10 | 쳐내면 되돌아감, 옆 이동 |
 | 광선 | 8~30 m | 0.90 s: 시야창과 가슴에 빛이 모임, 바닥에 겨누는 선 | 1.5 s 지속, 선회 0.7 rad/s, 초당 22 | 순보·이동(힘겨루기는 2단계) |

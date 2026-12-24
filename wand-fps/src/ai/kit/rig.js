@@ -97,8 +97,10 @@ export class Rig {
    * Two-bone IK: upper bone `u` (rest dir to child `l`), lower bone `l` (rest dir to `end`).
    * target: world point for `end`; pole: world direction the middle joint bends toward.
    * p0: rest pole of the chain (char space). Returns reach ratio (1 = fully extended).
+   * hinge: keep the joint's axis for both bones, so neither turns over about its own length when the
+   * chain folds past a right angle (duel; the old enemies are posed without it).
    */
-  ik2(u, l, end, target, pole, p0, soft = 0.995) {
+  ik2(u, l, end, target, pole, p0, soft = 0.995, hinge = false) {
     const T = this.tpl;
     const iu = T.index.get(u), il = T.index.get(l), ie = T.index.get(end);
     const L1 = T.abs[il].distanceTo(T.abs[iu]), L2 = T.abs[ie].distanceTo(T.abs[il]);
@@ -121,6 +123,12 @@ export class Rig {
     const du = new THREE.Vector3().subVectors(mid, A).normalize();
     const dl = new THREE.Vector3().subVectors(endP, mid).normalize();
     const bendC = bend.clone();
+    if (hinge) {
+      const ax = new THREE.Vector3().crossVectors(dir, bendC);              // the pole of each bone: its own direction turned a quarter about the joint
+      this.orient(u, d0u, p0, du, new THREE.Vector3().crossVectors(ax, du));
+      this.orient(l, d0l, p0, dl, new THREE.Vector3().crossVectors(ax, dl));
+      return reach;
+    }
     this.orient(u, d0u, p0, du, bendC);
     this.orient(l, d0l, p0, dl, bendC);
     return reach;

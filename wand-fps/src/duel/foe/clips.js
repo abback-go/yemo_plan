@@ -37,6 +37,18 @@ export default [
     },
   },
   { name: 'foe_reel', desc: '찌르기에 밀려남: 두 걸음 물러섬', dist: 2.4, foe: 'fight', ms: 900, pre: 50, track, script(t, s, ctx) { const b = foe(ctx).brain; b.state.rest = 99; b.state.since = 0; b.state.want = 2.6; if (t === PRESS) strikeAt(ctx, { dir: [0, 1], h: 1.6, x: 0.05, kind: 'thrust', strength: 0.8 }); } },
+  {
+    name: 'foe_ward', desc: '돌 검으로 막기: 왼쪽 베기, 오른쪽 베기, 찌르기를 차례로 받아 낸다', dist: 2.5, foe: 'fight', ms: 1200, pre: 50, track,
+    script(t, s, ctx) { const b = foe(ctx).brain; b.state.rest = 99; b.state.quiet = 0; b.state.want = 2.6; const n = t - PRESS; if ([0, 22, 44].includes(n)) s.tap('d_attack'); },
+  },
+  {
+    name: 'foe_ward_answer', desc: '막은 뒤의 응수: 쉬는 시간이 끝나면 막은 자세에서 바로 친다', dist: 2.5, foe: 'fight', ms: 2300, pre: 50, track,
+    script(t, s, ctx) { const b = foe(ctx).brain; ctx.flags.godMode = true; if (t < PRESS) { b.state.rest = 0.75; b.state.quiet = 0; } b.state.next = 'combo'; const n = t - PRESS; if ([0, 22, 44, 95, 117, 139].includes(n)) s.tap('d_attack'); },
+  },
+  {
+    name: 'foe_bound', desc: '두 줄기에 묶임: 팔이 끌려가고 몸을 뒤로 버티다가 뜯어내며 되친다', dist: 6, foe: 'fight', ms: 2600, pre: 50, track,
+    script(t, s, ctx) { const b = foe(ctx).brain; ctx.flags.godMode = true; if (t < PRESS + 20) { b.state.rest = 99; b.state.quiet = 0; } if (t === PRESS) s.tap('d_tether'); s.hold('back', t > PRESS + 60 && t < PRESS + 170); },
+  },
   { name: 'foe_stagger', desc: '체간 붕괴 1.4초', dist: 2.6, foe: 'idle', ms: 1700, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.3, 1], h: 1.8, x: 0.1, kind: 'slash2', strength: 0.8, poise: 120 }); } },
   { name: 'foe_death', desc: '마지막 일격: 무너지며 산산조각', dist: 3, foe: 'idle', ms: 2200, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.5, 1], h: 1.75, x: 0.2, kind: 'slash2', strength: 0.6, amount: 9999 }); } },
   ...[0, 1, 2].map((i) => ({

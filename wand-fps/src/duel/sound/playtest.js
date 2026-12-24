@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { EV } from '../../engine/events.js';
 import { DEV } from '../events.js';
-import { EXTRA } from '../combat/index.js';
 import { DUEL_SOUNDS } from './sounds.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
@@ -16,6 +15,7 @@ function expected(type, p) {
     case DEV.ACTION: return { slash1: 'duel_slash1', slash2: 'duel_slash2', thrust: 'duel_thrust', parry: 'duel_guard', lance_aim: p.prev === 'lance_fire' ? null : 'duel_ring_open' }[p.id] || null;
     case DEV.RELEASE: return p.id === 'tether' ? 'duel_tether_cast' : p.ranged && p.id !== 'lance_fire' ? 'duel_crescent' : null;
     case DEV.HIT:
+      if (p.blocked) return p.ranged ? 'duel_light_break' : 'duel_parry';           // steel on his stone blade
       if (p.id === 'lance_fire') return quick ? 'duel_quick_hit' : 'duel_lance_hit';
       if (p.id === 'dash') return 'duel_hit_dash';
       if (p.id === 'shard_return' || p.ranged) return 'duel_hit_light';
@@ -29,32 +29,34 @@ function expected(type, p) {
       if (p.phase === 'tell') return 'duel_tell_' + p.attack;
       if (p.phase === 'strike') return { dash: 'duel_foe_swing', combo: 'duel_foe_swing', shards: 'duel_foe_throw', beam: 'duel_foe_beam' }[p.attack];
       if (p.phase === 'impact') return p.attack === 'shards' ? 'duel_shard_break' : 'duel_foe_slam';
-      return { grab: 'duel_foe_rip', footfall: 'duel_foe_step', stagger: 'duel_foe_stagger', rise: 'duel_foe_rise', death: 'duel_foe_break' }[p.phase] || null;
+      return { launch: 'duel_foe_rush', grab: 'duel_foe_rip', footfall: 'duel_foe_step', stagger: 'duel_foe_stagger', rise: 'duel_foe_rise', death: 'duel_foe_break' }[p.phase] || null;
     case DEV.PLAYER_HIT: return p.killed || p.amount >= 24 ? 'duel_hurt_heavy' : 'duel_hurt';
     case EV.ENEMY_DEATH: return 'duel_foe_collapse';
-    case EXTRA.DENY: return 'duel_deny';
-    case EXTRA.DODGE: return 'duel_dodge';
+    case DEV.FLOURISH_BEAT: return { gather: 'duel_flick', whirl: 'duel_flick', stop: 'duel_catch', write: 'duel_circle', close: 'duel_catch', answer: 'duel_finish', release: 'duel_flick', catch: 'duel_catch', shed: 'duel_finish', raise: 'duel_flick', salute: 'duel_salute', lower: 'duel_flick', flick: 'duel_flick' }[p.phase] || null;
+    case DEV.DENY: return 'duel_deny';
+    case DEV.DODGE: return 'duel_dodge';
     default: return null;
   }
 }
-const TYPES = [DEV.ACTION, DEV.RELEASE, DEV.HIT, DEV.WALL, DEV.PARRY, DEV.DASH, DEV.LANCE, DEV.TETHER, DEV.FOE, DEV.PLAYER_HIT, EV.ENEMY_DEATH, EXTRA.DENY, EXTRA.DODGE];
+const TYPES = [DEV.ACTION, DEV.RELEASE, DEV.HIT, DEV.WALL, DEV.PARRY, DEV.DASH, DEV.LANCE, DEV.TETHER, DEV.FOE, DEV.PLAYER_HIT, EV.ENEMY_DEATH, DEV.DENY, DEV.DODGE, DEV.FLOURISH_BEAT];
 
-const RUSH = 0.05;
+const RUSH = 0.1;                                // s: one stage event after its tell
 /** Everything the keys cannot bring about on demand, one event every 12 ticks. */
 function staged(at) {
   const base = { position: at, direction: V(0, 0, -1), normal: V(0, 0, 1) }, foe = (phase, attack, more) => [DEV.FOE, { ...base, phase, attack, duration: 0.5, level: 1, bearing: 0, offscreen: false, ...more }];
   const hit = (id, more) => [DEV.HIT, { ...base, id, serial: 1, target: null, part: 'body', amount: 10, strength: 0.6, weak: false, killed: false, ranged: false, charge: 0, exit: null, variant: null, ...more }];
   return [
-    hit('slash1'), hit('slash2'), hit('thrust'), hit('slash1', { ranged: true }), hit('dash'), hit('lance_fire', { ranged: true, charge: 0 }), hit('lance_fire', { ranged: true, charge: 1 }), hit('shard_return', { ranged: true }),
+    hit('slash1'), hit('slash2'), hit('thrust'), hit('slash1', { ranged: true }), hit('dash'), hit('lance_fire', { ranged: true, charge: 0 }), hit('lance_fire', { ranged: true, charge: 1 }), hit('shard_return', { ranged: true }), hit('slash1', { blocked: true, part: 'blade' }), hit('thrust', { blocked: true, part: 'blade', ranged: true }),
+    ...['whirl', 'stop', 'write', 'answer', 'catch', 'shed', 'salute'].map((phase) => [DEV.FLOURISH_BEAT, { name: 'round', clip: 'round', phase, serial: 1, auto: false, position: at }]),
     [DEV.WALL, { ...base, id: 'slash1', surface: 'stone', ranged: false, charge: 0 }], [DEV.WALL, { ...base, id: 'slash1', surface: 'stone', ranged: true, charge: 0 }], [DEV.WALL, { ...base, id: 'lance_fire', surface: 'stone', ranged: true, charge: 1 }],
     [DEV.PARRY, { ...base, perfect: false, source: 'melee', attack: 'combo', chain: false }], [DEV.PARRY, { ...base, perfect: true, source: 'melee', attack: 'combo', chain: false }], [DEV.PARRY, { ...base, perfect: true, source: 'shard', attack: 'shards', chain: true }],
     [DEV.TETHER, { phase: 'latch', position: at }], [DEV.TETHER, { phase: 'taut', position: at }], [DEV.TETHER, { phase: 'strain', position: at }], [DEV.TETHER, { phase: 'release', position: at }],
     [DEV.TETHER, { phase: 'taut', position: at }], [DEV.TETHER, { phase: 'break', position: at }],
     ...['dash', 'combo', 'shards', 'beam'].flatMap((a) => [foe('tell', a), foe('strike', a, { index: 0 }), foe('end', a, { cut: false })]),
-    foe('tell', 'dash', { duration: RUSH }), foe('strike', 'dash', { index: 0 }), foe('end', 'dash', { cut: false }),       // a tell that runs out: the charge itself
+    foe('tell', 'dash', { duration: RUSH }), foe('launch', 'dash'), foe('strike', 'dash', { index: 0 }), foe('end', 'dash', { cut: false }),       // a tell that runs out: the charge itself
     foe('grab', 'shards'), foe('impact', 'shards'), foe('impact', 'combo'), foe('footfall', null), foe('stagger', null), foe('rise', null),
     [DEV.PLAYER_HIT, { ...base, amount: 12, attack: 'combo', killed: false }], [DEV.PLAYER_HIT, { ...base, amount: 30, attack: 'dash', killed: false }],
-    [EXTRA.DENY, { action: 'dash', left: 1 }], [EXTRA.DODGE, { attack: 'combo', source: 'melee', position: at }], foe('death', null),
+    [DEV.DENY, { action: 'dash', left: 1 }], [DEV.DODGE, { attack: 'combo', source: 'melee', position: at }], foe('death', null),
   ];
 }
 

@@ -4,6 +4,7 @@
 //   model.js  body, blade, bones      skin.js    light in the stone       pose.js / anims.js  poses
 //   feet.js   planted steps           skeleton.js pose -> bones           body.js  travel, actions, flinches
 //   attacks.js  timelines, blows      shards.js / beam.js                 brain.js  what he wants
+//   guard.js  the blade in the way (ward)
 //
 // Contract (ai/index.js, core): e.ctrl = { tick, damage, settle }. info from combat carries poise,
 // strength 0..1, normal; info.weak is set to true when the weak spot was struck (stage 2).
@@ -14,6 +15,9 @@
 //   bodyVolumes() capsules / ellipses per bone in world space, see volumes()
 //   surface(name, u, angle, lift, out)   point on the real stone of a volume: u 0 .. 1 along it
 //   force(id)     start an attack now (clips, playtests); react(kind, dir)   recoil | reel | stagger
+//   setBound(level)   0 loose, 0 .. 0.5 the streams are winding round him, 0.55 .. 1 drawn tight (tether, every tick)
+//   A blow he wards: info.blocked = true and info.at (point on his blade) go back to combat, DEV.FOE 'block'.
+//   DEV.FOE 'launch': the tick the dash leaves the ground (duration: s to the cut).
 //   DEV.FOE has two more phases, 'grab' (hand into the floor) and 'impact' (blade or stone meets
 //   something: { surface, direction, index }), and more fields: index, offscreen, bearing (rad,
 //   + = to the player's right), cut (attack broken off)
@@ -29,6 +33,7 @@ import { createBeam } from './beam.js';
 import { createShards } from './shards.js';
 import { createAttacks } from './attacks.js';
 import { createBrain } from './brain.js';
+import { createGuard } from './guard.js';
 
 export { FOE };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,9 +49,10 @@ export function createFoe(ctx, duel) {
   const rng = ctx.rng('duel:foe');
   const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null, FOE, ATTACKS, stats: null };
   const skins = new Map();                       // body instance -> skin
-  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null;
+  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null, bound = 0;
   const anchors = api.anchors = { tip: V(), blade: V(), handL: V(), handR: V(), head: V(), visor: V(), chest: V(), core: V() };
-  const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0 });
+  const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0, wards: 0, torn: 0 });
+  const guard = createGuard(ctx, duel, api);
 
   function emit(phase, extra = {}) {
     const e = api.enemy, p = ctx.player;
@@ -56,7 +62,7 @@ export function createFoe(ctx, duel) {
     ctx.events.emit(DEV.FOE, { attack: null, duration: 0, level: 0, ...extra, phase, position: pos.clone ? pos.clone() : pos, bearing, offscreen: Math.abs(bearing) > 0.78 });
     stoneOnStone(phase, pos, extra.level || 0, extra.normal, extra.surface);
   }
-  /** Paving gives way under him: chips and dust from the shared effect pools (blows on the player and on him belong to fx). */
+  /** Paving gives way under him (blows on the player and on him are fx's own business). */
   const UP = V(0, 1, 0);
   function stoneOnStone(phase, pos, k, normal, surface) {
     const X = ctx.vfx;
@@ -64,12 +70,12 @@ export function createFoe(ctx, duel) {
     const at = V(pos.x, api.enemy.position.y + 0.02, pos.z);
     // a stone that bursts on him or on his blade: no dust in the player's eyes, fx shows the blow itself
     if (phase === 'impact' && (surface === 'flesh' || surface === 'steel')) X.spawn('sparks', { position: pos.clone(), normal: normal || UP, count: 7, speed: 5, color: [2.4, 0.8, 0.2] });
-    else if (phase === 'impact' && normal) X.spawn('debris', { position: pos.clone(), normal, surface: 'stone', count: 7, speed: 5 });       // a thrown stone bursts
+    else if (phase === 'impact' && normal) duel.fx.rubble({ position: pos, normal, level: 0.4, hot: 0.5 });       // a thrown stone bursts
     else if (phase === 'impact') {
-      X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: Math.round(4 + 6 * k), speed: 2.5 + 3.5 * k, hot: 0.35 });
+      duel.fx.rubble({ position: at, level: k, hot: 0.6 });
       X.spawn('decal', { position: at, normal: UP, kind: 'cracks', surface: 'stone', size: 0.35 + 0.3 * k, life: 9, glow: [1.3, 0.42, 0.09] });
-    } else if (phase === 'grab') X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: 4, speed: 3.4 });
-    else if (phase === 'footfall' && k > 0.7) X.spawn('dust', { position: at, normal: UP, count: 2, speed: 0.7, size: 0.5, albedo: [0.3, 0.28, 0.26] });
+    } else if (phase === 'grab') duel.fx.rubble({ position: at, level: 0.35, hot: 0.3 });
+    else if (phase === 'footfall' && k > 0.7) duel.fx.rubble({ position: at, level: 0, chips: 0 });
   }
 
   /** One blow for combat to judge. Returns 'perfect' | 'parry' | 'dodge' | 'hit' | 'none'. */
@@ -93,8 +99,16 @@ export function createFoe(ctx, duel) {
       if (!dying && poiseT > FOE.poiseDelay && api.poise < FOE.poise) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
       if (!dying) {
         const d = V().subVectors(p.position, e.position);
-        brain.clock(dt);
-        if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') body.state.face = Math.atan2(-d.x, -d.z);
+        B.bound = body.state.bound = bound;
+        guard.tick(dt); brain.clock(dt);
+        if (body.act && body.act.id === 'ward' && body.act.t > 0.16 && guard.since > 0.16) brain.answer();
+        // left without a blow for long: he does not finish getting up first, he rises into the next one
+        else if (body.act && body.act.free !== undefined && body.act.t > body.act.free && !attacks.id && brain.state.quiet > FOE.press.late) { body.act.turn = Math.max(body.act.turn || 0, FOE.turn); brain.strike(0.7); }
+        if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') {
+          // he strikes where the player will be: walking sideways is no way out of a dash
+          const lead = attacks.lead; d.x += p.velocity.x * lead; d.z += p.velocity.z * lead;
+          body.state.face = Math.atan2(-d.x, -d.z);
+        }
       }
       if (B.lookAt) body.look.copy(B.lookAt); else p.getAimPoint(body.look).setY(p.eye.y - 0.1);
       body.tick(dt);
@@ -112,9 +126,10 @@ export function createFoe(ctx, duel) {
       if (!e.alive || amount <= 0 || dying || !B) return { applied: 0, killed: false };
       const { body, attacks } = B, part = info.part || 'body', strength = clamp(info.strength === undefined ? amount / 120 : info.strength, 0.1, 1);
       if (part === 'weak') info.weak = true;
-      const dmg = amount * (FOE.partMul[part] || 1), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
+      if (guard.takes(info)) return warded(amount, info);
+      const dmg = amount * (FOE.partMul[part] || 1) * pace(), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
       e.health -= applied;
-      api.poise = Math.max(0, api.poise - (info.poise || 0)); poiseT = 0;
+      strain(info.poise || 0);
       // tick 0: the stone opens where it was struck, the body gives way around that point
       const w = crack(at, dir, strength);
       body.flinch(w, dir, part, strength * (e.health <= 0 ? 1.4 : 1), info.kind);
@@ -127,11 +142,36 @@ export function createFoe(ctx, duel) {
     },
   };
 
+  /** Where the bout is against where it should be by now. */
+  function pace() {
+    const P = FOE.pace, e = api.enemy;
+    if (!duel.foeAwake || (duel.lastOpts && duel.lastOpts.foe === 'idle')) return 1;
+    return clamp(1 + P.k * (duel.fightT / P.length - (1 - e.health / FOE.health)), P.min, P.max);
+  }
+
+  /** The blade was in the way: it rings, he is pushed half a step, and what it cost him is poise. */
+  function warded(amount, info) {
+    const e = api.enemy, { body } = B, dir = flat(info.direction), s = clamp(info.strength || 0.4, 0.1, 1);
+    const applied = Math.min(e.health - 1, amount * FOE.ward.damage);
+    info.blocked = true; info.at = guard.meet(info.sourcePosition || ctx.player.eye, info.position || B.blade.b);
+    e.health -= applied; api.stats.wards++;
+    strain((info.poise || 0) * FOE.ward.poise);
+    body.clank(0.9 + 0.9 * s); body.thud(0.35 + 0.5 * s);
+    const m = 0.1 + 0.16 * s; body.push(body.act.t, body.act.t + 0.12, dir.x * m, dir.z * m, 'brake');
+    emit('block', { attack: null, position: info.at.clone(), duration: 0.25, level: s, direction: dir.clone() });
+    if (api.poise <= 0) stagger(dir); else B.brain.warded();
+    return { applied, killed: false };
+  }
+
+  /** What a blow takes from his poise. Once he has been left without an attack for a while he hardens: he comes back before he breaks again. */
+  const hard = () => B.brain.state.quiet > FOE.press.hard;
+  function strain(x) { api.poise = Math.max(hard() ? 1 : 0, api.poise - x); poiseT = 0; }
+
   function driveBack(dir) {
     const a = B.body.act, id = a && a.id;
     if (!duel.foeAwake && !B.attacks.id) return;             // before the bout he is a statue on its plinth: he rocks, he does not step
     // while the stone is already falling it falls; after one shove he is braced for a while
-    if (armourT > 0 || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
+    if (armourT > 0 || hard() || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
     armourT = FOE.armour; openT = 0; api.stats.reels++;
     if (B.attacks.id) api.stats.interrupts++;
     B.attacks.react.reel(dir);
@@ -171,20 +211,13 @@ export function createFoe(ctx, duel) {
       e.velocity.copy(dir).multiplyScalar(1.1 * k);
       e.tpl = killTemplate(e.tpl);
       for (const m of e.inst.meshes) m.frustumCulled = false;
-      quietKill(e, { ...info, amount: dmg, dir, position: at });
+      const heart = e.rig.localToWorld('chest', 0, 0.11, 0.1, V());
+      e.ownDeathLight = true;
+      ctx.ai.kill(e, { ...info, amount: dmg, dir, position: at });
       scatter(e, dir, at, k);
+      duel.fx.burst('shatter', { position: heart, direction: dir, strength });
       api.attack = null;
     });
-  }
-  /**
-   * ai.kill lights a strong flash and only then announces the death, so vfx lights its dust by that flash
-   * and the cloud hangs in the hall like a lamp for two seconds. Hold the flash back until the dust exists.
-   */
-  function quietKill(e, info) {
-    const L = ctx.lighting, flash = L && L.flash;
-    if (flash) L.flash = () => ({ position: V(), userData: {}, color: new THREE.Color(), intensity: 0 });
-    try { ctx.ai.kill(e, info); } finally { if (flash) L.flash = flash; }
-    if (flash) L.flash(e.position.clone().setY(e.position.y + 1.1), new THREE.Color(1, 0.4, 0.1), 12, 8, 0.3);
   }
   /** The blast follows the last blow: what was struck flies, what stood below falls where it stood. */
   function scatter(e, dir, at, k) {
@@ -216,7 +249,7 @@ export function createFoe(ctx, duel) {
     skin.reset();
     const body = createBody(ctx, e, skin);
     B = {
-      ctx, duel, e, body, skin, beam, rng, emit, offer, lookAt: null, visor: null, tmp: V(), handAbove: V(),
+      ctx, duel, e, body, skin, beam, rng, emit, offer, bound: 0, open: () => openT, torn() { api.stats.torn++; if (duel.tether.snap) duel.tether.snap(); }, lookAt: null, visor: null, tmp: V(), handAbove: V(),
       blade: { a: V(), b: V(), pa: V(), pb: V() },
       sockets: { eyes: V(), core: V(), handL: V(), handR: V(), elbowR: V() },
       opening(s) { openT = s; },
@@ -225,7 +258,7 @@ export function createFoe(ctx, duel) {
     B.shards = createShards(ctx, duel, offer, ({ phase, ...x }) => emit(phase, x));
     B.attacks = createAttacks(B);
     B.brain = createBrain(ctx, duel, B);
-    body.reset(); B.attacks.reset(); B.brain.reset();
+    body.reset(); B.attacks.reset(); B.brain.reset(); guard.attach(B); bound = 0;
     body.onStep = (f, w, i) => emit('footfall', { position: V(f.x, f.y, f.z), level: w, foot: i });
     VOL = makeVolumes(e);
   }
@@ -294,6 +327,7 @@ export function createFoe(ctx, duel) {
       api.stats.interrupts++;
       B.attacks.react.recoil(dir); armourT = 0; openT = 0.8; B.brain.wait(0.95);
     },
+    setBound(level) { bound = clamp(level || 0, 0, 1); },
     /** Start an attack at once, whatever the brain thinks. */
     force(id) { if (B && !dying) { B.body.end(); B.begin(id); } },
     react(kind, dir) { if (!B || dying) return; const d = flat(dir); if (kind === 'stagger') stagger(d); else B.attacks.react[kind](d); },

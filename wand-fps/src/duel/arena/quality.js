@@ -135,7 +135,7 @@ export function createQuality(ctx, optimizer) {
 
   const api = {
     tiers: ['auto', ...ORDER],
-    labels: { auto: '자동', high: '높음', medium: '보통', low: '낮음' },
+    labels: { auto: '자동', high: '높음', medium: '중간', low: '낮음' },
     get setting() { return setting; },
     get tier() { return tier; },
     get scale() { return R.renderScale; },
