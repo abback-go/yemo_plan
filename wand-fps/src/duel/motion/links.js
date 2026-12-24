@@ -1,0 +1,39 @@
+// OWNER: duel/motion. When a flourish plays by itself, and which one the key plays next.
+//
+// Auto link: after the third beat of the dance, after a lance shot and after a perfect parry, if
+// nothing is pressed, a short flourish carries the hand home. duel.act stays 'idle' meanwhile, so
+// every key works at once and cuts it through the ordinary inertial transition. Announced as
+// DEV.FLOURISH { name, serial, auto: true }.
+// Which clips: every flourish whose `link` lists the act (motion/clips/flourish*.js), never the
+// same one twice in a row.
+import { DEV } from '../events.js';
+
+const LINK_AFTER = new Set(['thrust', 'lance_fire', 'parry_hit']);
+const KEYS = ['d_attack', 'd_aim', 'd_parry', 'd_dash', 'd_tether', 'd_ember', 'd_quake', 'd_flourish'];
+
+export function createLinks(ctx, duel, clips) {
+  const rng = ctx.rng('duel:motion');
+  const names = [...clips.values()].filter((c) => c.flourish).sort((a, b) => (a.order ?? 50) - (b.order ?? 50) || (a.name < b.name ? -1 : 1));
+  let last = null, perfect = false;
+  ctx.events.on(DEV.PARRY, (p) => { perfect = !!p.perfect; });
+
+  const quiet = () => duel.canAct && !KEYS.some((k) => duel.input.held(k) || duel.input.buffered(k));
+  return {
+    /** Order of the flourish key (combat steps through it). Clips with `hidden` are left out. */
+    names: names.filter((c) => !c.hidden).map((c) => c.name),
+    /** Called on the tick an action gives way to idle: the clip to go on with, or null. */
+    after(id) {
+      if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won') return null;
+      if (id === 'parry_hit' && !perfect) return null;
+      perfect = false;
+      const pool = names.filter((c) => c.link && c.link.includes(id));
+      if (!pool.length) return null;
+      const pick = pool.length > 1 ? pool.filter((c) => c.name !== last) : pool;
+      const c = pick[Math.min(pick.length - 1, Math.floor(rng.float(0, 1) * pick.length))];
+      last = c.name;
+      ctx.events.emit(DEV.FLOURISH, { name: c.name, serial: duel.act.serial, auto: true });
+      return c.name;
+    },
+    reset() { last = null; perfect = false; },
+  };
+}
