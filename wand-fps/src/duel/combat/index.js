@@ -35,8 +35,6 @@ const ATTACKS = new Set(COMBO);
 const FREE = new Set(['idle', 'flourish', 'salute', 'hurt']);      // yield to every press at tick 0
 const GUARD = new Set(['parry', 'parry_hit', 'dash']);             // the dance is held in mind while these run
 const EPS = 1e-9;
-/** Presses that cannot be served yet and blows that met thin air (not in DEV): ui and sound may listen. */
-export const EXTRA = Object.freeze({ DENY: 'duel:deny', DODGE: 'duel:dodge' });
 
 export function createCombat(ctx, duel) {
   const { act, clock, input } = duel;
@@ -97,7 +95,7 @@ export function createCombat(ctx, duel) {
     else if (!S.lunged && secs(T.tick - S.dashEnd) <= FINISHER.dash) { i = 2; variant = 'lunge'; }
     S.riposteUntil = NEVER; S.lunged = true;
     act.combo = i;
-    if (variant === 'riposte' && slowOf('parry')) clock.cancelSlow();     // the answer lets time go again: slow draw, fast thrust
+    if (variant === 'riposte' && slowOf('parry')) clock.cancelSlow(0.08);     // the answer lets time go again: slow draw, fast thrust
     begin(COMBO[i], { variant });
     S.combo = (i + 1) % COMBO.length; S.comboT = 0;
     if (!P.dashing) body.stepIn(act.def);
@@ -186,8 +184,10 @@ export function createCombat(ctx, duel) {
     const info = { part, kind: id, position, direction, normal, attacker: P, sourcePosition: P.eye.clone(), multiplied: true, poise, strength, hitbox: h.hitbox || null, charge, variant };
     const r = ctx.spells.dealDamage(target, amount, info);
     if (r.applied > 0 || r.killed) {
+      const blocked = !!info.blocked;                              // his blade was in the way (foe/guard.js): the blow is met there
+      if (blocked) position.copy(info.at);
       emit(DEV.HIT, {
-        id, serial, target, part, position: position.clone(), normal: normal.clone(), direction: direction.clone(), amount: r.applied,
+        id, serial, target, part: blocked ? 'blade' : part, blocked, position: position.clone(), normal: normal.clone(), direction: direction.clone(), amount: r.applied,
         strength, weak: !!info.weak, killed: r.killed, ranged, charge, exit: exit ? exit.clone() : null, variant,
       });
     }
@@ -301,7 +301,7 @@ export function createCombat(ctx, duel) {
     if (t >= (act.total !== undefined ? act.total : def.total)) idle();
   }
   // ------------------------------------------------------------------ input
-  const deny = (action, ready) => emit(EXTRA.DENY, { action, left: Math.max(0, secs(ready - T.tick)) });
+  const deny = (action, ready) => emit(DEV.DENY, { action, left: Math.max(0, secs(ready - T.tick)) });
 
   /** What the keys may start this tick. */
   function takeInput() {
@@ -379,7 +379,7 @@ export function createCombat(ctx, duel) {
       if (guard || act.id === 'parry_hit') begin('parry_hit', { perfect });
       return { ...none, parried: true, perfect, chain, result: perfect ? 'perfect' : 'parry' };
     }
-    if (P.invulnerable) { emit(EXTRA.DODGE, { attack: b.attack, source: b.source, position: P.position.clone() }); return { ...none, dodged: true, result: 'dodge' }; }
+    if (P.invulnerable) { emit(DEV.DODGE, { attack: b.attack, source: b.source, position: P.position.clone() }); return { ...none, dodged: true, result: 'dodge' }; }
     const at = (b.position || P.getAimPoint(V())).clone();
     const r = P.damage(amount, { kind: b.attack, position: at, direction: way, attacker: b.attacker || duel.foe.enemy || null });
     if (!(r.applied > 0)) return none;

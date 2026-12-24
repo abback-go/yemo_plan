@@ -185,6 +185,7 @@ export default function createDuel(ctx) {
     ctx.player.respawn(at.position.clone(), at.yaw || 0, at.pitch || 0);
     ctx.player.viewPunch.pitch = ctx.player.viewPunch.yaw = ctx.player.viewPunch.roll = 0;
     ctx.player.fovScale = 1;
+    ctx.player.bob.phase = 0; ctx.player.sinceSprint = 99; ctx.player.shakeFrom = ctx.time.t;       // the same duel again: not one step of the last one is left in the hands
     Object.assign(duel.act, { id: 'idle', serial: duel.act.serial + 1, t: 0, def: MOVES.idle, phase: 'idle', combo: 0, charge: 0, aim01: 0, dir: null, hitDone: false, queued: null });
     duel.tally = freshTally();
     duel.fightT = 0;

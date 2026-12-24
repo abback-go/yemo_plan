@@ -99,6 +99,7 @@ export function createMarks(U, A) {
   /** Which mark a landed blow gets. */
   function hit(p) {
     const s = p.strength === undefined ? 0.5 : p.strength, far = p.ranged ? 0.8 : 1, act = duel.act;
+    if (p.blocked) return mark('cut', { rot: 90 - cutRoll(MOVES[p.id] || MOVES.slash1) * DEG, size: 0.62 * far, colour: STEEL, slow: 0.6 });        // turned aside: a small bar across, not a wound
     if (p.killed) return mark('kill', { rot: p.id === 'thrust' || p.id === 'lance_fire' ? -90 : -cutRoll(MOVES[p.id] || MOVES.slash1) * DEG, size: 1.45, colour: EMBER, slow: 1.9 });
     if (p.id === 'lance_fire') return mark('ring', { size: 0.85 + 0.55 * (p.charge || 0), colour: (p.charge || 0) >= 1 ? WARM : ICE, slow: 0.8 + 0.5 * (p.charge || 0) });
     if (p.id === 'shard_return') return mark('split', { size: 0.95, colour: GOLD });

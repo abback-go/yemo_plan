@@ -12,7 +12,7 @@
 //
 // For other modules:
 //   state, bound (wrap | taut), load 0..1 (also in act.strain while the act holds), t (s in the state)
-//   cast(origin, direction, target | null), release(), reset()
+//   cast(origin, direction, target | null), release(), snap() (the foe tears loose), reset()
 //   turns(i)            how often strand i (0 blue, 1 gold) goes round him right now
 //   eachWrapped(fn)     fn(strand, path, world point, outward normal, node) for every point on the stone (path.name: trunk|arm|leg)
 //   pull(), clash()     stage 2, return false
@@ -230,6 +230,7 @@ export function createTether(ctx, duel) {
   }
 
   function clear() {
+    Object.assign(S, { flown: 0, dist: 1, turns: 2, even: 1, near: 0.3, waist: 0.1, seed: 0 });
     state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
     for (const s of sides) { s.string.reset(); s.n = s.an = 0; s.wound = 0; }
     for (const k of arcs) k.on = false;
@@ -368,6 +369,8 @@ export function createTether(ctx, duel) {
     sides, S, twist, shape: () => { if (draw && S.show !== 'none') shape(); }, get draw() { return draw; }, get lights() { return lights; },
     cast,
     release() { finish('release'); },
+    /** He tears loose (foe). */
+    snap() { finish('break'); },
     /** Stage 2: haul him to his knees / meet his beam. */
     pull() { return false; }, clash() { return false; },
     boot() {

@@ -4,6 +4,7 @@
 //   model.js  body, blade, bones      skin.js    light in the stone       pose.js / anims.js  poses
 //   feet.js   planted steps           skeleton.js pose -> bones           body.js  travel, actions, flinches
 //   attacks.js  timelines, blows      shards.js / beam.js                 brain.js  what he wants
+//   guard.js  the blade in the way (ward)
 //
 // Contract (ai/index.js, core): e.ctrl = { tick, damage, settle }. info from combat carries poise,
 // strength 0..1, normal; info.weak is set to true when the weak spot was struck (stage 2).
@@ -14,6 +15,9 @@
 //   bodyVolumes() capsules / ellipses per bone in world space, see volumes()
 //   surface(name, u, angle, lift, out)   point on the real stone of a volume: u 0 .. 1 along it
 //   force(id)     start an attack now (clips, playtests); react(kind, dir)   recoil | reel | stagger
+//   setBound(level)   0 loose, 0 .. 0.5 the streams are winding round him, 0.55 .. 1 drawn tight (tether, every tick)
+//   A blow he wards: info.blocked = true and info.at (point on his blade) go back to combat, DEV.FOE 'block'.
+//   DEV.FOE 'launch': the tick the dash leaves the ground (duration: s to the cut).
 //   DEV.FOE has two more phases, 'grab' (hand into the floor) and 'impact' (blade or stone meets
 //   something: { surface, direction, index }), and more fields: index, offscreen, bearing (rad,
 //   + = to the player's right), cut (attack broken off)
@@ -29,6 +33,7 @@ import { createBeam } from './beam.js';
 import { createShards } from './shards.js';
 import { createAttacks } from './attacks.js';
 import { createBrain } from './brain.js';
+import { createGuard } from './guard.js';
 
 export { FOE };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,9 +49,10 @@ export function createFoe(ctx, duel) {
   const rng = ctx.rng('duel:foe');
   const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null, FOE, ATTACKS, stats: null };
   const skins = new Map();                       // body instance -> skin
-  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null;
+  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null, bound = 0;
   const anchors = api.anchors = { tip: V(), blade: V(), handL: V(), handR: V(), head: V(), visor: V(), chest: V(), core: V() };
-  const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0 });
+  const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0, wards: 0, torn: 0 });
+  const guard = createGuard(ctx, duel, api);
 
   function emit(phase, extra = {}) {
     const e = api.enemy, p = ctx.player;
@@ -93,8 +99,14 @@ export function createFoe(ctx, duel) {
       if (!dying && poiseT > FOE.poiseDelay && api.poise < FOE.poise) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
       if (!dying) {
         const d = V().subVectors(p.position, e.position);
-        brain.clock(dt);
-        if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') body.state.face = Math.atan2(-d.x, -d.z);
+        B.bound = body.state.bound = bound;
+        guard.tick(dt); brain.clock(dt);
+        if (body.act && body.act.id === 'ward' && body.act.t > 0.16 && guard.since > 0.16) brain.answer();
+        if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') {
+          // he strikes where the player will be: walking sideways is no way out of a dash
+          const lead = attacks.lead; d.x += p.velocity.x * lead; d.z += p.velocity.z * lead;
+          body.state.face = Math.atan2(-d.x, -d.z);
+        }
       }
       if (B.lookAt) body.look.copy(B.lookAt); else p.getAimPoint(body.look).setY(p.eye.y - 0.1);
       body.tick(dt);
@@ -112,9 +124,10 @@ export function createFoe(ctx, duel) {
       if (!e.alive || amount <= 0 || dying || !B) return { applied: 0, killed: false };
       const { body, attacks } = B, part = info.part || 'body', strength = clamp(info.strength === undefined ? amount / 120 : info.strength, 0.1, 1);
       if (part === 'weak') info.weak = true;
+      if (guard.takes(info)) return warded(amount, info);
       const dmg = amount * (FOE.partMul[part] || 1), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
       e.health -= applied;
-      api.poise = Math.max(0, api.poise - (info.poise || 0)); poiseT = 0;
+      strain(info.poise || 0);
       // tick 0: the stone opens where it was struck, the body gives way around that point
       const w = crack(at, dir, strength);
       body.flinch(w, dir, part, strength * (e.health <= 0 ? 1.4 : 1), info.kind);
@@ -127,11 +140,29 @@ export function createFoe(ctx, duel) {
     },
   };
 
+  /** The blade was in the way: it rings, he is pushed half a step, and what it cost him is poise. */
+  function warded(amount, info) {
+    const e = api.enemy, { body } = B, dir = flat(info.direction), s = clamp(info.strength || 0.4, 0.1, 1);
+    const applied = Math.min(e.health - 1, amount * FOE.ward.damage);
+    info.blocked = true; info.at = guard.meet(info.sourcePosition || ctx.player.eye, info.position || B.blade.b);
+    e.health -= applied; api.stats.wards++;
+    strain((info.poise || 0) * FOE.ward.poise);
+    body.clank(0.9 + 0.9 * s); body.thud(0.35 + 0.5 * s);
+    const m = 0.1 + 0.16 * s; body.push(body.act.t, body.act.t + 0.12, dir.x * m, dir.z * m, 'brake');
+    emit('block', { attack: null, position: info.at.clone(), duration: 0.25, level: s, direction: dir.clone() });
+    if (api.poise <= 0) stagger(dir); else B.brain.warded();
+    return { applied, killed: false };
+  }
+
+  /** What a blow takes from his poise. Once he has been left without an attack for a while he hardens: he comes back before he breaks again. */
+  const hard = () => B.brain.state.quiet > FOE.press.hard;
+  function strain(x) { api.poise = Math.max(hard() ? 1 : 0, api.poise - x); poiseT = 0; }
+
   function driveBack(dir) {
     const a = B.body.act, id = a && a.id;
     if (!duel.foeAwake && !B.attacks.id) return;             // before the bout he is a statue on its plinth: he rocks, he does not step
     // while the stone is already falling it falls; after one shove he is braced for a while
-    if (armourT > 0 || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
+    if (armourT > 0 || hard() || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
     armourT = FOE.armour; openT = 0; api.stats.reels++;
     if (B.attacks.id) api.stats.interrupts++;
     B.attacks.react.reel(dir);
@@ -216,7 +247,7 @@ export function createFoe(ctx, duel) {
     skin.reset();
     const body = createBody(ctx, e, skin);
     B = {
-      ctx, duel, e, body, skin, beam, rng, emit, offer, lookAt: null, visor: null, tmp: V(), handAbove: V(),
+      ctx, duel, e, body, skin, beam, rng, emit, offer, bound: 0, open: () => openT, torn() { api.stats.torn++; if (duel.tether.snap) duel.tether.snap(); }, lookAt: null, visor: null, tmp: V(), handAbove: V(),
       blade: { a: V(), b: V(), pa: V(), pb: V() },
       sockets: { eyes: V(), core: V(), handL: V(), handR: V(), elbowR: V() },
       opening(s) { openT = s; },
@@ -225,7 +256,7 @@ export function createFoe(ctx, duel) {
     B.shards = createShards(ctx, duel, offer, ({ phase, ...x }) => emit(phase, x));
     B.attacks = createAttacks(B);
     B.brain = createBrain(ctx, duel, B);
-    body.reset(); B.attacks.reset(); B.brain.reset();
+    body.reset(); B.attacks.reset(); B.brain.reset(); guard.attach(B); bound = 0;
     body.onStep = (f, w, i) => emit('footfall', { position: V(f.x, f.y, f.z), level: w, foot: i });
     VOL = makeVolumes(e);
   }
@@ -294,6 +325,7 @@ export function createFoe(ctx, duel) {
       api.stats.interrupts++;
       B.attacks.react.recoil(dir); armourT = 0; openT = 0.8; B.brain.wait(0.95);
     },
+    setBound(level) { bound = clamp(level || 0, 0, 1); },
     /** Start an attack at once, whatever the brain thinks. */
     force(id) { if (B && !dying) { B.body.end(); B.begin(id); } },
     react(kind, dir) { if (!B || dying) return; const d = flat(dir); if (kind === 'stagger') stagger(d); else B.attacks.react[kind](d); },

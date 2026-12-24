@@ -17,7 +17,6 @@
 //   duel.ui.options        see options.js      duel.ui.state()   snapshot for playtests
 import { el, css, fade, keycap } from '../../hud/dom.js';
 import { DEV } from '../events.js';
-import { EXTRA } from '../combat/index.js';
 import { CSS } from './style.js';
 import { createMarks } from './marks.js';
 import { createFoeBar, createPlayerBar } from './bars.js';
@@ -55,12 +54,12 @@ export function createUi(ctx, duel) {
     run.hits++;
     run.combo = U.now - run.lastHit <= COMBO_GAP ? run.combo + 1 : 1;
     run.lastHit = U.now; run.best = Math.max(run.best, run.combo);
-    marks.hit(p); foe.hit();
+    marks.hit(p); if (!p.blocked) foe.hit();
   });
   on(DEV.PARRY, (p) => { if (p.chain) return; if (p.perfect) run.perfect++; marks.parry(p); });
   on(ctx.EV.PLAYER_DAMAGED, (p) => { run.taken += p.amount || 0; run.combo = 0; run.lastHit = -9; marks.wound(p); me.hurt(); });
   on(DEV.FOE, (p) => { marks.tell(p); if (p.phase === 'stagger') foe.stagger(p.duration || 1.4); });
-  on(EXTRA.DENY, (p) => me.deny(p.action));
+  on(DEV.DENY, (p) => me.deny(p.action));
 
   // ------------------------------------------------------------------ menus
   /** The keys of the fight mean nothing on the last two screens (combat and legs would still obey them). */

@@ -25,14 +25,14 @@ export function createClock(ctx) {
   const T = ctx.time;
   let stopEnd = -1;                 // last tick that runs stopped
   let slow = null;                  // { k, from, t0, hold (ticks), reason, wait }
-  let outT0 = -1, outFrom = 1;      // easing back to 1
+  let outT0 = -1, outFrom = 1, outLen = SLOW_OUT;      // easing back to 1
   const stats = { stops: 0, slows: 0 };
 
-  const endSlow = () => {
+  const endSlow = (seconds = SLOW_OUT) => {
     if (!slow) return;
     const r = slow;
     slow = null;
-    outT0 = T.tick; outFrom = T.slow;
+    outT0 = T.tick; outFrom = T.slow; outLen = seconds;
     if (!r.wait) ctx.events.emit(DEV.SLOW, { on: false, k: 1, reason: r.reason });
   };
 
@@ -64,6 +64,7 @@ export function createClock(ctx) {
       outT0 = -1;
       if (!wait) begin();
     },
+    /** Let time go now, back at full speed after `seconds` (default 0.16). */
     cancelSlow: endSlow,
     /** First thing in duel.update: writes the scales of the NEXT tick. */
     tick() {
@@ -85,7 +86,7 @@ export function createClock(ctx) {
         }
       }
       if (!slow && outT0 >= 0) {
-        const u = (n - outT0) / ticks(SLOW_OUT);
+        const u = (n - outT0) / ticks(outLen);
         if (u >= 1) { T.slow = 1; outT0 = -1; } else T.slow = outFrom + (1 - outFrom) * smooth(u);
       }
     },

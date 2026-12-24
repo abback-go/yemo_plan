@@ -2,10 +2,9 @@
 // (model.js), so they share his material, light and shadow; this file only moves them.
 //   out      not there                    rise    break out of the floor and climb to the hand
 //   orbit    circle the raised hand       fly     thrown, swept against the player
-//   back     returned by a perfect parry  (then: gone again)
+//   theirs   returned by a perfect parry: combat/shots.js flies it, he only draws it (then: gone again)
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../ai/kit/rig.js';
-import { DEV } from '../events.js';
 import { ATTACKS } from './tuning.js';
 import { SHARD_COUNT } from './model.js';
 
@@ -23,7 +22,7 @@ export function createShards(ctx, duel, offer, report) {
   const api = {
     list,
     get held() { return list.some((s) => s.state === 'orbit' || s.state === 'rise'); },
-    get flying() { return list.some((s) => s.state === 'fly' || s.state === 'back'); },
+    get flying() { return list.some((s) => s.state === 'fly' || s.state === 'theirs'); },
     clear() { for (const s of list) hide(s); },
     /** The hand is in the floor: three stones break loose around `at`. */
     rip(at, floorY, rng) {
@@ -76,7 +75,7 @@ export function createShards(ctx, duel, offer, report) {
           if (hit >= 0 && !(wall && wall.distance < hit)) {
             s.position.addScaledVector(dir, hit);
             const r = offer({ attack: 'shards', index: s.i, source: 'shard', amount: A.amount[s.i], position: s.position.clone(), direction: dir.clone(), shard: s });
-            if (r === 'perfect') { if (!s.returned) { s.state = 'back'; s.t = 0; s.start.copy(s.position); s.spent = false; } else s.state = 'theirs'; }
+            if (r === 'perfect') s.state = 'theirs';
             else if (r === 'dodge' || r === 'none') s.position.addScaledVector(dir, step - hit), s.passed = true;
             else shatter(s, r === 'parry' ? 'steel' : 'flesh');
           } else if (wall) { s.position.copy(wall.point); shatter(s, wall.surface || 'stone', s.position, wall.normal); } else s.position.addScaledVector(dir, step);
@@ -85,19 +84,6 @@ export function createShards(ctx, duel, offer, report) {
           // combat flies it now (combat/shots.js): same stone, other owner
           if (dt > 0) s.vel.subVectors(s.position, s.prev);
           if (s.spent) shatter(s, 'stone'); else if (s.t > 2) hide(s);
-        } else if (s.state === 'back') {
-          if (!e.alive) { hide(s); continue; }
-          const T = clamp(s.start.distanceTo(e.position) / 46, 0.12, 0.7), u = clamp(s.t / T, 0, 1);
-          e.getAimPoint(_a);
-          s.position.lerpVectors(s.start, _a, u); s.position.y += Math.sin(u * Math.PI) * 0.5;
-          s.vel.subVectors(s.position, s.prev);
-          if (u >= 1) {
-            const dir = _b.subVectors(_a, s.start).setY(0).normalize().clone(), at = _a.clone().addScaledVector(dir, -0.4);
-            const info = { part: 'body', kind: 'shard_return', position: at, direction: dir, normal: dir.clone().negate(), attacker: P, sourcePosition: s.start.clone(), multiplied: true, poise: A.returnedPoise, strength: 0.7 };
-            const r = ctx.spells.dealDamage(e, A.returned, info);
-            if (r.applied > 0 || r.killed) ctx.events.emit(DEV.HIT, { id: 'shard_return', target: e, part: 'body', position: at.clone(), normal: info.normal.clone(), direction: dir.clone(), amount: r.applied, strength: 0.7, weak: false, killed: r.killed, ranged: true });
-            shatter(s, 'stone', at);
-          }
         }
       }
     },

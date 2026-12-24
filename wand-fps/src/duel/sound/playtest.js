@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { EV } from '../../engine/events.js';
 import { DEV } from '../events.js';
-import { EXTRA } from '../combat/index.js';
 import { DUEL_SOUNDS } from './sounds.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
@@ -32,12 +31,12 @@ function expected(type, p) {
       return { grab: 'duel_foe_rip', footfall: 'duel_foe_step', stagger: 'duel_foe_stagger', rise: 'duel_foe_rise', death: 'duel_foe_break' }[p.phase] || null;
     case DEV.PLAYER_HIT: return p.killed || p.amount >= 24 ? 'duel_hurt_heavy' : 'duel_hurt';
     case EV.ENEMY_DEATH: return 'duel_foe_collapse';
-    case EXTRA.DENY: return 'duel_deny';
-    case EXTRA.DODGE: return 'duel_dodge';
+    case DEV.DENY: return 'duel_deny';
+    case DEV.DODGE: return 'duel_dodge';
     default: return null;
   }
 }
-const TYPES = [DEV.ACTION, DEV.RELEASE, DEV.HIT, DEV.WALL, DEV.PARRY, DEV.DASH, DEV.LANCE, DEV.TETHER, DEV.FOE, DEV.PLAYER_HIT, EV.ENEMY_DEATH, EXTRA.DENY, EXTRA.DODGE];
+const TYPES = [DEV.ACTION, DEV.RELEASE, DEV.HIT, DEV.WALL, DEV.PARRY, DEV.DASH, DEV.LANCE, DEV.TETHER, DEV.FOE, DEV.PLAYER_HIT, EV.ENEMY_DEATH, DEV.DENY, DEV.DODGE];
 
 const RUSH = 0.05;
 /** Everything the keys cannot bring about on demand, one event every 12 ticks. */
@@ -54,7 +53,7 @@ function staged(at) {
     foe('tell', 'dash', { duration: RUSH }), foe('strike', 'dash', { index: 0 }), foe('end', 'dash', { cut: false }),       // a tell that runs out: the charge itself
     foe('grab', 'shards'), foe('impact', 'shards'), foe('impact', 'combo'), foe('footfall', null), foe('stagger', null), foe('rise', null),
     [DEV.PLAYER_HIT, { ...base, amount: 12, attack: 'combo', killed: false }], [DEV.PLAYER_HIT, { ...base, amount: 30, attack: 'dash', killed: false }],
-    [EXTRA.DENY, { action: 'dash', left: 1 }], [EXTRA.DODGE, { attack: 'combo', source: 'melee', position: at }], foe('death', null),
+    [DEV.DENY, { action: 'dash', left: 1 }], [DEV.DODGE, { attack: 'combo', source: 'melee', position: at }], foe('death', null),
   ];
 }
 

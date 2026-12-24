@@ -20,7 +20,7 @@ export function gaitAt(v) {
 
 export class Feet {
   constructor() {
-    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0, psi: 0 }));
+    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0, psi: 0, w: 0, ex: 0, ez: 0, eu: 0, dyaw: 0, mode: 0 }));
     this.phase = 0; this.moving = false; this.landed = []; this.steps = 0;
   }
   /** home: [{ r, f, yaw }, ...] ball positions in the body frame. */
@@ -33,6 +33,8 @@ export class Feet {
     o.rx = o.x - this.bx; o.rz = o.z - this.bz;
     const h = o.planted ? 0 : o.y - this.by;                     // already in the air: a new swing from where it is
     if (h > 0.02) lift *= 0.6;
+    if (o.planted) o.w = this.wFast || 0;
+    o.ex = o.ez = o.dyaw = 0; o.mode = -1;
     Object.assign(o, { planted: false, u: 0, dur, lift, h0: h, kick, goal, gait, fx: o.x, fz: o.z, fyaw: o.yaw, fp: o.pitch, tx: o.x, tz: o.z, tyaw: o.yaw });
     this.steps++;
   }
@@ -48,7 +50,7 @@ export class Feet {
   update(dt, B) {
     const { f } = this, speed = Math.hypot(B.vx, B.vz), cy = Math.cos(B.yaw), sy = Math.sin(B.yaw);
     const run = smoothstep(2.6, 5.2, speed), P = this._p || (this._p = { x: 0, z: 0, yaw: 0 });
-    this.landed.length = 0; this.bx = B.x; this.by = B.y; this.bz = B.z;
+    this.landed.length = 0; this.bx = B.x; this.by = B.y; this.bz = B.z; this.wFast = smoothstep(3, 8, B.pace);
     // sideways the legs can span less before they cross
     const side = speed > 0.05 ? Math.abs((B.vx * cy - B.vz * sy) / speed) : 0;
     let [T, duty] = gaitAt(speed); T *= (1 - 0.3 * side * (1 - run)) * (B.haste || 1);
@@ -70,7 +72,9 @@ export class Feet {
       if (o.planted) {
         if (gait) {
           if (psi < duty) o.done = false;
-          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || o.over > 0.2;      // the leg is spent before its turn: go now
+          // the leg is spent before its turn, or the body has turned over it: go now
+          const twist = Math.abs(wrapA(o.yaw - B.yaw));
+          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || o.over > 0.2 || (twist > 1.1 && other.planted) || twist > 1.9;
           if ((psi >= duty && psi < 0.97 && !o.done) || late) this.lift(i, Math.max(0.12, (1 - Math.max(psi, duty)) * T), lerp(0.13, 0.2, run) + 0.1 * smoothstep(8, 14, speed), null, lerp(0.15, 0.95, run), true), o.psi = psi;
         } else if (!B.script || o.over > 0.1) {
           const h = B.home[i];
@@ -79,7 +83,8 @@ export class Feet {
           const e = Math.hypot(o.x - hx, o.z - hz) + Math.abs(wrapA(o.yaw - P.yaw - h.yaw)) * 0.32;
           const eo = this._err || 0;
           if (i === 0) this._err = e;
-          if ((e > 0.17 || o.over > 0.1) && other.planted && other.since > 0.05 && (i === 0 ? true : e >= eo || eo < 0.17)) this.lift(i, 0.24 + 0.1 * Math.min(1, e), 0.09 + 0.07 * Math.min(1, e), { home: true }, 0.1);
+          const twist = Math.abs(wrapA(o.yaw - B.yaw - h.yaw));
+          if ((e > 0.17 || o.over > 0.1) && (other.planted || twist > 1.7) && (other.since > 0.05 || twist > 1.3) && (i === 0 ? true : e >= eo || eo < 0.17)) this.lift(i, 0.24 + 0.1 * Math.min(1, e), 0.09 + 0.07 * Math.min(1, e), { home: true }, 0.1);
         }
       }
       if (!o.planted) {
@@ -108,9 +113,17 @@ export class Feet {
         }
         const u = o.u, k = u * u * (3 - 2 * u);
         // a slow foot crosses the floor; a fast one is swung through under the body, or the leg would be left behind
-        const w = smoothstep(3, 8, B.pace), wx = o.fx + (o.tx - o.fx) * k, wz = o.fz + (o.tz - o.fz) * k, kb = u * u * (3 - 2 * u) * 0.75 + u * 0.25;
+        // (the frame of reference may change at once, when a blow stops him in full stride: the foot may not)
+        o.w += clamp(smoothstep(3, 8, B.pace) - o.w, -dt / 0.13, dt / 0.13);
+        const w = o.w, wx = o.fx + (o.tx - o.fx) * k, wz = o.fz + (o.tz - o.fz) * k, kb = u * u * (3 - 2 * u) * 0.75 + u * 0.25;
+        const px = o.x, pz = o.z, mode = (gait ? 1 : 0) + (B.script ? 2 : 0);
         o.x = lerp(wx, B.x + lerp(o.rx, o.tx - P.x, kb), w); o.z = lerp(wz, B.z + lerp(o.rz, o.tz - P.z, kb), w);
-        o.yaw = o.fyaw + wrapA(o.tyaw - o.fyaw) * k;
+        // his plans changed in mid-stride: the foot goes on from where it is and makes up the difference until it lands
+        if (o.mode >= 0 && o.mode !== mode) { o.ex = px - o.x; o.ez = pz - o.z; o.eu = Math.min(u, 0.98); }
+        o.mode = mode;
+        if (o.ex || o.ez) { const e = (1 - u) / (1 - o.eu); o.x += o.ex * e; o.z += o.ez * e; }
+        o.dyaw += wrapA(o.tyaw - o.fyaw - o.dyaw);              // one way round for the whole swing
+        o.yaw = o.fyaw + o.dyaw * k;
         o.y = B.y + o.lift * Math.sin(Math.PI * Math.pow(u, 1.12)) + o.h0 * (1 - k);
         // toes trail off the floor, the heel kicks up behind, the sole comes down flat and hard
         o.pitch = o.fp * (1 - u) * (1 - u) + o.kick * Math.sin(Math.PI * Math.min(1, u * 1.35)) * (u < 0.741 ? 1 : 0) - 0.16 * smoothstep(0.55, 0.8, u) * (1 - smoothstep(0.86, 1, u));

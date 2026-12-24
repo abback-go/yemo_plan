@@ -105,7 +105,25 @@ export function createFx(ctx, duel) {
   }
 
   // ------------------------------------------------------------------ blows on the foe
+  /** Steel on his stone blade: a bright bite where they meet, sparks thrown along both edges, chips; no wound. */
+  function ward(e) {
+    readCam();
+    const s = clamp(e.strength ?? 0.4, 0.05, 1), P = e.position, F = duel.foe.anchors, hot = mixc(DRAWN.steel, WHITE, 0.25), ranged = !!e.ranged, far = P.distanceTo(eye);
+    const theirs = V().subVectors(F.tip, F.blade).normalize(), D = V().subVectors(P, eye).normalize(), C = cutDir(e.id, D), at = towardEye(P, 0.12);
+    star(at, C, 0.36 + 0.3 * s, mul(hot, 2.8), 1, 0.055 + 0.02 * s, 0.75);
+    glow(at, 0.2 + 0.12 * s, mul([1, 0.72, 0.42], 1.3), 0.8, 0.07);
+    // the cut slides off along his blade, the rest comes back at the hand
+    const slide = V().copy(theirs).multiplyScalar(theirs.dot(C) < 0 ? -1 : 1).addScaledVector(C, 0.35).addScaledVector(D, -0.25).normalize();
+    sparks.spawn(at, slide, Math.round(12 + 14 * s), { cone: 0.42, speed: [4, 11 + 5 * s], life: [0.14, 0.4], width: 0.0048, color: mul(hot, 6), end: [2.6, 1.1, 0.3], floor: floorY, pre: 0.03, drag: 2.4 });
+    sparks.spawn(at, V().copy(D).multiplyScalar(-0.6).addScaledVector(UP, 0.45).normalize(), Math.round(6 + 9 * s), { cone: 1.2, speed: [1.5, 6], life: [0.25, 0.7], width: 0.0036, color: mul(EMBER, 11), end: mul(EMBER, 2.4), floor: floorY, pre: 0.015, drag: 1.4 });
+    lights.quiet(() => stones.spawn(P, V().copy(C).addScaledVector(D, -0.5).normalize(), Math.round(2 + 5 * s), { size: [0.006, 0.02 + 0.022 * s], speed: [1.5, 4.5], cone: 0.7, floor: floorY, spread: 0.05, hot: 0.2, life: 1 }));
+    dust(P.clone(), 1 + Math.round(s), V().copy(D).negate(), { speed: [0.4, 1.4], size0: [0.04, 0.06], size1: [0.16, 0.28], alpha: 0.22 });
+    const i = (0.7 + 1.1 * s) * flash() * (ranged ? 0.8 : 1);
+    lights.flash(V().copy(P).addScaledVector(D, -0.4).addScaledVector(UP, 0.15), mixc([1, 0.8, 0.55], WHITE, 0.2), i, 5 + 2 * s, 0.012, 0.035);
+    last.ward = last.hit = { tick: ctx.time.tick, id: e.id, strength: s, sparks: 24, stones: 4, flash: 1, light: i, mark: false, ward: true, far };
+  }
   function hit(e) {
+    if (e.blocked) { ward(e); return; }
     readCam();
     const id = e.id, s = clamp(e.strength ?? 0.4, 0.05, 1), charge = id === 'lance_fire' ? clamp(e.charge ?? (s - 0.6) / 0.4, 0, 1) : 0, thrown = id === 'shard_return';
     const tint = tintOf(id);

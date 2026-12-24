@@ -19,7 +19,7 @@ const HEAT = new THREE.Color(1, 0.4, 0.1);
 export function createAttacks(B) {
   const { ctx, body, skin, beam, shards, emit } = B;
   const P = () => ctx.player;
-  const S = { id: null, t: 0, i: 0, offered: [], open: -1, swing: null, light: null, aimYaw: 0, aimPitch: 0, packet: 0, raked: false, glow: 0, coolT: 9, coolFrom: 0, contact: null };
+  const S = { id: null, t: 0, i: 0, offered: [], open: -1, swing: null, light: null, aimYaw: 0, aimPitch: 0, packet: 0, raked: false, glow: 0, coolT: 9, coolFrom: 0, contact: null, fly: 0 };
   const dist = () => Math.hypot(P().position.x - B.e.position.x, P().position.z - B.e.position.z);
   const heading = () => V(-Math.sin(B.e.yaw), 0, -Math.cos(B.e.yaw));
 
@@ -83,9 +83,9 @@ export function createAttacks(B) {
   const start = {
     dash() {
       const A = ATTACKS.dash;
-      tell('dash', A.tell);
+      tell('dash', A.tell); S.fly = clamp((dist() - 3.9) / 14 + 0.12, 0.12, 0.42);
       body.run({
-        id: 'dash_tell', clip: DASH_TELL, dur: A.tell, turn: 6, blend: 0.1, onEnd: travel,
+        id: 'dash_tell', swift: true, clip: DASH_TELL, dur: A.tell, turn: 6, blend: 0.1, onEnd: travel,
         steps: [{ t: 0.03, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.52, yaw: -0.85 }, lift: 0.1 }, { t: 0.2, foot: 0, dur: 0.15, at: { r: -0.24, f: 0.5, yaw: 0 }, lift: 0.07 }],
       });
       const h = heading(); body.push(0.04, 0.3, -h.x * 0.16, -h.z * 0.16);
@@ -97,7 +97,7 @@ export function createAttacks(B) {
       tell('combo', T);
       const d = dist(), creep = facing() ? clamp(d - 3.4, -0.55, 0.7) * (d < 2.4 || d > 3.4 ? 1 : 0) : 0, h = heading();
       body.run({
-        id: 'combo', clip: STRING, dur: STRING.dur, blend: 0.1, free: 1.95, turn: 3.2,
+        id: 'combo', swift: true, clip: STRING, dur: STRING.dur, blend: 0.1, free: 1.95, turn: 3.2,
         steps: [
           { t: 0.03, foot: 1, dur: 0.18, at: { r: 0.34, f: -0.36, yaw: -0.8 }, lift: 0.1 },
           { t: T - 0.19, foot: 0, dur: 0.19, at: { r: -0.26, f: 0.56, yaw: 0.08 }, lift: 0.16 },
@@ -166,11 +166,15 @@ export function createAttacks(B) {
   function travel() {
     const A = ATTACKS.dash, brake = 0.2, stop = 1.85, slide = 2.1, d = dist();      // three quarters of the brake is over when the blade comes round (lead): the cut lands at ~2.4 m
     // fast enough to be there within `reach`, never slower than the dash speed
-    const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead), A.speed, A.top);
+    // who walks backwards is caught all the same; only a dash or a parry is an answer
+    const flee = () => { const h = heading(), p = P(); return p.dashing ? 0 : clamp(p.velocity.x * h.x + p.velocity.z * h.z, 0, 6.5); };
+    const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead) + flee(), A.speed, A.top);
     let done = false;
+    S.fly = clamp((d - stop - slide) / v + lead, lead, A.reach);
+    emit('launch', { attack: 'dash', duration: A.reach, level: 1 });
     const cap = A.reach - lead - 0.01;
     body.run({
-      id: 'dash_run', pose: (t, out) => chargePose(body.feet.phase, t, out), dur: 1, coast: true, haste: 0.6, accel: 260, blend: 0.08, turn: 2, onEnd: () => cut(v),
+      id: 'dash_run', swift: true, pose: (t, out) => chargePose(body.feet.phase, t, out), dur: 1, coast: true, haste: 0.6, accel: 260, blend: 0.14, turn: 3.4, onEnd: () => cut(v),
       every(act) {
         const h = heading(); body.drive(h.x * v, h.z * v);
         if (!done && (dist() <= stop + Math.min(slide, v * brake * 0.5) || act.t >= cap)) { done = true; cut(v); }
@@ -178,9 +182,9 @@ export function createAttacks(B) {
     });
     const h = heading(); const v0 = v * lerp(0.55, 0.8, smoothstep(8.5, 13, d)); body.vel.set(h.x * v0, 0, h.z * v0); body.drive(h.x * v, h.z * v);
     function cut(speed) {
-      const c = heading(), D = Math.min(slide, speed * brake * 0.5, Math.max(0.3, dist() - 1.85));
+      const c = heading(), more = flee() * 0.12, D = Math.min(slide, speed * brake * 0.5, Math.max(0.3, dist() - 1.85)) + more;
       body.run({
-        id: 'dash_slash', clip: DASH_SLASH, dur: DASH_SLASH.dur, blend: 0.07, free: 0.62, turn: 2,
+        id: 'dash_slash', swift: true, clip: DASH_SLASH, dur: DASH_SLASH.dur, blend: 0.07, free: 0.62, turn: 2,
         steps: [{ t: 0, foot: 0, dur: 0.145, at: { r: -0.3, f: 0.64, yaw: 0.05 }, lift: 0.12 }, { t: 0.05, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.12, yaw: -0.75 }, lift: 0.12 }, { t: 0.32, foot: 0, dur: 0.16, at: { r: -0.4, f: 0.4, yaw: 0.2 }, lift: 0.08 }],
         cues: [
           [lead, () => { swing(0, A.amount[0], A.window + 0.02, 'left'); body.thud(0.8); }],
@@ -299,6 +303,14 @@ export function createAttacks(B) {
   return {
     state: S,
     get id() { return S.id; },
+    /** s from now to the blow, as far as he can still turn for it (0: he looks at the player himself). */
+    get lead() {
+      const a = body.act;
+      if (!a || !S.id || P().dashing) return 0;
+      if (a.id === 'dash_tell') return clamp(a.dur - a.t + S.fly, 0, 0.55);
+      if (a.id === 'dash_run') return clamp(S.fly - a.t, 0.08, 0.45);
+      return a.id === 'combo' ? 0.1 : 0;
+    },
     /** Attack or recovery still running. */
     get busy() { return !!S.id || !!body.act; },
     start(id) { start[id](); },

@@ -69,7 +69,7 @@ export function createCameraReaction(ctx, duel) {
     if (!k) return;
     if (p.id === 'lance_fire') { kick(mixKick(k.on, k.full, p.charge || 0)); rumble = 0.35 + 0.65 * (p.charge || 0); rumbleT = 0; } else kick(k.go);
   });
-  on(DEV.HIT, (p) => { const k = KICK[p.id]; if (k && k.hit && !p.ranged) { kick(k.hit, p.weak ? 1.25 : 1); if (p.id === 'thrust') { rumble = 0.45; rumbleT = 0; } } });
+  on(DEV.HIT, (p) => { const k = KICK[p.id]; if (k && k.hit && !p.ranged) { kick(k.hit, p.weak ? 1.25 : p.blocked ? 1.15 : 1); if (p.id === 'thrust') { rumble = 0.45; rumbleT = 0; } } });
   on(DEV.PARRY, (p) => { if (p.perfect) { rumble = 0.6; rumbleT = 0; } });
   on(DEV.TETHER, (p) => { if (p.phase === 'latch') kick(KICK.latch.on); else if (p.phase === 'break') kick(KICK.snap.on); });
   on(DEV.PLAYER_HIT, (p) => {

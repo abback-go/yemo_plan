@@ -29,7 +29,7 @@ export function createBody(ctx, e, skin) {
   const lean = new Spring3(130, 17), dip = new Spring(260, 19), jolt = new Spring3(420, 26), shake = new Spring3(900, 30);
   const flinches = [];
   const vel = V(), want = V(), disp = V(), was = V(), acc = V(), lastVel = V(), look = V();
-  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0 };
+  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, bindT: 0 };
   const P = { x: 0, z: 0, yaw: 0 };
 
   function displacement(t, out) {
@@ -81,7 +81,7 @@ export function createBody(ctx, e, skin) {
     get act() { return S.act; },
     get speed() { return Math.hypot(vel.x, vel.z); },
     reset() {
-      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.turn = FOE.turn; S.accel = FOE.accel;
+      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = 0; S.turn = FOE.turn; S.accel = FOE.accel;
       vel.set(0, 0, 0); want.set(0, 0, 0); lastVel.set(0, 0, 0); flinches.length = 0;
       for (const s of [lean, jolt, shake]) s.reset(); dip.reset();
       feet.reset(e.position.x, e.position.y, e.position.z, e.yaw, HOME.guard); blend.snap(); sk.reset();
@@ -169,6 +169,17 @@ export function createBody(ctx, e, skin) {
       add.hip.y += dip.x; add.hipR.x += lean.x.x; add.sp.x += lean.x.x * 0.9; add.hipR.z += lean.x.z * 0.7; add.sp.z += lean.x.z; add.hd.x -= lean.x.x * 0.8;
       add.bladeR.set(jolt.x.x, 0, jolt.x.z); add.armR.copy(shake.x).multiplyScalar(0.5); add.ch.x += shake.x.y * 0.6;
       if (S.tremble > 0) { const q = S.tremble; add.ch.x += 0.012 * q * Math.sin(S.t * 71); add.ch.z += 0.01 * q * Math.sin(S.t * 83 + 1); add.armR.y += 0.012 * q * Math.sin(S.t * 97); add.armL.y += 0.016 * q * Math.sin(S.t * 89 + 2); add.hd.y += 0.02 * q * Math.sin(S.t * 67); }
+      // wound up in the streams: the arms are dragged in and toward the pull, the trunk hangs back against it, everything shakes
+      S.bind += clamp((e.dying ? 0 : S.bound) - S.bind, -dt / 0.12, dt / 0.16);
+      if (S.bind > 0.01) {
+        const q = S.bind, tight = smoothstep(0.5, 0.8, q), P0 = ctx.player.position, hx = P0.x - e.position.x, hz = P0.z - e.position.z, hl = Math.hypot(hx, hz) || 1, shk = (f, ph) => Math.sin(S.t * f + ph) * tight;
+        const free = act && act.id !== 'ward' && !act.coast ? 0.35 : 1;
+        add.ch.x -= 0.2 * q * free; add.sp.x -= 0.1 * q * free; add.hipR.x -= 0.05 * tight; add.hip.y -= 0.05 * q + 0.03 * tight; add.hd.x += 0.24 * q * free;
+        add.ch.y += 0.05 * shk(23, 0) * free; add.ch.z += 0.045 * shk(17, 1.3); add.hd.z += 0.05 * shk(29, 0.4);
+        const c2 = Math.cos(e.yaw), s2 = Math.sin(e.yaw), pull = (0.1 * q + 0.1 * tight) * free, inn = (0.1 * q + 0.08 * tight) * free;
+        add.armL.x += (hx / hl) * pull + c2 * inn; add.armL.z += (hz / hl) * pull - s2 * inn; add.armL.y += -0.06 * q + 0.03 * shk(41, 0.7);
+        add.armR.x += (hx / hl) * pull * 0.8 - c2 * inn * 0.6; add.armR.z += (hz / hl) * pull * 0.8 + s2 * inn * 0.6; add.armR.y += -0.05 * q + 0.03 * shk(37, 2.1);
+      }
       for (let i = flinches.length - 1; i >= 0; i--) {
         const f = flinches[i], g = ring(f.t, f.dur) * f.k;
         f.t += dt;
@@ -190,6 +201,7 @@ export function createBody(ctx, e, skin) {
         pl.k = clamp(pl.k + (out ? -dt / 0.14 : dt / 0.05), 0, 1);
         if (out && pl.k <= 0) sk.state.plant = null;
       }
+      sk.state.swift = !!(act && act.swift);
       sk.apply(shown, add, feet, S.look === false ? null : look, dt);
       if (skin) skin.tick(dt);
     },

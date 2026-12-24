@@ -12,12 +12,8 @@
 // drawn here, never the one that was seen last.
 import { DEV } from '../events.js';
 
-/**
- * Moments inside a flourish or the salute, for sound and effects: { name (family), clip, phase, serial, auto, position }.
- * phase: gather whirl stop | write close answer | release catch | whirl shed raise salute lower | flick | settle.
- * An event of its own: DEV.FLOURISH means "one begins" and starts a whole line of cues in duel/sound.
- */
-export const BEAT = 'duel:flourish_beat';
+/** Moments inside a flourish or the salute, for sound and effects (payload: events.js). */
+export const BEAT = DEV.FLOURISH_BEAT;
 
 const LINK_AFTER = new Set(['thrust', 'lance_fire', 'parry_hit']);
 const KEYS = ['d_attack', 'd_aim', 'd_parry', 'd_dash', 'd_tether', 'd_ember', 'd_quake', 'd_flourish'];
