@@ -12,7 +12,7 @@ export const TYPES = {
     radius: 0.34, height: 1.8,
     walk: 1.55, run: 4.3, strafe: 2.6, turn: 7.5, accel: 18,
     vision: { fov: 120, range: 36, nearRange: 7 },
-    reaction: [0.35, 0.7],
+    reaction: [0.6, 1.0],    // r1: read-able beat between being spotted and the first (warning) bolt
     headMul: 2.0, takeMul: { head: 1.0, body: 1.0, limb: 0.8 },
     staggerHit: 45, staggerTime: 0.75,
     burst: { count: [3, 4], interval: 0.13, pause: [0.55, 0.95], cover: [0.6, 1.3] },
@@ -28,7 +28,7 @@ export const TYPES = {
     radius: 0.34, height: 1.9,
     walk: 2.2, run: 5.6, strafe: 4.6, turn: 10, accel: 26,
     vision: { fov: 150, range: 32, nearRange: 9 },
-    reaction: [0.3, 0.55],
+    reaction: [0.45, 0.75],
     headMul: 1.8, takeMul: { head: 1.2, body: 1.0, limb: 0.6 },
     staggerHit: 35, staggerTime: 0.45,
     bolt: { cooldown: [1.3, 2.2] },

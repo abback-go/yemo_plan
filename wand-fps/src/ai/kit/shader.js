@@ -23,6 +23,18 @@
 //             aiGlowCh[channel]; a zero channel gain collapses those vertices
 //             (e.g. the off-hand casting glow).
 //
+// r1 additions (same program, uniforms only):
+//   rim       aiRim (rgb, power): view-dependent fresnel rim on every surface,
+//             masked by vertex-colour brightness (hood voids / eye sockets stay
+//             black) and boosted with distance so mid-range enemies separate
+//             from the night background.
+//   distance  glow vertices and molten cracks scale 1x (5 m) -> 2.5x / 1.6x (25 m).
+//   aCloth    surface (non-glow) vertices: y = along (0 root .. 1 hem), z = crack
+//             mask scale (0 = 1x), w = hem tatter (noise discard near y = 1).
+//   ghost     per-vertex mode in aMat.w: 0 plain, 1 tattered robe (scrolling hem
+//             erosion), 2 hood void (inverse-fresnel black), 3 mist wisp (soft
+//             ribbon, scrolling noise alpha). Whole robe sways (aiTime).
+//
 // Both are DoubleSide (key bit must match; open hems / hood openings need it).
 // Each pooled enemy owns its own material instances, and the per-enemy uniforms
 // (dissolve, flash, glow channels, drift) are shared objects between that
@@ -73,6 +85,10 @@ if ( aiGhost.x <= 0.0 ) {
 		0.5 * sin( aiTime * 1.7 + ph * 1.3 + position.x * 2.0 ),
 		cos( aiTime * 2.9 + ph * 0.7 + position.y * 2.3 ) + 0.5 * sin( aiTime * 5.3 + ph + position.z * 4.0 ) );
 	transformed += fl * ( 0.09 * amp * aiDrift.w ) + aiDrift.xyz * amp;
+	// slow whole-body sway, strongest toward the hem
+	float swK = 1.0 - clamp( ( position.y - 0.2 ) / 1.5, 0.0, 1.0 );
+	transformed.x += sin( aiTime * 1.3 + position.y * 2.0 ) * 0.05 * swK;
+	transformed.z += cos( aiTime * 1.05 + position.y * 1.6 + 0.7 ) * 0.035 * swK;
 }
 `;
 
@@ -104,6 +120,7 @@ uniform vec3 aiFlashCol;
 uniform float aiTime;
 uniform vec4 aiGhost;     // x opacity (0 = surface), y rim strength, z tatter, w inner darkness
 uniform vec3 aiGhostRim;
+uniform vec4 aiRim;       // rgb rim colour (HDR), w fresnel power
 varying vec3 vAiP;
 varying vec3 vAiN;
 varying vec4 vAiMat;
@@ -117,10 +134,12 @@ float aiCrack = 0.0;
 float aiRune = 0.0;
 float aiNoise = 0.5;
 float aiEdge = 0.0;
+float aiFar = 0.0;
 `;
 
 const FRAG_MAP = /* glsl */`
 {
+	aiFar = smoothstep( 5.0, 25.0, length( vViewPosition ) );
 	vec3 n0 = normalize( vAiN );
 	vec3 w = pow( abs( n0 ), vec3( 4.0 ) );
 	w /= ( w.x + w.y + w.z );
@@ -133,7 +152,9 @@ const FRAG_MAP = /* glsl */`
 	vec2 bX = uX * aiTile.x, bY = uY * aiTile.x, bZ = uZ * aiTile.x;
 	vec4 aX = texture2D( aiT0, bX ), aY = texture2D( aiT0, bY ), aZ = texture2D( aiT0, bZ );
 	vec4 nX = texture2D( aiT1, bX ), nY = texture2D( aiT1, bY ), nZ = texture2D( aiT1, bZ );
-	vec2 mXc = uX * aiTile.y, mYc = uY * aiTile.y, mZc = uZ * aiTile.y;
+	bool surf = aiGhost.x <= 0.0 && vAiCloth.x < 0.5;
+	float msc = aiTile.y * ( surf && vAiCloth.z > 0.0 ? vAiCloth.z : 1.0 );
+	vec2 mXc = uX * msc, mYc = uY * msc, mZc = uZ * msc;
 	vec4 mk = texture2D( aiMask, mXc ) * w.x + texture2D( aiMask, mYc ) * w.y + texture2D( aiMask, mZc ) * w.z;
 	vec4 A = aX * w.x + aY * w.y + aZ * w.z;
 	aiAO = A.a;
@@ -147,6 +168,12 @@ const FRAG_MAP = /* glsl */`
 	vec3 alb = A.rgb * aiTile.w;
 	alb *= 1.0 - aiGlow.z * mk.g * vAiMat.w;
 	diffuseColor.rgb *= alb;
+	// singed, tattered hems (battle-mage cloak): noise eats the last few cm
+	if ( surf && vAiCloth.w > 0.0 ) {
+		float hem = smoothstep( 0.82, 1.0, vAiCloth.y );
+		if ( mk.a < hem * vAiCloth.w * 0.9 ) discard;
+		diffuseColor.rgb *= 1.0 - 0.55 * hem * vAiCloth.w;
+	}
 	// dissolve (burn away with an ember edge)
 	if ( aiDissolve.x > 0.0 ) {
 		float t = aiNoise * 0.85 + 0.15 * mk.g - aiDissolve.x * 1.08 + 0.04;
@@ -157,18 +184,39 @@ const FRAG_MAP = /* glsl */`
 	if ( aiGhost.x > 0.0 ) {
 		vec3 vd = normalize( vViewPosition );
 		vec3 vn = normalize( vAiM * n0 );
-		float fr = 1.0 - abs( dot( vn, vd ) );
+		float ndv = abs( dot( vn, vd ) );
+		float fr = 1.0 - ndv;
 		float fres = fr * fr;
-		// tattered edges: hems and ribbon tips are eaten by noise
-		float tat = texture2D( aiMask, vec2( vAiCloth.x * 1.7 + vAiCloth.z * 0.31, vAiCloth.y * 0.9 + vAiCloth.z * 0.17 ) ).a;
-		float eat = vAiCloth.y * vAiCloth.y * aiGhost.z * vAiMat.w;
-		if ( tat < eat * 0.95 ) discard;
-		float wisp = 0.65 + 0.7 * mk.a;
-		float hemFade = 1.0 - 0.5 * vAiCloth.y * vAiMat.w;    // thins out toward the hem and ribbon tips
-		diffuseColor.a *= clamp( vAiMat.y * aiGhost.x * ( 0.32 + 1.1 * fres ) * wisp * hemFade, 0.0, 1.0 );
-		diffuseColor.rgb *= mix( 1.0, 0.25, aiGhost.w * ( 1.0 - fres ) * vAiMat.w );
-		// rim follows the cloth's own brightness: dark void / face stay dark
-		aiCrack = fres * clamp( dot( vColor.rgb, vec3( 1.0 ) ), 0.0, 1.0 );
+		float mode = vAiMat.w;
+		float lumC = clamp( dot( vColor.rgb, vec3( 1.0 ) ), 0.0, 1.0 );
+		if ( mode > 2.5 ) {
+			// mist wisp: soft across the ribbon, fading toward its tip, scrolling noise
+			float across = 1.0 - abs( vAiCloth.x * 2.0 - 1.0 );
+			float nz = texture2D( aiMask, vec2( vAiCloth.x * 0.45 + vAiCloth.z * 0.137, vAiCloth.y * 0.7 - aiTime * 0.11 + vAiCloth.z * 0.071 ) ).a;
+			float a = smoothstep( 0.0, 0.8, across ) * smoothstep( 0.0, 0.15, vAiCloth.y ) * ( 1.0 - vAiCloth.y ) * smoothstep( 0.18, 0.75, nz );
+			diffuseColor.a *= clamp( vAiMat.y * aiGhost.x * a, 0.0, 1.0 );
+			aiCrack = a * lumC * 0.8;
+		} else if ( mode > 1.5 ) {
+			// hood void: black at the centre, melting into the cowl at grazing angles.
+			// Only the side facing the viewer counts (an inward-facing lining is
+			// invisible from outside the cowl, so it never darkens the hood).
+			if ( !gl_FrontFacing ) discard;
+			diffuseColor.a *= clamp( vAiMat.y * ndv * ndv, 0.0, 1.0 );
+			diffuseColor.rgb *= 0.0;
+			aiCrack = 0.0;
+		} else {
+			// robe / hood / spectral hands; mode 1 = tattered, eroding hem
+			float tat = texture2D( aiMask, vec2( vAiCloth.x * 1.7 + vAiCloth.z * 0.31, vAiCloth.y * 0.9 + vAiCloth.z * 0.17 - aiTime * 0.3 * 0.18 ) ).a;
+			float hem = smoothstep( 0.45, 1.0, vAiCloth.y ) * mode;
+			if ( tat < hem * aiGhost.z * 0.95 ) discard;
+			float wn = texture2D( aiMask, mYc * 0.7 + vec2( 0.0, aiTime * 0.07 ) ).a;
+			float wisp = 0.55 + 0.9 * wn;
+			float hemFade = 1.0 - 0.55 * hem;
+			diffuseColor.a *= clamp( vAiMat.y * aiGhost.x * ( 0.14 + 1.3 * fres ) * wisp * hemFade, 0.0, 1.0 );
+			diffuseColor.rgb *= mix( 1.0, 0.25, aiGhost.w * ( 1.0 - fres ) * mode );
+			// rim follows the cloth's own brightness: dark void / face stay dark
+			aiCrack = fres * lumC * ( 0.75 + 0.5 * wn );
+		}
 	}
 }
 `;
@@ -188,12 +236,22 @@ const FRAG_EMIS = /* glsl */`
 {
 	float pulse = 1.0 + aiGlow.w * ( 0.55 * sin( aiTime * 2.1 + vAiP.y * 4.0 + vAiP.x * 2.0 ) + 0.45 * sin( aiTime * 5.3 - vAiP.y * 9.0 ) );
 	if ( aiGhost.x > 0.0 ) {
-		totalEmissiveRadiance += aiGhostRim * ( aiCrack * aiGhost.y + vAiMat.z ) * pulse * aiGlow.x;
+		totalEmissiveRadiance += aiGhostRim * ( aiCrack * aiGhost.y + vAiMat.z ) * pulse * aiGlow.x * ( 1.0 + 0.6 * aiFar );
 	} else {
 		float e = vAiMat.z * mix( 1.0, aiCrack * 1.6 + aiRune * aiGlow.y, step( 0.5, vAiMat.w ) );
-		totalEmissiveRadiance += aiEmis * e * aiGlow.x * pulse;
+		totalEmissiveRadiance += aiEmis * e * aiGlow.x * pulse * ( 1.0 + 0.6 * aiFar );
+		// readability rim: cold/ember fresnel, masked by the albedo tint (voids stay black)
+		// geometric normal (not the knit/stone detail normal) so the rim traces the silhouette only
+		vec3 gN = normalize( vAiM * normalize( vAiN ) );
+		#ifdef DOUBLE_SIDED
+			gN *= faceDirection;
+		#endif
+		float ndv = clamp( dot( gN, normalize( vViewPosition ) ), 0.0, 1.0 );
+		float lum = max( vColor.r, max( vColor.g, vColor.b ) );
+		float rm = pow( 1.0 - ndv, aiRim.w ) * smoothstep( 0.012, 0.06, lum ) * ( 0.45 + 1.65 * aiFar );
+		totalEmissiveRadiance += aiRim.rgb * rm * ( 1.0 - aiEdge );
 		if ( vAiCloth.x > 0.5 ) {
-			totalEmissiveRadiance = vColor.rgb * vAiGlow * aiGlow.x;
+			totalEmissiveRadiance = vColor.rgb * vAiGlow * aiGlow.x * ( 1.0 + 1.5 * aiFar );
 			diffuseColor.rgb = vec3( 0.0 );
 		}
 	}
@@ -244,6 +302,7 @@ export function makeSurf(spec, shared = {}) {
     aiDrift: { value: new THREE.Vector4(0, 0, 0, 1) },
     aiGhost: { value: new THREE.Vector4(0, 0, 0, 0) },
     aiGhostRim: { value: new THREE.Color(0, 0, 0) },
+    aiRim: { value: new THREE.Vector4(...(spec.rim || [0, 0, 0, 3])) },
     aiTime: AI_TIME,
     ...shared,
   };
@@ -272,6 +331,7 @@ export function makeGhost(spec, shared = {}) {
     aiGhostRim: { value: new THREE.Color(...(spec.rim || [0.45, 0.7, 1.1])) },
     aiDrift: { value: new THREE.Vector4(0, 0, 0, 1) },
     aiGlowCh: { value: new THREE.Vector4(1, 1, 1, 1) },
+    aiRim: { value: new THREE.Vector4(0, 0, 0, 3) },
     aiTime: AI_TIME,
     ...shared,
   };

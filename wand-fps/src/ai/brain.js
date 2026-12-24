@@ -68,6 +68,12 @@ export function enterCombat(S, e, pos, reason = 'sight') {
   if (reason === 'sight') e.lastSeenT = t; else e.lastSeenT = Math.max(e.lastSeenT, t - 2.5);
   e.reactT = t + S.rng.float(e.T.reaction[0], e.T.reaction[1]);
   e.firstBurst = true;
+  // pacing: the first battle-mage bolts of an engagement are deliberate near misses (a
+  // warning the player can read), and accuracy ramps with continuous line of sight
+  e.warn = e.type === 'battlemage' ? (S.rng.chance(0.5) ? 2 : 1) : 0;
+  e.acc = 0; e.blindT = 0;
+  // the wraith's first bolt comes a beat after its reaction (it shrieks / raises the claw first)
+  if (e.type === 'wraith') e.boltT = Math.max(e.boltT ?? 0, e.reactT + 0.5);
   e.path = null;
   S.ctx.events.emit(S.EV.ENEMY_ALERT, { enemy: e, position: e.lastKnown.clone(), reason });
   say(S, e, 'alert');
@@ -132,6 +138,11 @@ export function perceive(S, e, dt) {
     e.canSee = vis;
     e.seeDist = d;
   }
+  // accuracy ramp: ~25 % -> full over 1.8 s of continuous sight; decays while hidden, resets after 2.5 s
+  if (e.state === 'combat') {
+    if (e.canSee) { e.acc = Math.min(1, (e.acc ?? 0) + dt / 1.8); e.blindT = 0; }
+    else { e.blindT = (e.blindT ?? 0) + dt; e.acc = e.blindT > 2.5 ? 0 : Math.max(0, (e.acc ?? 0) - dt / 3); }
+  }
   if (e.canSee) {
     if (e.state === 'combat') {
       e.lastKnown.copy(P.position); e.lastSeenT = t;
@@ -160,6 +171,14 @@ export function perceive(S, e, dt) {
 /** Aimed direction with distance / target-motion spread and lead. */
 function aimDir(S, e, origin, target, speed, spreadK = 1) {
   const P = S.player, T = e.T;
+  if (e.warn > 0 && spreadK <= 1.01) {
+    // warning shot: passes 0.55-0.95 m beside / above the player's eye (no spread, no lead)
+    e.warn--;
+    const fwd = _f.subVectors(P.eye, origin).normalize();
+    const right = _e.crossVectors(fwd, UP).normalize();
+    _b.copy(P.eye).addScaledVector(right, S.rng.sign() * S.rng.float(0.55, 0.95)).addScaledVector(UP, S.rng.float(0.1, 0.4));
+    return _d.subVectors(_b, origin).normalize();
+  }
   _b.copy(target);
   const dist = origin.distanceTo(_b);
   const tFlight = dist / speed;
@@ -167,7 +186,7 @@ function aimDir(S, e, origin, target, speed, spreadK = 1) {
   const dir = _d.subVectors(_b, origin).normalize();
   const pv = Math.hypot(P.velocity.x, P.velocity.z);
   let sig = T.spread * (1 + dist / 25) * (1 + Math.min(2, (pv / 4) * 0.8)) * spreadK;
-  if (e.firstBurst) sig *= 1.45;
+  sig *= lerp(3.2, 1, clamp(e.acc ?? 1, 0, 1));
   if (Math.hypot(e.velocity.x, e.velocity.z) > 1) sig *= 1.4;
   const right = _e.crossVectors(dir, UP).normalize();
   const up2 = _f.crossVectors(right, dir).normalize();
@@ -249,13 +268,13 @@ function battlemage(S, e, dt) {
     }
     case 'tocover':
     case 'flank': {
-      e.moveSpeed = T.run;
+      e.moveSpeed = e.mode === 'flank' ? T.run * 1.25 : T.run;     // flankers sprint
       A.aimW = 0; A.crouchTarget = 0;
       e.faceYaw = null;
       const arrived = !e.path || e.pathI >= e.path.length || (e.cover && hdist(e.position, e.cover.position) < 0.35);
       if (arrived) { if (e.cover) { setMode('cover'); if (e.coverT == null) e.coverT = t; } else setMode('open'); break; }
       // validate the target cover at 2 Hz
-      if (e.cover && (e.validT ?? 0) < t) {
+      if (e.cover && (e.validT ?? 0) < t && S.heavyLeft > 0) {
         e.validT = t + 0.5;
         if (knowsNow && !tac.protects(e.cover, P.eye, false)) { tac.release(e); pickCover(S, e, setMode); }
       }
@@ -280,7 +299,7 @@ function battlemage(S, e, dt) {
       A.aimW = 1; A.crouchTarget = 0;
       if (e.canSee && (e.burst || wantToken(S, e))) fireBurst(S, e, dt);
       else if (e.token && !e.burst) dropToken(S, e);
-      if (t - e.modeT > 2.2) { e.modeT = t; pickCover(S, e, setMode, true); }
+      if (t - e.modeT > 2.2 && pickCover(S, e, setMode, true) === false) e.modeT = t;
       break;
     }
     case 'orb': {
@@ -306,13 +325,24 @@ function battlemage(S, e, dt) {
   }
 }
 
+/**
+ * Cover search + path. Expensive (cover scoring, LOS probes, A*), so it is time-sliced:
+ * at most S.heavyLeft calls per AI tick; returns null when deferred (caller retries).
+ */
 function pickCover(S, e, setMode, quiet = false) {
+  if (S.heavyLeft <= 0) return null;
+  S.heavyLeft--;
   const P = S.player, T = e.T;
   const threat = e.canSee ? P.position : e.lastKnown;
   const threatEye = _e.set(threat.x, threat.y + 1.6, threat.z);
   if (e.canSee) threatEye.copy(P.eye);
   const flank = e.role === 'flanker';
-  const res = S.tactics.chooseCover(e, threat, threatEye, { band: T.coverBand, maxTravel: flank ? 30 : 18, flank, player: P, allies: S.enemies });
+  // flank: prefer a short swing (<= 14 m of travel) that ends > 60° off the player's facing
+  let res = S.tactics.chooseCover(e, threat, threatEye, { band: T.coverBand, maxTravel: flank ? 14 : 18, flank, player: P, allies: S.enemies });
+  if (flank && (!res || S.tactics.angleOffFacing(P, res.cp.position) < 1.05)) {
+    const wide = S.tactics.chooseCover(e, threat, threatEye, { band: T.coverBand, maxTravel: 30, flank, player: P, allies: S.enemies });
+    if (wide) res = wide;
+  }
   if (res) {
     S.tactics.reserve(e, res.cp);
     e.peekSideV = res.side || 1;
@@ -334,12 +364,12 @@ function coverLoop(S, e, dt, setMode, knowsNow, dPl) {
   e.faceYaw = yawTo(e.position, knowsNow ? P.position : e.lastKnown);
   const low = cp.height === 'low';
   // validate at 2 Hz: flanked / too close -> relocate
-  if ((e.validT ?? 0) < t) {
+  if ((e.validT ?? 0) < t && S.heavyLeft > 0) {
     e.validT = t + 0.5;
     const flanked = knowsNow && !S.tactics.protects(cp, P.eye, false);
     if (flanked || dPl < 4.5) { dropToken(S, e); S.tactics.release(e); say(S, e, 'cover'); pickCover(S, e, setMode, true); return; }
     // flanker role: after holding a while, swing around
-    if (e.role === 'flanker' && t - e.modeT > 3 && S.tactics.angleOffFacing(P, e.position) < 1.05) { dropToken(S, e); pickCover(S, e, setMode); return; }
+    if (e.role === 'flanker' && t - e.modeT > 0.8 && S.tactics.angleOffFacing(P, e.position) < 1.05) { dropToken(S, e); pickCover(S, e, setMode); return; }
   }
   if (!e.phase) { e.phase = 'hide'; e.phaseT = t; e.hideFor = S.rng.float(0.4, 0.9); }
   const ph = e.phase, inPh = t - e.phaseT;
@@ -381,9 +411,11 @@ function coverLoop(S, e, dt, setMode, knowsNow, dPl) {
       A.aimW = 1;
       if (inPh > S.rng.float(0.18, 0.3)) {
         dropToken(S, e, 0.25);
-        // stay up for a second burst when the player is exposed, else duck
-        if (e.canSee && S.rng.chance(0.4) && wantToken(S, e)) go('fire', { burst: null });
-        else go('hide', { hideFor: S.rng.float(T.burst.cover[0], T.burst.cover[1]) });
+        // stay up for a second burst when the player is exposed, else duck. While an ally
+        // flanks, the frontal mages keep up the pressure (more second bursts, shorter hides).
+        const press = S.enemies.some((o) => o !== e && o.alive && o.mode === 'flank');
+        if (e.canSee && S.rng.chance(press ? 0.75 : 0.4) && wantToken(S, e)) go('fire', { burst: null });
+        else go('hide', { hideFor: S.rng.float(T.burst.cover[0], T.burst.cover[1]) * (press ? 0.6 : 1) });
       }
       break;
     default: go('hide');

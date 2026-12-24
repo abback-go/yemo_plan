@@ -331,12 +331,133 @@ export function erode(g, amp, freq, seed = 3) {
   return g;
 }
 
+
+// ------------------------------------------------------------------ sculpting (r1)
+/** Deterministic hash rng (seeded, no Math.random). */
+export function hrng(seed) {
+  let i = 0;
+  return () => hash3(i++, seed, 977, 31);
+}
+
+/** Indexed unit icosphere (positions only). */
+function icoData(detail) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const P = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]]
+    .map((v) => new THREE.Vector3(...v).normalize());
+  let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let d = 0; d < detail; d++) {
+    const cache = new Map();
+    const mid = (a, b) => {
+      const key = a < b ? a * 65536 + b : b * 65536 + a;
+      let m = cache.get(key);
+      if (m === undefined) { m = P.length; P.push(P[a].clone().add(P[b]).normalize()); cache.set(key, m); }
+      return m;
+    };
+    const nf = [];
+    for (const [a, b, c] of F) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    F = nf;
+  }
+  return { P, F };
+}
+
+/** Per-vertex concavity of an indexed geometry: > 0 in cavities, < 0 on ridges (≈ -1..1). */
+export function cavity(g, gain = 6) {
+  const p = g.attributes.position, n = g.attributes.normal, ix = g.index.array;
+  const cnt = p.count, acc = new Float32Array(cnt), num = new Float32Array(cnt);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), nn = new THREE.Vector3();
+  for (let k = 0; k < ix.length; k += 3) {
+    for (let e = 0; e < 3; e++) {
+      const i = ix[k + e], j = ix[k + (e + 1) % 3];
+      for (const [u, v] of [[i, j], [j, i]]) {
+        a.fromBufferAttribute(p, u); b.fromBufferAttribute(p, v); nn.fromBufferAttribute(n, u);
+        const d = b.sub(a); const l = d.length() || 1;
+        acc[u] += d.dot(nn) / l; num[u]++;
+      }
+    }
+  }
+  const out = new Float32Array(cnt);
+  for (let i = 0; i < cnt; i++) out[i] = Math.max(-1, Math.min(1, (num[i] ? acc[i] / num[i] : 0) * gain));
+  return out;
+}
+
+/**
+ * Carved / broken stone chunk: icosphere -> ellipsoid, chiselled by random
+ * planar cuts, FBM-displaced (disp metres), smooth normals, per-vertex cavity in
+ * userData.cav (for cavity AO / edge-wear tinting).
+ * o: { detail=2, seed=1, cuts=5, cutMin=0.6, cutVar=0.25, flat=0.9, disp=0.04, freq=2.4, flatBottom }
+ */
+export function rock(rx, ry, rz, o = {}) {
+  const { P, F } = icoData(o.detail ?? 2);
+  const seed = o.seed ?? 1, R = hrng(seed * 7 + 3);
+  const cuts = [];
+  for (let k = 0; k < (o.cuts ?? 5); k++) {
+    const z = R() * 2 - 1, a = R() * TAU, s = Math.sqrt(1 - z * z);
+    cuts.push([new THREE.Vector3(s * Math.cos(a), z, s * Math.sin(a)), (o.cutMin ?? 0.6) + R() * (o.cutVar ?? 0.25)]);
+  }
+  if (o.flatBottom) cuts.push([new THREE.Vector3(0, -1, 0), o.flatBottom]);
+  if (o.flatTop) cuts.push([new THREE.Vector3(0, 1, 0), o.flatTop]);
+  const flat = o.flat ?? 0.9, disp = o.disp ?? 0.04, freq = o.freq ?? 2.4;
+  const pos = [], q = new THREE.Vector3(), nr = new THREE.Vector3();
+  for (const u of P) {
+    q.copy(u);
+    for (const [n, d] of cuts) { const k = q.dot(n); if (k > d) q.addScaledVector(n, -(k - d) * flat); }
+    const X = q.x * rx, Y = q.y * ry, Z = q.z * rz;
+    nr.set(X / (rx * rx), Y / (ry * ry), Z / (rz * rz)).normalize();
+    const f = freq / Math.max(rx, ry, rz) * 0.25;
+    const nd = (fbm(X * f * 4 + seed * 1.7, Y * f * 4, Z * f * 4, seed, 3) - 0.5) * 2;
+    pos.push(X + nr.x * nd * disp, Y + nr.y * nd * disp, Z + nr.z * nd * disp);
+  }
+  const idx = [];
+  for (const [a, b, c] of F) idx.push(a, c, b);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // outward winding check (three expects CCW seen from outside)
+  const n0 = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, 0), p0 = new THREE.Vector3().fromBufferAttribute(g.attributes.position, 0);
+  if (n0.dot(p0) < 0) {
+    const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; }
+    g.computeVertexNormals();
+  }
+  g.userData.cav = cavity(g, o.cavGain ?? 5);
+  return g;
+}
+
+/** Transform a geometry that carries userData (cav etc.) and keep it. */
+export function place(g, m) { const ud = g.userData; g.applyMatrix4(m); g.userData = ud; return g; }
+
+/**
+ * Sculpt by gaussian bumps along the vertex normal. bumps: [{ x, y, z?, sx, sy, sz?, h }]
+ * (h metres, negative = dent; z omitted = ignore depth). Stores the displacement in
+ * userData.disp and recomputes normals (indexed geometry keeps them smooth).
+ */
+export function sculpt(g, bumps, opts = {}) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  const d = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (opts.front !== undefined && z > opts.front) continue;
+    let h = 0;
+    for (const b of bumps) {
+      const dx = (x - b.x) / b.sx, dy = (y - b.y) / b.sy, dz = b.z !== undefined ? (z - b.z) / (b.sz || 1) : 0;
+      h += b.h * Math.exp(-(dx * dx + dy * dy + dz * dz));
+    }
+    d[i] = h;
+    p.setXYZ(i, x + n.getX(i) * h, y + n.getY(i) * h, z + n.getZ(i) * h);
+  }
+  g.computeVertexNormals();
+  g.userData.disp = d;
+  return g;
+}
+
 // ------------------------------------------------------------------ builder
 /**
  * Accumulates primitives into material slots.
  *   b.add(slot, geo, { m, bone | weights, color, mat, cloth })
  * bone: bone name (rigid). weights: (p:Vector3 rest, n) => [[name, w], ...] (normalized, top 4 kept).
- * color: [r,g,b] (linear) or (p, n) => [r,g,b]. mat: [rough, metal, emis, emode] or (p, n) => [...].
+ * color: [r,g,b] (linear) or (p, n, k, geo) => [r,g,b]. mat: [rough, metal, emis, emode] or (p, n, k, geo) => [...].
+ * (k = vertex index inside `geo`, so callbacks can read per-vertex userData such as rock cavity.)
  */
 export class Builder {
   constructor(boneNames) {
@@ -366,9 +487,9 @@ export class Builder {
       P.set(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
       Nn.set(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]);
       s.pos.push(P.x, P.y, P.z); s.nrm.push(Nn.x, Nn.y, Nn.z);
-      const c = typeof o.color === 'function' ? o.color(P, Nn) : (o.color || [1, 1, 1]);
+      const c = typeof o.color === 'function' ? o.color(P, Nn, k, g) : (o.color || [1, 1, 1]);
       s.col.push(c[0], c[1], c[2]);
-      const m = typeof o.mat === 'function' ? o.mat(P, Nn) : (o.mat || [0.8, 0, 0, 0]);
+      const m = typeof o.mat === 'function' ? o.mat(P, Nn, k, g) : (o.mat || [0.8, 0, 0, 0]);
       s.mat.push(m[0], m[1], m[2] ?? 0, m[3] ?? 0);
       if (o.cloth) { const cc = o.cloth(P, cl ? [cl[k * 2], cl[k * 2 + 1]] : [0, 0], k); s.cloth.push(cc[0], cc[1], cc[2] ?? 0, cc[3] ?? 0); }
       else s.cloth.push(0, 0, 0, 0);

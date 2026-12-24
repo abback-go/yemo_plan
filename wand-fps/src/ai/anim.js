@@ -119,7 +119,10 @@ export function animateHumanoid(ctx, e, dt) {
   hips.position.z += kneel * 0.06 + stgW * 0.08 * A.staggerDir.z;
   const leanFwd = clamp(A.speed * S.leanK * (mz >= 0 ? 1 : -0.6), -0.15, 0.25) + crouch * 0.18 * (1 - rise * 0.6) + kneel * 0.08;
   const hipYaw = S.twist * moving01 * Math.sin(cyc) * (1 - run01 * 0.3);
-  rig.rot('hips', leanFwd * 0.4 - stgW * 0.18, hipYaw, -sway * 1.6 + stgW * 0.12 * A.staggerDir.x);
+  // heavy idle weight shift (sentinel): slow ±4° hip roll, counter-rotated up the spine
+  const shift = S.heavy ? (1 - moving01) * Math.sin(A.t * 0.55 + e.id) * 0.07 : 0;
+  hips.position.x += shift * 0.3;
+  rig.rot('hips', leanFwd * 0.4 - stgW * 0.18, hipYaw, -sway * 1.6 + shift + stgW * 0.12 * A.staggerDir.x);
 
   // ---- upper body aim (distribute across spine/chest/neck/head)
   let aimYaw = 0, aimPitch = 0;
@@ -140,8 +143,9 @@ export function animateHumanoid(ctx, e, dt) {
   const breathe = Math.sin(A.t * (S.heavy ? 1.1 : 1.6)) * (S.heavy ? 0.02 : 0.012);
   const bodyLeanSide = lean * 0.32;                      // peek lean around high cover
   const crouchCurl = crouch * (1 - rise) * 0.22;
-  rig.rot('spine', leanFwd * 0.5 - ap * 0.2 + crouchCurl + sp.x * 0.6 + breathe - stgW * 0.25, ay * 0.25 - hipYaw * 0.8 + sp.y * 0.5, bodyLeanSide * 0.5 + sp.z * 0.5);
-  rig.rot('chest', leanFwd * 0.2 - ap * 0.3 + crouchCurl * 0.5 + sp.x * 0.4 + breathe * 0.6 - stgW * 0.2, ay * 0.3 + sp.y * 0.5, bodyLeanSide * 0.5 + sp.z * 0.5);
+  const counter = S.heavy ? sway * 1.6 * 0.55 - shift * 0.75 : 0;   // spine counters the hip roll (heavy gait)
+  rig.rot('spine', leanFwd * 0.5 - ap * 0.2 + crouchCurl + sp.x * 0.6 + breathe - stgW * 0.25, ay * 0.25 - hipYaw * 0.8 + sp.y * 0.5, bodyLeanSide * 0.5 + sp.z * 0.5 + counter);
+  rig.rot('chest', leanFwd * 0.2 - ap * 0.3 + crouchCurl * 0.5 + sp.x * 0.4 + breathe * 0.6 - stgW * 0.2, ay * 0.3 + sp.y * 0.5 - hipYaw * 0.4, bodyLeanSide * 0.5 + sp.z * 0.5 + counter * 0.4);
   const idleLook = (1 - aimW) * Math.sin(A.t * 0.37 + e.id) * 0.45 * (1 - moving01);
   rig.rot('neck', -ap * 0.25 + hd.x * 0.3 - crouchCurl * 0.5, ay * 0.2 + idleLook * 0.4 + hd.y * 0.3, -bodyLeanSide * 0.4 + hd.z * 0.3);
   rig.rot('head', -ap * 0.25 + hd.x * 0.7 - crouchCurl * 0.4 - (S.heavy ? 0.05 : 0), ay * 0.25 + idleLook * 0.6 + hd.y * 0.7, -bodyLeanSide * 0.3 + hd.z * 0.7);
@@ -262,24 +266,28 @@ function armsSentinel(ctx, e, dt, o) {
   const A = e.anim, rig = e.rig;
   const { aimW, armSwing, cyc, al, ar, fw, rt, stgW } = o;
   const g = A.gesture;
-  const heavyIdle = Math.sin(A.t * 1.1) * 0.03;
-  let lx = Math.sin(cyc) * armSwing + 0.12 + heavyIdle + al.x, rx = -Math.sin(cyc) * armSwing + 0.12 + heavyIdle + ar.x;
-  let lz = -0.18 + al.z, rz = 0.18 + ar.z, lel = 0.35, rel = 0.35;
-  if (aimW > 0.02) { lx += 0.25 * aimW; rx += 0.25 * aimW; lel += 0.35 * aimW; rel += 0.35 * aimW; lz -= 0.1 * aimW; rz += 0.1 * aimW; }
+  // per-limb phase offsets (arms lag the legs by 0.2 / 0.3 cycle) and unequal idle drift: no mirrored pose
+  const idleL = Math.sin(A.t * 1.1) * 0.03, idleR = Math.sin(A.t * 0.83 + 1.7) * 0.04;
+  let lx = Math.sin(cyc - 0.2 * Math.PI * 2) * armSwing + 0.1 + idleL + al.x, rx = -Math.sin(cyc - 0.3 * Math.PI * 2) * armSwing * 1.15 + 0.16 + idleR + ar.x;
+  let lz = -0.2 + al.z, rz = 0.15 + ar.z, lel = 0.3, rel = 0.42;
+  // guard: lead (right) fist higher and further out than the left
+  if (aimW > 0.02) { lx += 0.16 * aimW; rx += 0.34 * aimW; lel += 0.25 * aimW; rel += 0.45 * aimW; lz -= 0.06 * aimW; rz += 0.14 * aimW; }
   if (g) {
     const u = clamp(g.t / g.dur, 0, 1);
     if (g.kind === 'slam') {
-      // raise both fists overhead (0..0.62), smash down (0.62..0.72), recover
+      // wind up (0..0.62): lead (right) fist high and far back, the left lower and later, torso
+      // twisted toward the lead side; smash down (0.62..0.72) whipping the twist through; recover
       const up = smoothstep(0, 0.6, u) * (1 - smoothstep(0.62, 0.72, u));
+      const upL = smoothstep(0.12, 0.6, u) * (1 - smoothstep(0.64, 0.74, u));
       const down = smoothstep(0.62, 0.72, u) * (1 - smoothstep(0.82, 1, u));
-      lx = lerp(lx, 2.6, up); rx = lerp(rx, 2.6, up); lel = lerp(lel, 1.1, up); rel = lerp(rel, 1.1, up);
-      lz = lerp(lz, -0.35, up); rz = lerp(rz, 0.35, up);
-      lx = lerp(lx, 0.9, down); rx = lerp(rx, 0.9, down); lel = lerp(lel, 0.2, down); rel = lerp(rel, 0.2, down);
-      lz = lerp(lz, -0.05, down); rz = lerp(rz, 0.05, down);
-      rig.addRot('spine', 0.35 * down - 0.25 * up, 0, 0);
-      rig.addRot('chest', 0.25 * down - 0.2 * up, 0, 0);
-      rig.addRot('hips', 0.1 * down, 0, 0);
-      rig.update('spine');
+      rx = lerp(rx, 2.95, up); rel = lerp(rel, 1.3, up); rz = lerp(rz, 0.52, up);
+      lx = lerp(lx, 2.15, upL); lel = lerp(lel, 0.8, upL); lz = lerp(lz, -0.22, upL);
+      rx = lerp(rx, 0.75, down); rel = lerp(rel, 0.15, down); rz = lerp(rz, -0.02, down);
+      lx = lerp(lx, 1.05, down); lel = lerp(lel, 0.3, down); lz = lerp(lz, -0.1, down);
+      rig.addRot('spine', 0.35 * down - 0.25 * up, -0.16 * up + 0.12 * down, 0.05 * up);
+      rig.addRot('chest', 0.25 * down - 0.2 * up, -0.2 * up + 0.16 * down, 0.06 * up - 0.04 * down);
+      rig.addRot('hips', 0.1 * down, 0.08 * up - 0.06 * down, -0.04 * up);
+      rig.update('hips');
     } else if (g.kind === 'throw') {
       // wind the throwing arm back, hurl forward; the other arm braces
       const right = g.side > 0;
@@ -345,13 +353,16 @@ export function animateWraith(ctx, e, dt) {
   let cast = 0;
   if (g && g.kind === 'bolt') { const u = clamp(g.t / g.dur, 0, 1); cast = Math.sin(u * Math.PI); }
   const reach = Math.max(dash, aware * 0.55);
-  const wL = Math.sin(A.t * 2.2 + 0.5) * 0.12, wR = Math.sin(A.t * 2.0 + 2.1) * 0.12;
-  rig.rot('upperarm_l', 0.3 + reach * 1.25 + wL + al.x - stgW * 0.6, 0.2 * reach, -0.16 - 0.06 * reach + al.z);
-  rig.rot('forearm_l', 0.8 - reach * 0.2 + wL * 0.5, 0, 0);
-  rig.rot('hand_l', 0.3, 0, -0.2);
-  rig.rot('upperarm_r', 0.3 + Math.max(reach, cast) * 1.3 + wR + ar.x - stgW * 0.6, -0.2 * reach, 0.16 + 0.06 * reach + ar.z - 0.1 * cast);
-  rig.rot('forearm_r', 0.8 - Math.max(reach, cast) * 0.3 + wR * 0.5, 0, 0);
-  rig.rot('hand_r', 0.3 - cast * 0.6, 0, 0.2);
+  // slow asymmetric drift (±15°) on top of a faster tremor: the two arms never mirror
+  const dL = Math.sin(A.t * 0.71 + 0.5 + e.id) * 0.26, dR = Math.sin(A.t * 0.53 + 2.1 + e.id * 1.7) * 0.26;
+  const wL = Math.sin(A.t * 2.2 + 0.5) * 0.07 + dL, wR = Math.sin(A.t * 2.0 + 2.1) * 0.07 + dR;
+  const rL = Math.sin(A.t * 0.61 + 1.3) * 0.18, rR = Math.sin(A.t * 0.47 + 0.2) * 0.18;
+  rig.rot('upperarm_l', 0.25 + reach * 1.0 + wL + al.x - stgW * 0.6, 0.2 * reach + rL * 0.5, -0.2 - 0.06 * reach + al.z + rL);
+  rig.rot('forearm_l', 0.95 - reach * 0.25 + wL * 0.5, 0, 0);
+  rig.rot('hand_l', 0.45 + dL * 0.6, 0, -0.25);
+  rig.rot('upperarm_r', 0.35 + Math.max(reach * 1.35, cast * 1.3) + wR + ar.x - stgW * 0.6, -0.2 * reach - rR * 0.5, 0.14 + 0.06 * reach + ar.z - 0.1 * cast - rR);
+  rig.rot('forearm_r', 0.7 - Math.max(reach, cast) * 0.3 + wR * 0.5, 0, 0);
+  rig.rot('hand_r', 0.25 - cast * 0.6 + dR * 0.5, 0, 0.2);
   obj.updateMatrixWorld(true);
   // shader trailing offset (rest space): opposite to local velocity, plus droop
   const drift = e.shared.aiDrift.value;

@@ -33,6 +33,7 @@ export default function createAI(ctx) {
     ctx, EV, enemies, tactics, rng,
     get player() { return ctx.player; },
     tokens: new Set(),
+    heavyLeft: 2,            // time-sliced cover searches per AI tick (pickCover)
     squad: { lastKnown: V(), lastSeenT: -99, flankT: 0, orbT: -99 },
     squadCfg: SQUAD,
     lastCallout: {},
@@ -57,7 +58,7 @@ export default function createAI(ctx) {
       tag: opts.tag || null, zone: opts.zone || null,
       state: 'idle', T, tpl: inst.tpl, rig: inst.rig, inst, shared: inst.shared,
       anim: createAnimState(type), hitboxes: [],
-      aware: 0, canSee: false, seeDist: 99, losT: 0, lastKnown: position.clone(), lastSeenT: -99, lastHeardT: -99,
+      aware: 0, canSee: false, seeDist: 99, losT: (ctx.time ? ctx.time.t : 0) + (nextId % 6) * 0.0167, lastKnown: position.clone(), lastSeenT: -99, lastHeardT: -99,
       reactT: 0, mode: null, modeT: 0, phase: null, phaseT: 0, path: null, pathI: 0, pathGoal: null, stuckT: 0, stuckP: position.clone(),
       moveSpeed: 0, faceYaw: null, wantDir: null, rawSpeed: false, token: false, tokenCooldown: 0, burst: null, firstBurst: true,
       cover: null, role: 'normal', staggerT: 0, staggerDur: 1, dmgWin: [], push: V(), grounded: true,
@@ -215,12 +216,12 @@ export default function createAI(ctx) {
     const impulseV = dir.clone().multiplyScalar(clamp(amount * 0.6, 8, 40));
     if (e.lastImpulse && info.explosion) impulseV.addScaledVector(e.lastImpulse, 6);
     if (info.explosion) impulseV.y += 10;
-    const hit = { point: info.position ? info.position.clone() : null, vector: impulseV };
+    const hit = { point: info.position ? info.position.clone() : null, vector: impulseV, dir: dir.clone(), part: info.part || 'body', explosion: !!info.explosion };
     let rd = null;
     if (e.type === 'battlemage') rd = ragdollBattlemage(ctx, e, hit);
     else if (e.type === 'sentinel') {
       rd = shatterSentinel(ctx, e, hit, rng);
-      if (ctx.lighting && ctx.lighting.flash) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.7), new THREE.Color(1, 0.42, 0.12), 26, 10, 0.4);
+      if (ctx.lighting && ctx.lighting.flash) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.7), new THREE.Color(1, 0.42, 0.12), 9, 8, 0.25);
       const P = ctx.player;
       if (P && P.addShake) P.addShake(clamp(0.5 - P.position.distanceTo(e.position) * 0.03, 0.05, 0.4));
     } else if (ctx.lighting && ctx.lighting.flash) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.4), new THREE.Color(0.55, 0.75, 1), 10, 7, 0.3);
@@ -284,7 +285,7 @@ export default function createAI(ctx) {
     // the most frontal mage holding cover becomes the flanker
     let best = null, bestA = Infinity;
     for (const e of mages) {
-      if (e.mode !== 'cover' || t - e.modeT < 2.5) continue;
+      if (e.mode !== 'cover' || t - e.modeT < 1.2) continue;
       const a = tactics.angleOffFacing(ctx.player, e.position);
       if (a < bestA) { bestA = a; best = e; }
     }
@@ -366,6 +367,7 @@ export default function createAI(ctx) {
       const t0 = new Event('t').timeStamp;
       const t = ctx.time.t;
       const live = ctx.flags.ai;
+      S.heavyLeft = 2;
       if (live) updateRoles(t);
       for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];

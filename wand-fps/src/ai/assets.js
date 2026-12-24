@@ -16,21 +16,32 @@ function quality(ctx) {
   return ctx.mode === 'playtest' ? 0.125 : 1;
 }
 
+/**
+ * Readability rim per faction (rgb HDR, fresnel power): cold teal for the
+ * Covenant mages, ember for the corrupted statues, pale blue for the wraith's
+ * solid parts. Scaled up with distance in the shader (kit/shader.js).
+ */
+const RIM = {
+  mage: [0.075, 0.2, 0.22, 2.6],
+  sentinel: [0.3, 0.11, 0.025, 2.8],
+  wraith: [0.2, 0.32, 0.55, 2.5],
+};
+
 /** Material specs per type and slot. */
 function materialSpecs(ctx, tex) {
   const stone = ctx.materials && ctx.materials.textureSet && ctx.materials.textureSet('stone_statue');
   const stoneSet = stone ? { t0: stone.t0, t1: stone.t1 } : tex.metal;
   return {
     battlemage: {
-      cloth: { name: 'mage-cloth', set: tex.cloth, mask: tex.mask, tile: 0.24, maskTile: 1.4, normal: 0.6, gain: 2, emis: [1.2, 3.2, 0.6], glow: [1, 0.6, 0.4, 0.2], dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12] },
-      leather: { name: 'mage-leather', set: tex.leather, mask: tex.mask, tile: 0.35, maskTile: 1.4, normal: 1, gain: 2, dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12] },
-      metal: { name: 'mage-metal', set: tex.metal, mask: tex.mask, tile: 0.4, maskTile: 1.4, normal: 0.8, gain: 2, dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12] },
+      cloth: { name: 'mage-cloth', set: tex.cloth, mask: tex.mask, tile: 0.24, maskTile: 1.4, normal: 0.6, gain: 2, emis: [1.2, 3.2, 0.6], glow: [1, 0.6, 0.4, 0.2], dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12], rim: RIM.mage },
+      leather: { name: 'mage-leather', set: tex.leather, mask: tex.mask, tile: 0.35, maskTile: 1.4, normal: 1, gain: 2, dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12], rim: RIM.mage },
+      metal: { name: 'mage-metal', set: tex.metal, mask: tex.mask, tile: 0.4, maskTile: 1.4, normal: 0.8, gain: 2, dissolveCol: [3.2, 1.1, 0.3], flashCol: [0.5, 0.25, 0.12], rim: RIM.mage },
     },
     sentinel: {
-      stone: { name: 'sentinel-stone', set: stoneSet, mask: tex.mask, tile: 1.1, maskTile: 1.25, normal: 1.25, gain: 1, emis: [3.6, 1.05, 0.22], glow: [1, 0.85, 0.65, 0.35], dissolveCol: [4.5, 1.5, 0.3], flashCol: [0.6, 0.25, 0.08] },
+      stone: { name: 'sentinel-stone', set: stoneSet, mask: tex.mask, tile: 1.1, maskTile: 1.25, normal: 1.25, gain: 1, emis: [3.6, 1.05, 0.22], glow: [1, 0.85, 0.65, 0.35], dissolveCol: [4.5, 1.5, 0.3], flashCol: [0.6, 0.25, 0.08], rim: RIM.sentinel },
     },
     wraith: {
-      bone: { name: 'wraith-bone', set: tex.metal, mask: tex.mask, tile: 0.3, maskTile: 1.2, normal: 0.6, gain: 2, dissolveCol: [0.8, 1.3, 2.6], flashCol: [0.3, 0.45, 0.8] },
+      bone: { name: 'wraith-bone', set: tex.metal, mask: tex.mask, tile: 0.3, maskTile: 1.2, normal: 0.6, gain: 2, dissolveCol: [0.8, 1.3, 2.6], flashCol: [0.3, 0.45, 0.8], rim: RIM.wraith },
       ghost: { name: 'wraith-ghost', ghost: true, set: tex.cloth, mask: tex.mask, tile: 0.7, maskTile: 1.1, normal: 0.5, gain: 2, rim: [0.26, 0.48, 1.0], ghostParams: [0.6, 1.1, 0.85, 0.75], dissolveCol: [0.8, 1.3, 2.6] },
     },
   };

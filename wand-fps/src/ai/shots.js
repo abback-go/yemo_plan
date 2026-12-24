@@ -123,10 +123,11 @@ export default [
       snapMood(ctx);
       const P = ctx.player;
       P.teleport(v3(-3, 0, 19), 0, -0.05);
-      const m = v3(-4.6, 0, 12.5), st = v3(-0.6, 0, 11);
+      // both on open flagstones west of the fountain (basin r 3.4 m around (0, 12)) so the fall and the shatter read
+      const m = v3(-3.6, 0, 14.6), st = v3(-6.8, 0, 12.0);
       SEQ = { mage: ctx.ai.spawn('battlemage', m, { yaw: yawFace(m, P.position), tag: 'seq' }), sent: ctx.ai.spawn('sentinel', st, { yaw: yawFace(st, P.position) - 0.4, tag: 'seq' }) };
       ctx.ai.pose(SEQ.mage, { aim: P.eye.clone(), crouch: 0.1 });
-      lookAt(ctx, v3(-2.6, 1.0, 11.5));
+      lookAt(ctx, v3(-4.7, 1.0, 13.3));
     },
     script(tick, s, ctx) {
       s.clear();
