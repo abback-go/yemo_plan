@@ -1,0 +1,238 @@
+{
+ "item": "vfx",
+ "lane": "S",
+ "rounds": [
+  {
+   "round": 1,
+   "newScore": 5,
+   "oldScore": null,
+   "pref": "single",
+   "wowed": false,
+   "defects": [
+    2,
+    6,
+    6
+   ],
+   "checklistFail": 5,
+   "checklistTotal": 10,
+   "referencesMissing": false,
+   "verdict": "AAA 기준으로 보면 이 VFX는 '종류는 많은데 하나도 물리적으로 존재하지 않는' 상태다. 착탄 섬광은 벽을 전혀 비추지 못하고(주변 벽 휘도 변화 0.7), 화면 절반을 덮는 충격파도 바닥을 +4 휘도밖에 밝히지 못해서, 모든 이펙트가 장면 위에 붙인 스티커처럼 보인다. 화로 불꽃은 정지한 주황 원뿔 3개라서 CoD 화염 레퍼런스와 비교할 수준조차 안 되고, 불씨·연기·열 왜곡이 전부 없다. 투사체 궤적은 620px 길이 내내 폭과 밝기가 같은 흰 레이저 선이고, 화염 그을음 데칼은 바닥보다 4배 밝게 빛나는 노란 페인트다. 결계는 고딕 마법학교에 어울리지 않는 SF 헥스 그리드 방패이고, 충격파 돔은 무지개 비눗방울로 보인다. 색상별 주문 식별성, 결계 파편 분해, 충격파 잔류 연기 확산은 살릴 만하지만, 지금은 잘 정돈된 인디 프로토타입 수준(5/10)이다. 다음 라운드의 1순위는 조명 연동(섬광 라이트), 화로 화염 교체, 착탄 2차 요소(먼지·파편)다."
+  }
+ ],
+ "latestCritic": {
+  "round": 1,
+  "preferred": "single",
+  "scoreA": 5,
+  "scoreB": 0,
+  "wowed": false,
+  "verdict": "AAA 기준으로 보면 이 VFX는 '종류는 많은데 하나도 물리적으로 존재하지 않는' 상태다. 착탄 섬광은 벽을 전혀 비추지 못하고(주변 벽 휘도 변화 0.7), 화면 절반을 덮는 충격파도 바닥을 +4 휘도밖에 밝히지 못해서, 모든 이펙트가 장면 위에 붙인 스티커처럼 보인다. 화로 불꽃은 정지한 주황 원뿔 3개라서 CoD 화염 레퍼런스와 비교할 수준조차 안 되고, 불씨·연기·열 왜곡이 전부 없다. 투사체 궤적은 620px 길이 내내 폭과 밝기가 같은 흰 레이저 선이고, 화염 그을음 데칼은 바닥보다 4배 밝게 빛나는 노란 페인트다. 결계는 고딕 마법학교에 어울리지 않는 SF 헥스 그리드 방패이고, 충격파 돔은 무지개 비눗방울로 보인다. 색상별 주문 식별성, 결계 파편 분해, 충격파 잔류 연기 확산은 살릴 만하지만, 지금은 잘 정돈된 인디 프로토타입 수준(5/10)이다. 다음 라운드의 1순위는 조명 연동(섬광 라이트), 화로 화염 교체, 착탄 2차 요소(먼지·파편)다.",
+  "defects": [
+   {
+    "shot": "vfx_impacts / vfx_shockwave_seq",
+    "defect": "VFX do not light the world. Wall-impact flashes are near-white sprites that leave the stone around them unchanged, and the large shockwave blast barely lifts the scene, so every effect looks pasted on top of the frame.",
+    "measurement": "Impacts: wall region around left flash (1280-space x80-320, y160-320) mean L 76.3 / 76.0 / 75.4 / 75.6 across the 4 frames, so the flash adds only 0.7 L. Shockwave: foreground floor (x200-1080, y580-680) peaks at 62.8 against a baseline of 57-59 (+4 L); left wall goes from 62.9 to 64.1 (+1.2 L) during the white blast frame, which covers about 40% of frame width. Only the central floor impact pulses light (+32 L on frame 0).",
+    "severity": "critical",
+    "suggestion": "In src/vfx, give every impact and explosion a pooled transient point light (or flash-pool entry). Use a 0-to-peak attack of ≤16 ms and exponential decay τ≈80-150 ms, colour taken from the spell tint, radius 3-5 m for bolts and 8-12 m with 3x intensity for the shockwave. Aim for at least +25 L on walls within 2 m of a hit. Cap at 4-6 concurrent lights by priority/distance."
+   },
+   {
+    "shot": "all shots (braziers, e.g. vfx_shockwave_seq right brazier ~x1150-1210,y300-340)",
+    "defect": "Brazier fire is three static, opaque orange cones with a hard sawtooth silhouette. There are no flicker sprites, embers, smoke or heat haze. This is the only fire in the item and it reads as programmer art next to the CoD fire reference.",
+    "measurement": "3 cones, each about 15-20 px wide by 30-40 px tall (1280 space). Silhouette is identical across all 4-6 frames of every sequence. 0 ember particles and 0 smoke sprites are visible above any of the 6+ braziers in frame.",
+    "severity": "critical",
+    "suggestion": "Spawn an ambient fire emitter at each brazier anchor from src/vfx. Use 2-3 camera-facing flame quads with a canvas-generated FBM flame mask scrolled upward (UV pan of 1-1.5 units/s plus a distortion noise). Make the core additive (white-yellow) and the outer layer alpha (orange-red). Add 6-12 embers/s rising on curl noise with 0.8-1.6 s life and a motion-stretched length, a thin alpha-blended grey smoke column, and a small heat-haze distortion quad. Fade out the existing cone geometry."
+   },
+   {
+    "shot": "vfx_impacts frame 1 (left wall flash ~x432,y234)",
+    "defect": "The impact flash is a flat-topped disc with a hard edge, like a white sticker. There is no hot core, no falloff and no shape language specific to the spell.",
+    "measurement": "Luminance plateau 238-253 across about 60 px (1280 space). It drops to L 166 within about 10 px of the edge. About 3,200 px (1280 space) are above L 230 for a single bolt impact.",
+    "severity": "major",
+    "suggestion": "Replace with a core texture of 8-12 px that has exponential falloff (I = exp(-r²/σ²) plus a 1/r halo) and a 2-3 frame life (~50 ms). Add 4-6 thin star streaks with random rotation, then hand off to spell-specific secondary elements. Scale size with distance so far hits keep a peak but not a 60 px plateau."
+   },
+   {
+    "shot": "vfx_impacts frames 0-2",
+    "defect": "Impacts on stone have no physical secondary elements: no dust puff, chips or debris. The frost impact uses about 6 outline-only polyhedra that read as wireframe dice.",
+    "measurement": "Frost shards at about x850-940, y120-230 (1280 space), each 15-20 px, shown as white edge outlines with transparent faces. Dust or debris count is 0 at all 5 impact sites. Floor frost splats are 3 identical white puff discs, about 50x25 px each.",
+    "severity": "major",
+    "suggestion": "Add a lit stone-dust puff per impact: alpha-blended, grey-brown, 0.5-1.2 m, rising and expanding, 600-1200 ms life, normal-mapped from a procedural noise sprite so it picks up moon and fire light. Add 8-20 tiny instanced chip meshes with gravity, one bounce and 1-2 s life. For frost, use solid ice-shard meshes with a fresnel gradient and an internal tint instead of edge outlines, and vary splat shape per instance."
+   },
+   {
+    "shot": "vfx_projectiles A (blue lance, x0-620,y348-416)",
+    "defect": "Projectile trails are straight laser lines with constant width and brightness along their whole length. There is no taper, decay, turbulence or core/edge colour separation.",
+    "measurement": "Peak L at the tail end (x≈40) is 228, against 246 at the head (x≈600), so only 7% decay over about 620 px. Width is about 4-8 px along the whole length. The gold bolts (x0-440, y170-350) show the same uniform lines.",
+    "severity": "major",
+    "suggestion": "Ribbon: taper width from 1.0 at the head to 0 at the tail. Decay alpha and intensity by age, exponential with τ≈80-120 ms. Erode the UVs with scrolling noise so the tail breaks into wisps. Add a small curl-noise lateral offset to older vertices, and use a white-hot core with a spell-tinted edge via a two-channel gradient."
+   },
+   {
+    "shot": "vfx_ward frames 0-3",
+    "defect": "The ward is a generic sci-fi hexagon energy shield, a genre mismatch with a moonlit gothic wizard school. It also covers nearly the whole view and washes out targets.",
+    "measurement": "Dome spans about x110-1170 and y50-720 (≈83% width by 93% height). It has uniform hex cells of about 75 px with 2-3 px lines and a constant ~25 px gold fresnel rim. Mean frame luminance is 89.5-94.4 with the ward up versus 71.9 on the shatter frame (+25-31%). Cast frame 0 has 326 clipped px (0.14%).",
+    "severity": "major",
+    "suggestion": "Replace the hex lattice with procedural arcane tracery (concentric rune bands plus Voronoi-cracked or gothic-arch line patterns) modulated by a low-frequency noise mask. Make it visible mainly at the fresnel rim and as a local reveal ripple around hit points (radius 0.6-1 m, 300 ms). Keep central opacity at ≤8-10% so frame luminance rises by ≤10%. Keep the shatter but break into irregular tracery shards rather than hex tiles."
+   },
+   {
+    "shot": "vfx_decals (fire scorch x790-895,y485-570; lightning x440-645,y195-280)",
+    "defect": "Scorch decals glow brighter than the stone instead of charring it. The fire scorch reads as a yellow paint splat and the lightning scorch as a glowing gold starburst.",
+    "measurement": "Fire scorch mean RGB (159,136,112), p95 L 241, against surrounding floor L ≈50-60. Lightning scorch p95 L 228. Neither has a dark char base (no pixel below the floor tone inside the decal footprint).",
+    "severity": "major",
+    "suggestion": "Build the decal as a multiply soot base (target L 15-25, increased roughness) with an irregular FBM edge. Add a thin emissive ember rim that cools from yellow to dull red to off over 2-4 s. For lightning, use dark Lichtenberg burn lines with a glow only in the first ~300 ms, then let the decal persist as dark burn marks."
+   },
+   {
+    "shot": "vfx_shockwave_seq frames 3-4 (dome ~x474-786,y314-440; blast ~x360-900,y330-500)",
+    "defect": "The shockwave dome has a soap-bubble thin-film rainbow fringe, and the blast volume is pure white with no fire, dust or debris. It reads as a bubble, not a force blast.",
+    "measurement": "Saturated rainbow fringes (R/G/B/magenta) run along the dome rim and horizontal 'wings' about 300 px wide. The blast disc is uniformly near-white (p99 frame L 221) with 0 dark smoke, 0 debris and 0 ground-dust elements. Environment light response is +1 to +6 L only (see defect 1).",
+    "severity": "major",
+    "suggestion": "Remove the thin-film iridescence (or limit chromatic offset to ≤1 px). Use a clean refraction ring that expands at 15-25 m/s with a bright leading edge. Add a floor-hugging dust ring (lit, grey-blue, 2-4 m radius, 1-1.5 s) and radial debris streaks, and pair it with the explosion light from defect 1."
+   },
+   {
+    "shot": "vfx_blink_seq frames 0-1",
+    "defect": "Blink speed lines are rigid, full-intensity white strokes that read as an anime overlay. A horizontal wavy refraction band across the floor looks like a rendering glitch.",
+    "measurement": "About 12-16 lines, each about 6 px wide (1280 space), at L 215-229 on a background of 64-95 with constant intensity along their length. One sky streak runs x520-600 by y0-210. The wavy refraction band sits at y≈470-520 across x300-1000 with chromatic fringes.",
+    "severity": "minor",
+    "suggestion": "Make the lines 1-2 px with an alpha gradient (transparent at both ends, peak at 60% of the length), cap brightness at about L 150 and keep life at ≤120 ms. Drive the distortion radially from the screen centre or the destination point rather than as a horizontal band, and drop the RGB split."
+   },
+   {
+    "shot": "vfx_blink_seq frame 0 (departure glyph x530-750,y580-700)",
+    "defect": "The departure glyph renders as an opaque, lit, near-white 3D medallion instead of light-emitting inscribed lines.",
+    "measurement": "Solid white disc about 220x120 px with shaded relief and a gold halo. The interior area is filled rather than line-only.",
+    "severity": "minor",
+    "suggestion": "Render it as additive emissive line-art only (stroke width 2-3 px at this distance), with intensity falloff from the centre and a fade-in that draws outward from the centre over 100-150 ms. No lit geometry."
+   },
+   {
+    "shot": "vfx_ward rim, vfx_projectiles orbit glyphs, vfx_decals rune circle",
+    "defect": "Rune glyphs read as random Latin letters and numerals (shapes like '24', '3', 'E', 'F', 'T'), which breaks the arcane read and looks like damage numbers near projectiles.",
+    "measurement": "Projectile glyph sprites about 20-30 px near the frost orb (~x760-880, y390-470). The ward rim holds about 14 glyphs of 30-40 px each. The rune circle at x605-730, y418-510 holds about 8 glyphs.",
+    "severity": "minor",
+    "suggestion": "Generate glyphs from a constrained stroke grammar (an arc plus a vertical stem plus a dot/hook, with consistent stroke weight and baseline). Reject candidates whose silhouette matches a Latin/Arabic numeral template, and use the same alphabet in every effect."
+   },
+   {
+    "shot": "vfx_projectiles (frost orb ~x770-850,y400-470 in A)",
+    "defect": "The frost projectile is a transparent glass/soap bubble with a thin rim. It lacks a dense crystalline core and an icy trail.",
+    "measurement": "Sphere about 75 px across in 1280 space. Interior is about 70-80% transparent with a 2-3 px rim. The trail is a short wisp of about 6 sparkles.",
+    "severity": "minor",
+    "suggestion": "Use a bright faceted ice core (a small icosahedron with fresnel and an internal gradient) inside a soft cold mist shell, with 4-8 orbiting micro-shards and a frost-mist ribbon that leaves falling ice glitter."
+   },
+   {
+    "shot": "vfx_decals spiral (x735-930,y245-335)",
+    "defect": "The spiral decal is a perfect vector spiral with uniform line width and glow, so it reads as a UI graphic projected on the floor.",
+    "measurement": "3.5 turns, constant stroke of about 6 px, constant brightness (p95 L 213), zero breakup along the stroke.",
+    "severity": "minor",
+    "suggestion": "Modulate stroke width and intensity with FBM along the arc length, add frost or crack growth branching off the stroke, and let the decal fade non-uniformly (noise-threshold dissolve)."
+   },
+   {
+    "shot": "vfx_shockwave_seq frame 5 (smoke ~x350-1000,y250-450)",
+    "defect": "Residual smoke is a uniform pale grey-white fog with no self-shadowing, no dark core and no lighting from the nearby braziers.",
+    "measurement": "Smoke spans about 50% of frame width at a near-constant L of about 150-190. There is no warm tint on the sides facing the braziers at x100 and x1180, and no internal density variation beyond soft blur.",
+    "severity": "minor",
+    "suggestion": "Use normal-mapped or 6-way-lit procedural smoke sprites lit by the moon direction and the lighting grid. Darken density-weighted cores, vary colour per particle (±8% value) and add slow curl-noise rotation."
+   }
+  ],
+  "strengths": [
+   "Every spell has a distinct, readable colour identity at distance: blue lance, gold bolts, orange fireball, green orb, frost orb. This is good for combat readability.",
+   "The ward shatter into flying panels is a strong concept with a satisfying silhouette. Keep the beat and change only the pattern language.",
+   "The shockwave aftermath smoke spreading low along the corridor has believable volume and lateral spread.",
+   "The central floor impact already pulses light (+32 L on the floor around it), which shows the dynamic light path works and only needs to be applied to every impact.",
+   "The frost floor decal (feathery white star, x1010-1160, y400-490) is restrained and not over-emissive. Use it as the model for the other decals.",
+   "Bloom discipline: clipped pixels are ≤0.14% in every frame, and the image never blows out.",
+   "The blink arrival particle column plus floor glyph clearly telegraphs the destination point.",
+   "Performance hygiene: 0 late shader compiles in all 6 shots and 118-146 draw calls."
+  ],
+  "references": [
+   {
+    "shot": "vfx_impacts",
+    "reference": "cod_night_fire_soldier__1000058036.jpg",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "The reference has hundreds of motion-streaked embers of varied size and brightness, layered flame with internal structure, smoke, and strong warm light that wraps the environment and the character. Our impacts are 60 px flat white discs with zero light on the wall (ΔL 0.7) and no dust, debris or smoke."
+   },
+   {
+    "shot": "vfx_projectiles",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 5,
+    "refScore": 9,
+    "gap": "The reference wand glow is a tiny hot core with a soft, wide, warm halo that is physically integrated and lights the nearby surfaces subtly. Our projectiles are constant-intensity laser ribbons (tail L 228 against head L 246) and a glass-bubble frost orb, with no taper, turbulence or environment light."
+   },
+   {
+    "shot": "vfx_decals",
+    "reference": "cod_night_fire_soldier__1000058036.jpg",
+    "ourScore": 4.5,
+    "refScore": 9,
+    "gap": "The reference fire leaves dark, charred surfaces with hot ember edges. Our scorches are emissive yellow splats (p95 L 241, brighter than the stone at ~55) and vector-clean rune and spiral graphics with no wear or breakup."
+   },
+   {
+    "shot": "vfx_shockwave_seq",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 5,
+    "refScore": 9,
+    "gap": "The reference has lit ground dust kicked up at the creature's feet, sitting inside the volumetric light. Our blast is a white rainbow-fringed bubble and a flat white disc, with only +4 L on the floor, no debris and an evenly lit smoke volume."
+   },
+   {
+    "shot": "vfx_ward",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 5.5,
+    "refScore": 9,
+    "gap": "The reference's magic is subtle and lets the dungeon's material and lighting detail stay readable. Our ward is a sci-fi hex lattice covering about 83% by 93% of the frame that lifts frame luminance by 25-31% and flattens the material detail behind it."
+   },
+   {
+    "shot": "vfx_blink_seq",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 5,
+    "refScore": 9,
+    "gap": "The reference keeps effects physically grounded with soft falloff. Our blink uses hard 6 px white speed lines at L 220+, a glitch-like horizontal RGB ripple band, and an opaque lit medallion glyph instead of emissive line-work."
+   }
+  ],
+  "referencesMissing": false,
+  "checklist": [
+   {
+    "check": "Capture completed for all vfx shots without errors",
+    "pass": true,
+    "evidence": "review.mjs JSON: errors=[]. 6 singles (vfx_blink_seq, vfx_decals, vfx_impacts, vfx_projectiles, vfx_shockwave_seq, vfx_ward)."
+   },
+   {
+    "check": "No late shader compiles (hitch-free first use of effects)",
+    "pass": true,
+    "evidence": "lateProgramCompiles=0 and programs=50 in all 6 shots."
+   },
+   {
+    "check": "Draw-call budget reasonable with heavy VFX on screen",
+    "pass": true,
+    "evidence": "calls 118-146, tris 858k-926k."
+   },
+   {
+    "check": "Bloom/HDR does not clip large frame areas",
+    "pass": true,
+    "evidence": "Max clipped (min channel ≥250) is 326 px at half-res (0.14%), in vfx_ward frame 0. All other frames are ≤0.03%."
+   },
+   {
+    "check": "Impact flashes illuminate nearby geometry",
+    "pass": false,
+    "evidence": "Wall region around the left wall flash: mean L 76.3→75.6 across the frames (Δ0.7). Only the central floor impact lights the floor (+32 L)."
+   },
+   {
+    "check": "Explosion/shockwave lights the environment",
+    "pass": false,
+    "evidence": "Foreground floor +4 L, left wall +1.2 L, right wall +1.3 L at peak blast compared with baseline."
+   },
+   {
+    "check": "Fire VFX has embers/smoke/animated flame",
+    "pass": false,
+    "evidence": "Brazier flames are 3 static cones per brazier with 0 embers and 0 smoke in every shot."
+   },
+   {
+    "check": "Projectile trails taper/fade over length",
+    "pass": false,
+    "evidence": "Blue lance peak L 228 at the tail and 246 at the head over ~620 px, with width roughly constant at 4-8 px."
+   },
+   {
+    "check": "Scorch decals darken the surface (char) rather than glow",
+    "pass": false,
+    "evidence": "Fire scorch p95 L 241 and lightning scorch p95 L 228, against floor L ≈50-60."
+   },
+   {
+    "check": "Spell types visually distinguishable by colour/shape",
+    "pass": true,
+    "evidence": "vfx_projectiles shows 5 distinct hues and shapes (blue lance, gold bolts, orange fireball, green orb, frost orb)."
+   }
+  ],
+  "captureNotes": "All 6 shots were captured as singles; there were no A/B pairs this round, so preferred='single'. Contact sheets are half-res (640x360 per frame, 6 px gutters). Coordinates from the sheets were scaled 2x into 1280x720 space, and vfx_decals is native 1280x720. The worktree /home/user/wt/crit-vfx-r1 was created, used and removed cleanly. Capture times were 74-125 s per shot with --jobs 2. Brazier flames may be partly owned by props, but they are the only fire VFX visible and were judged here under the fire reference."
+ }
+}
