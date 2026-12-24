@@ -56,6 +56,11 @@ export function createHand(ctx, rng) {
         const u = jerk(stroke.t / stroke.T), d = u - stroke.done; stroke.done = u;
         dy += stroke.y * d; dp += stroke.p * d;
         if (stroke.t >= stroke.T) { stroke = null; rest = rng.float(0.05, 0.11) - 0.03 * precise; }
+        else if (now && stroke.t > 0.07) {
+          // he has just stepped past him: the stroke under way was for where he stood, so begin the turn now
+          const ey = wrapA(now.yaw + pv[0] * LAG * dt - P.yaw - stroke.y * (1 - u)), ep = now.pitch - P.pitch;
+          if (Math.abs(ey) > 32 * DEG) newStroke(wrapA(ey + stroke.y * (1 - u)), ep);
+        }
       } else if (goal) {
         rest -= dt;
         if (now && rest <= 0) {

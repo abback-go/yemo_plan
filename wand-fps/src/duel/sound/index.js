@@ -57,6 +57,8 @@ export function createSound(ctx, duel) {
   const foePos = () => { const e = duel.foe.enemy; return e ? { x: e.position.x, y: e.position.y + 1.4, z: e.position.z } : null; };
 
   // ------------------------------------------------------------------ what the player does
+  /** Loudness of a blow inside the combo, against the same sound alone. */
+  const COMBO = { slash1: 0.75, slash2: 0.68, thrust: 0.55 };
   const LANCE = new Set(['lance_aim', 'lance_fire']);
   function onAction(p) {
     if (p.id !== 'lance_aim') { stop('charge', 0.05); stop('ready', 0.06); }
@@ -89,7 +91,9 @@ export function createSound(ctx, duel) {
     if (p.id === 'dash') { cue('duel_hit_dash', { pan: side(at) * 0.7, pitch: j(0.03) }); duck(3, 0.05, 0.3); return; }
     if (p.ranged) { cue('duel_hit_light', { position: at, volume: 0.85 + 0.2 * s, pitch: (p.id === 'thrust' ? 0.9 : 1) * j(0.03) }); duck(4, 0.08, 0.4); return; }
     const name = p.id === 'thrust' ? 'duel_hit_thrust' : p.id === 'slash2' ? 'duel_hit_heavy' : 'duel_hit';
-    cue(name, { pan: side(at) * 0.45, pitch: j(0.025) * (p.weak ? 1.04 : 1), volume: (p.weak ? 1.08 : 1) * (p.killed ? 1.1 : 1) });
+    // a hundred blows a fight: the ordinary ones leave room above them for the answer to a parry and for the last one
+    const v = p.killed ? 1.1 : p.variant === 'riposte' ? 1 : COMBO[p.id] || 0.8;
+    cue(name, { pan: side(at) * 0.45, pitch: j(0.025) * (p.weak ? 1.04 : 1), volume: v * (p.weak ? 1.08 : 1) });
     duck(p.id === 'thrust' ? 8 : 5, 0.09, 0.45);
   }
   /** Steel on his stone blade: the ring of ours, the weight of his. */
