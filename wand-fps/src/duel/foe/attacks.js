@@ -164,13 +164,13 @@ export function createAttacks(B) {
 
   /** Second part of the dash: the ground between them, then the cut. */
   function travel() {
-    const A = ATTACKS.dash, brake = 0.27, stop = 1.72, slide = 2.1, d = dist();
+    const A = ATTACKS.dash, brake = 0.27, stop = 1.9, slide = 2.1, d = dist();
     // fast enough to be there within `reach`, never slower than the dash speed
     const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead), A.speed, A.top);
     let done = false;
     const cap = A.reach - lead - 0.01;
     body.run({
-      id: 'dash_run', pose: (t, out) => chargePose(body.feet.phase, t, out), dur: 1, coast: true, accel: 260, blend: 0.08, turn: 2, onEnd: () => cut(v),
+      id: 'dash_run', pose: (t, out) => chargePose(body.feet.phase, t, out), dur: 1, coast: true, haste: 0.6, accel: 260, blend: 0.08, turn: 2, onEnd: () => cut(v),
       every(act) {
         const h = heading(); body.drive(h.x * v, h.z * v);
         if (!done && (dist() <= stop + Math.min(slide, v * brake * 0.5) || act.t >= cap)) { done = true; cut(v); }
@@ -178,7 +178,7 @@ export function createAttacks(B) {
     });
     const h = heading(); const v0 = v * lerp(0.55, 0.8, smoothstep(8.5, 13, d)); body.vel.set(h.x * v0, 0, h.z * v0); body.drive(h.x * v, h.z * v);
     function cut(speed) {
-      const c = heading(), D = Math.min(slide, speed * brake * 0.5, Math.max(0.4, dist() - 1.35));
+      const c = heading(), D = Math.min(slide, speed * brake * 0.5, Math.max(0.3, dist() - 1.85));
       body.run({
         id: 'dash_slash', clip: DASH_SLASH, dur: DASH_SLASH.dur, blend: 0.07, free: 0.62, turn: 2,
         steps: [{ t: 0, foot: 0, dur: 0.145, at: { r: -0.3, f: 0.64, yaw: 0.05 }, lift: 0.12 }, { t: 0.05, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.12, yaw: -0.75 }, lift: 0.12 }, { t: 0.32, foot: 0, dur: 0.16, at: { r: -0.4, f: 0.4, yaw: 0.2 }, lift: 0.08 }],
@@ -275,7 +275,8 @@ export function createAttacks(B) {
       S.glow = g; front(s, g); skin.front(1, -1, 0); skin.front(2, 0.45 * u, 0.5 * u); skin.base(0.42, 1 + 0.7 * u);
       const q = clamp(s, 0, 1);
       const L = V().copy(q < 0.4 ? B.sockets.elbowR : B.blade.a).lerp(B.blade.b, q < 0.4 ? 0 : (q - 0.4) / 0.6);
-      light(L, telling ? 1.5 + 4.5 * u : 6);
+      if (telling && u > 0.12) beam.spark(L, 0.16 + 0.3 * u * u, 0.35 + 0.9 * u * u); else beam.spark(null);
+      light(L, telling ? 1.5 + 3.5 * u : 1.8);              // in the blow it swings past the player's face: the vein is light enough
     } else if (id === 'shards') {
       const u = clamp(t / 0.3, 0, 1), rest = 1 - smoothstep(0.95, 1.1, t);
       S.glow = 1.1 * rest; skin.front(1, lerp(0, 1.1, u), 1.2 * rest); front(-1, 0); skin.front(2, 0.4 * u, 0.4); skin.base(0.4, 0.9);

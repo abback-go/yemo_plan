@@ -43,7 +43,7 @@ export class Feet {
   step(i, dur, at, lift = 0.12) { this.lift(i, dur, lift, at); }
 
   /**
-   * B: { x, y, z, yaw, vx, vz (wished travel), pace (real speed), home, script (true: no steps of its own), predict(tau, out) -> { x, z, yaw } }
+   * B: { haste (stride period factor, < 1 = quicker), x, y, z, yaw, vx, vz (wished travel), pace (real speed), home, script (true: no steps of its own), predict(tau, out) -> { x, z, yaw } }
    */
   update(dt, B) {
     const { f } = this, speed = Math.hypot(B.vx, B.vz), cy = Math.cos(B.yaw), sy = Math.sin(B.yaw);
@@ -51,7 +51,7 @@ export class Feet {
     this.landed.length = 0; this.bx = B.x; this.by = B.y; this.bz = B.z;
     // sideways the legs can span less before they cross
     const side = speed > 0.05 ? Math.abs((B.vx * cy - B.vz * sy) / speed) : 0;
-    let [T, duty] = gaitAt(speed); T *= 1 - 0.3 * side * (1 - run);
+    let [T, duty] = gaitAt(speed); T *= (1 - 0.3 * side * (1 - run)) * (B.haste || 1);
     const gait = !B.script && speed > (this.moving ? 0.3 : 0.55);
     if (gait && !this.moving) {
       // the foot that is already behind the movement goes first

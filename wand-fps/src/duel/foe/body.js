@@ -160,7 +160,7 @@ export function createBody(ctx, e, skin) {
       pose(act ? act.t : 0, now, 0); pose(act ? act.t + Math.max(dt, 1e-4) : 0, next, Math.max(dt, 1e-4));
       const shown = blend.step(now, next, Math.max(dt, 1e-7));
       // ---- feet
-      const landed = feet.update(dt, { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.yaw, vx: scripted ? 0 : vel.x, vz: scripted ? 0 : vel.z, pace: Math.hypot(vx, vz), home: S.home || HOME.guard, script: !!scripted && act.t < (act.free === undefined ? 1e9 : act.free), predict });
+      const landed = feet.update(dt, { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.yaw, vx: scripted ? 0 : vel.x, vz: scripted ? 0 : vel.z, pace: Math.hypot(vx, vz), haste: act && act.haste, home: S.home || HOME.guard, script: !!scripted && act.t < (act.free === undefined ? 1e9 : act.free), predict });
       for (const i of landed) { const f = feet.f[i], w = scripted ? 0.75 : clamp(0.25 + sp / 9, 0.25, 1); dip.kick(-0.35 * w); if (api.onStep) api.onStep(f, w, i); }
       // ---- layers
       for (const n of ['hip', 'hipR', 'sp', 'ch', 'hd', 'armR', 'armL', 'bladeR']) add[n].set(0, 0, 0);

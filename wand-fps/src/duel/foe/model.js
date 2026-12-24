@@ -235,7 +235,7 @@ export function buildFoeModel(old) {
     if (part === 'upperarm' && my > 1.73 && !flat) to = 'pauld_' + side;
     if (part === 'forearm' && my < 1.27) to = 'twist_' + side;
     nb[i] = tpl.index.get(to);
-    let gain = REGION[part] || 0.4, code = 0, s = 0;
+    let gain = to.startsWith('pauld') ? 0.2 : REGION[part] || 0.4, code = 0, s = 0;
     if (part === 'upperarm') { s = Math.max(0, (1.96 - y)) / ROUTE.total; code = side === 'r' ? 1 : 2; if (code === 2) s *= ROUTE.total / 1.36; }
     if (part === 'forearm') { s = (ROUTE.upper + (1.38 - y)) / (side === 'r' ? ROUTE.total : 1.36); code = side === 'r' ? 1 : 2; }
     if (part === 'chest') { s = Math.min(1, Math.hypot(pos[i * 3], y - 1.76, (pos[i * 3 + 2] + 0.36) * 0.6) / 0.6); code = 3; }

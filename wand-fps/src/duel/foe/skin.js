@@ -55,7 +55,7 @@ float foeVein = 0.0;
 			band = gn * exp( - b * b );
 		}
 		bool blade = vFoe.y < 5.0;
-		float lvl = vFoe.z * ( blade ? foeBase.y * 0.34 : foeBase.x ) + foeBase.z * 0.8 + lit * ( 0.55 + 0.5 * vFoe.z ) + band * 0.9;
+		float lvl = vFoe.z * ( blade ? foeBase.y * 0.34 : foeBase.x ) + foeBase.z * 0.8 + lit * ( 0.2 + 0.9 * vFoe.z ) + band * 0.9;
 		if ( code == 3 && vFoe.z > 1.3 ) lvl = foeGain.w;                       // floor stones
 		float hit = 0.0;
 		for ( int i = 0; i < ${HITS}; i ++ ) {

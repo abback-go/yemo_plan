@@ -174,11 +174,14 @@ export function createFoe(ctx, duel) {
   function scatter(e, dir, at, k) {
     const rd = e.ragdoll;
     if (!rd || !rd.particles) return;
-    const dt = 1 / 120, c = e.position;
-    for (const p of rd.particles) {
-      const near = Math.exp(-p.position.distanceToSquared(at) / 0.5), high = clamp((p.position.y - c.y) / 2, 0, 1);
-      p.prev.addScaledVector(dir, -dt * k * (0.5 + 3.2 * near + 1.1 * high));
-      p.prev.y -= dt * k * 1.4 * near;
+    const dt = 1 / 120, c = e.position, w = V(), out = V(), mid = V();
+    for (let i = 0; i + 2 < rd.particles.length; i += 3) {           // three particles per piece of stone
+      const P = rd.particles.slice(i, i + 3);
+      mid.copy(P[0].position).add(P[1].position).add(P[2].position).multiplyScalar(1 / 3);
+      const r = mid.distanceTo(at), near = Math.exp(-r * r / 0.45), blast = Math.exp(-r * r / 1.3), high = clamp((mid.y - c.y) / 2, 0, 1);
+      out.subVectors(mid, at).setY(Math.max(0.15, mid.y - at.y)).normalize();
+      w.copy(dir).multiplyScalar(k * (0.4 + 3 * near + 1.5 * high * high)).addScaledVector(out, k * 1.9 * blast); w.y += k * (0.9 * high + 0.8 * near);
+      for (const p of P) p.prev.addScaledVector(w, -dt * (1 + 0.12 * rng.float(-1, 1)));       // uneven: it tumbles
     }
   }
   /** ai/death.js finds the middle of a piece from its only child: hide the helper bones from it. */

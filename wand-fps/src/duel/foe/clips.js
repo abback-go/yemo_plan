@@ -22,7 +22,7 @@ export default [
   attack('dash', 10, 1900, '돌진 베기: 예고 0.55, 0.45초 안에 도달'),
   attack('shards', 12, 1700, '파편 투척: 예고 0.60, 0.16초 간격 3발'),
   attack('beam', 13, 3300, '광선: 예고 0.90, 1.5초 지속', { script(t, s, ctx) { if (t === PRESS) foe(ctx).force('beam'); s.hold('right', t > PRESS + 100 && t < PRESS + 230); } }),
-  stroll('foe_idle', '경계 자세: 숨, 무게 이동', 4, (ctx, b) => { b.want = 4; foe(ctx).body.drive(0, 0); ctx.duel.foe.enemy.velocity.set(0, 0, 0); }, 1200),
+  { name: 'foe_idle', desc: '경계 자세: 숨, 무게 이동', dist: 3, foe: 'idle', ms: 1200, pre: 50, track, script() {} },
   stroll('foe_circle', '옆으로 도는 걸음', 5, (ctx, b) => { b.want = 5; b.dir = 1; b.dirT = 9; }),
   stroll('foe_run', '멀리서 달려오는 걸음 5.5 m/s', 18, () => {}),
   stroll('foe_back', '붙으면 물러나는 걸음', 1.6, (ctx, b) => { b.dir = 1; b.dirT = 9; }),
