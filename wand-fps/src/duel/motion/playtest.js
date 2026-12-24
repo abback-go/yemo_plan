@@ -2,6 +2,7 @@
 // first frame, the hilt stays on screen, the sight stands on the axis, the drawn blade goes where combat looks for contact.
 import * as THREE from 'three';
 import { sweepAt } from '../moves.js';
+import { DEV } from '../events.js';
 import { logQ, V, Q, RAD } from './math.js';
 import { CH, FN, WIDEN } from './clip.js';
 import { outerThird } from './index.js';
@@ -29,7 +30,7 @@ export default [
     setup(ctx) {
       R = {
         rng: ctx.rng('duel:motion-test'), last: null, next: 0, bad: 0, cuts: 0, pairs: new Set(), from: 'idle', holdAim: false,
-        worst: { hand: [0], off: [0], blade: [0], palm: [0], finger: [0] }, share: [0], before: null, n: 0,
+        worst: { hand: [0], off: [0], blade: [0], palm: [0], finger: [0] }, bind: -99, binds: 0,
       };
       ctx.duel.start(ALONE);
       R.t0 = ctx.time.tick;
@@ -40,9 +41,13 @@ export default [
       s.hold('forward', (n >> 8) % 4 === 1); s.hold('left', (n >> 7) % 5 === 2);
       if (n % 331 === 330) s.tap('jump');
       if (n % 577 === 576) s.tap('crouch');
+      // the strands bite, draw tight and let go whenever they like, also while something else is going on
+      const b = n - R.bind, say = (phase) => ctx.events.emit(DEV.TETHER, { phase, position: ctx.player.eye.clone().add(V(0, 0, -5)) });
+      if (b === 12) say('latch'); else if (b === 29) say('taut'); else if (b === 58) { say('release'); R.binds++; }
       if (n < 60 || n < R.next || n > 9000) return;
       const ids = ['slash1', 'slash2', 'thrust', 'parry', 'parry_hit', 'dash', 'lance_aim', 'lance_fire', 'tether', 'hurt', 'flourish', 'salute'];
       const id = r.pick(ids), u = r.next();
+      if (id === 'tether' && b > 58) R.bind = n;
       R.next = n + 1 + Math.floor(u * u * 70);                 // mostly early interruptions, some late ones
       R.holdAim = id === 'lance_aim';
       if (R.holdAim) s.hold('d_aim', true);
@@ -73,6 +78,7 @@ export default [
       // four ticks, a cut turns the blade 120 degrees in five; a transition may not be steeper than that.
       return [
         ok('200번 넘게, 100가지 넘는 짝으로 끊었다', R.cuts > 200 && R.pairs.size > 100, `${R.cuts}회 / ${R.pairs.size}짝`),
+        ok('속박이 물리고 당겨지고 풀리는 것을 8번 넘게 지났다', R.binds >= 8, R.binds),
         ok('NaN 0', R.bad === 0, R.bad),
         ok('오른손 이동 ≤ 0.09 m/틱', w.hand[0] <= 0.09, f(w.hand, 3)),
         ok('왼손 이동 ≤ 0.09 m/틱', w.off[0] <= 0.09, f(w.off, 3)),
