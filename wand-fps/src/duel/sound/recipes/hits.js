@@ -94,10 +94,10 @@ H.duel_wall = {
     crack(S, 0, { level: 0.9, hp: 2500, bright: 4300 * j });
     S.thump(sum, 0, { f0: 230 * j, f1: 105, sweep: 0.025, tau: 0.026, level: 0.55 });
     stone(S, sum, 0, { f0: 420 * j, level: 0.22, ring: 0.8 });
-    clash(S, S.out, 0.0005, { f0: 620 * j, level: 0.26, t60: 0.26, bright: 0.9 });
-    grit(S, sum, 0.003, { dur: 0.2, rate: (u) => 1100 * (1 - u) + 200, env: (u) => 1 - u, f: [900, 4200], d: [0.001, 0.004], level: 0.8 });
+    clash(S, S.out, 0.0005, { f0: 620 * j, level: 0.6, t60: 0.38, bright: 0.94 });
+    grit(S, sum, 0.003, { dur: 0.2, rate: (u) => 1100 * (1 - u) + 200, env: (u) => 1 - u, f: [900, 4200], d: [0.001, 0.004], level: 0.42 });
     const n = S.noise('white', 0.004, 0.11), bp = S.f('bandpass', 2600, 3), v = S.g(0);                      // scrape
-    S.exp(bp.frequency, 0.004, [[0, 3600 * j], [0.1, 1900 * j]]); S.perc(v.gain, 0.004, 0.9, 0.004, 0.045); S.to(S.am(n, 0.004, 0.11, 140 * j, 0.6, 'triangle'), bp, v, S.out);
+    S.exp(bp.frequency, 0.004, [[0, 3600 * j], [0.1, 1900 * j]]); S.perc(v.gain, 0.004, 0.75, 0.004, 0.04); S.to(S.am(n, 0.004, 0.11, 140 * j, 0.6, 'triangle'), bp, v, S.out);
     S.crackle(S.out, 0.01, { dur: 0.25, rate: 420, tau: 0.12, hp: 3000, level: 0.2 });
   },
 };
@@ -108,7 +108,7 @@ H.duel_light_break = {
     const j = S.j(1, 0.06);
     crack(S, 0, { level: 0.7, hp: 2800, bright: 4600 * j });
     S.thump(S.out, 0, { f0: 200, f1: 85, sweep: 0.03, tau: 0.04, level: 0.6 }); stone(S, S.out, 0, { f0: 480 * j, level: 0.4 });
-    S.grains(S.out, 0.002, { count: 40, span: 0.35, tauSpan: 0.09, fmin: 2300, fmax: 7000, dmin: 0.008, dmax: 0.045, level: 0.09 });
+    S.grains(S.out, 0.002, { count: 60, span: 0.35, tauSpan: 0.09, fmin: 2300, fmax: 6400, dmin: 0.008, dmax: 0.02, level: 0.1 });
     pebbles(S, S.out, 0.04, { count: 7, span: [0.03, 0.3], size: [0.2, 0.4], level: 0.12 });
   },
 };

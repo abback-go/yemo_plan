@@ -102,7 +102,7 @@ export function createSound(ctx, duel) {
   function onWall(p) {
     const at = p.position;
     if (!p.ranged) { under(0.45); cue('duel_wall', { pan: side(at) * 0.5, pitch: j(0.04) }); return; }
-    if (p.id === 'lance_fire' && (p.charge || 0) >= QUICK) cue('duel_lance_hit', { position: at, volume: 0.45 + 0.3 * p.charge, pitch: 1.08 });
+    if (p.id === 'lance_fire' && (p.charge || 0) >= QUICK) cue('duel_lance_hit', { position: at, volume: 0.3 + 0.25 * p.charge, pitch: 1.08 });      // often behind a foe it went through: the gap before the boom stays open
     else cue('duel_light_break', { position: at, pitch: (p.id === 'thrust' ? 0.92 : 1) * j(0.05) });
   }
   function onParry(p) {
