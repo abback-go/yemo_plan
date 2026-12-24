@@ -1,5 +1,6 @@
 // OWNER: duel/sound. The Sentinel in the duel. All mono and placed in the hall by the engine.
 // A tell never sounds like the blow it announces: tells rise and grind, blows fall and push air.
+// Each tell opens with a stroke of its own in the first 50 ms, so it is known before it has grown loud.
 import { crack } from '../../../audio/sounds/weapons.js';
 import { glue, stone, steel, grit, pebbles, swish, stroke, curve } from './kit.js';
 
@@ -30,22 +31,25 @@ F.duel_tell_combo = {
   desc: '예고 — 연격: 돌칼을 끌어 올리는 쇳돌 마찰, 짧게 걸리는 소리',
   recipe(S) {
     const sum = glue(S, 1.6, 0.9), T = 0.4, n = S.noise('white', 0, T), v = S.g(0);
-    curve(v.gain, 0, T, (u) => Math.pow(u, 0.8) * Math.min(1, (1 - u) * 14));
+    curve(v.gain, 0, T, (u) => (0.3 * Math.exp(-u * 9) + Math.pow(u, 0.8)) * Math.min(1, u * 60, (1 - u) * 14));      // the stone blade comes off the floor with a jerk
     for (const [f, q, g] of [[620, 24, 1.8], [1010, 26, 1.6], [1640, 30, 1.2], [2710, 30, 0.6]]) { const bp = S.f('bandpass', f, q), gg = S.g(g * 2.2); S.exp(bp.frequency, 0, [[0, f], [T, f * 1.6]]); S.to(n, bp, gg, v); }
     S.to(S.am(v, 0, T, 46, 0.6, 'triangle'), sum);
     grit(S, sum, 0, { dur: T, rate: 900, env: (u) => u, f: [500, 2600], d: [0.002, 0.006], level: 0.4, drift: 0.7 });
     chest(S, sum, 0.04, { dur: 0.34, f0: 74, f1: 88, level: 0.28 });
+    steel(S, sum, 0, { f0: 345, level: 0.1, t60: 0.12, strike: 0.5 }); S.thump(sum, 0, { f0: 210, f1: 120, sweep: 0.015, tau: 0.02, level: 0.45 });
     steel(S, sum, T, { f0: 290, level: 0.12, t60: 0.2, beat: 11, strike: 0.5 }); S.thump(sum, T, { f0: 170, f1: 90, sweep: 0.02, tau: 0.03, level: 0.5 });
   },
 };
 F.duel_tell_shards = {
-  ...foe, dur: 0.8, vars: 2, norm: { peak: -2 }, vol: -5, prio: 6,
+  ...foe, dur: 0.8, vars: 2, norm: { peak: -2 }, vol: -4, prio: 6,
   desc: '예고 — 파편: 바닥이 우르르 울며 돌판에 금이 간다',
   recipe(S) {
     // paving stones chattering in their bed, faster and faster, over a low roll
     const sum = glue(S, 2, 0.9), T = 0.6, n = S.noise('brown', 0, T + 0.05), lp = S.f('lowpass', 150, 1.4), v = S.g(0);
     curve(v.gain, 0, T, (u) => 1.1 * Math.pow(u, 0.9) * Math.min(1, (1 - u) * 10)); S.to(S.am(n, 0, T, 17, 0.6), lp, v, sum);
-    for (let t = 0.02, i = 0; t < T; i++) { const u = t / T, k = (i & 1 ? 0.6 : 1) * (0.25 + 0.75 * u); stone(S, sum, t, { f0: (i % 3 === 0 ? 610 : i % 3 === 1 ? 830 : 470) * S.r(0.93, 1.07), level: 0.5 * k, ring: 0.8 }); S.burst(sum, t, { type: 'highpass', freq: 2100, tau: 0.002, a: 0.0002, level: 0.4 * k }); t += (0.085 - 0.05 * u) * S.r(0.85, 1.15); }
+    // the first slab jumps: two knocks, short-long
+    for (const [t, k] of [[0, 1], [0.052, 0.7]]) { stone(S, sum, t, { f0: 560 * S.r(0.95, 1.05), level: 0.75 * k }); S.thump(sum, t, { f0: 190, f1: 95, sweep: 0.02, tau: 0.03, level: 0.7 * k }); }
+    for (let t = 0.11, i = 0; t < T; i++) { const u = t / T, k = (i & 1 ? 0.6 : 1) * (0.25 + 0.75 * u); stone(S, sum, t, { f0: (i % 3 === 0 ? 610 : i % 3 === 1 ? 830 : 470) * S.r(0.93, 1.07), level: 0.5 * k, ring: 0.8 }); S.burst(sum, t, { type: 'highpass', freq: 2100, tau: 0.002, a: 0.0002, level: 0.4 * k }); t += (0.085 - 0.05 * u) * S.r(0.85, 1.15); }
     grit(S, sum, 0.2, { dur: T - 0.2, rate: (u) => 120 + 700 * u, env: (u) => 0.1 + 0.9 * u * u, f: [500, 2600], d: [0.002, 0.008], level: 0.6 });
   },
 };
@@ -58,6 +62,8 @@ F.duel_tell_beam = {
     for (const [f, g] of [[110, 0.4], [116.5, 0.4], [165, 0.26], [233, 0.16]]) { const o = S.pw('hollow', f, 0, D); curve(o.frequency, 0, D, (u) => f * Math.pow(2, 1.25 * Math.pow(Math.min(1, u * D / T), 1.7))); S.to(o, S.g(g), lp); }
     const m = S.g(0.6), o = S.osc('sine', 6, 0, D), d = S.g(0.4); S.exp(o.frequency, 0, [[0, 6], [T, 31]]); S.to(o, d, m.gain); S.to(lp, m, v, S.out);   // faster and faster flutter
     grit(S, S.out, 0, { dur: T, rate: (u) => 40 + 420 * u, env: (u) => 0.15 + 0.5 * u, f: [400, 2600], level: 0.45 });
+    // the lantern catches: one hollow note a semitone under the chord, then the chord climbs out of it
+    for (const [f, a, tau] of [[220, 0.3, 0.16], [311, 0.2, 0.12], [663, 0.09, 0.06]]) { const o = S.pw('hollow', f, 0, 0.8), e = S.g(0); S.perc(e.gain, 0, a, 0.006, tau); S.to(o, e, S.out); }
     S.to(S.noise('white', 0, D), S.f('bandpass', 2400, 3), S.g(0.14), v);
   },
 };
