@@ -3,7 +3,7 @@
 // draw call, made at boot; nothing is allocated while it burns.
 import * as THREE from 'three';
 
-const TRAIL = 120, QUADS = 4 + TRAIL;                        // shaft, aim line, pool of light at the end, blade spark, scorch
+const TRAIL = 120, GLINTS = 4, TOP = 3 + GLINTS, QUADS = TOP + TRAIL;      // shaft, aim line, pool of light at the end, glints (blade, three stones), scorch
 const TRAIL_LIFE = 6;                                        // s until the char has faded
 
 const VERT = /* glsl */`
@@ -18,6 +18,7 @@ void main() {
 	if ( aK.x < 0.5 ) p += normalize( cross( aB.xyz, p - cameraPosition ) ) * aB.w * aK.y;
 	else if ( aK.x > 1.5 && aK.x < 2.5 ) {
 		vec3 d = normalize( cameraPosition - p ), r = normalize( cross( vec3( 0.0, 1.0, 0.0 ), d ) );
+		if ( aK.x > 2.1 ) vK.w *= smoothstep( 1.8, 4.5, distance( cameraPosition, p ) );      // read from afar; at arm's length the blade speaks for itself
 		p += d * 0.16 + r * aB.w * aK.y + cross( d, r ) * aB.w * aK.z;
 	}
 	gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
@@ -82,7 +83,7 @@ export function createBeam(ctx) {
   ctx.render.scene.add(mesh);
   ctx.events.on(ctx.EV.GAME_READY, () => { mesh.visible = false; });
 
-  const S = { on: 0, aim: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), foot: new THREE.Vector3(), wall: false, floorY: 0, seg: [], n: 0, sp: new THREE.Vector3(), spK: 0, spR: 0.2 };
+  const S = { on: 0, aim: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), foot: new THREE.Vector3(), wall: false, floorY: 0, seg: [], n: 0, glints: Array.from({ length: GLINTS }, () => ({ p: new THREE.Vector3(), k: 0, r: 0.2 })) };
   for (let i = 0; i < TRAIL; i++) S.seg.push({ t: 1e9, a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), s0: 0, s1: 0 });
   let last = null, run = 0;
   const lastL = new THREE.Vector3(), lastR = new THREE.Vector3();
@@ -102,8 +103,8 @@ export function createBeam(ctx) {
     mesh, state: S,
     /** Aim line on the floor. k 0..1 */
     aim(foot, to, strength) { S.aim = strength; S.foot.copy(foot); S.to.copy(to); },
-    /** Glint at the head of the heat on the blade (p null: gone). */
-    spark(p, radius = 0.2, strength = 1) { S.spK = p ? strength : 0; if (p) { S.sp.copy(p); S.spR = radius; } },
+    /** Glint that can be read across the hall. slot 0: the head of the heat on the blade, 1..3: a flying stone (p null: gone). */
+    spark(p, radius = 0.2, strength = 1, slot = 0) { const g = S.glints[slot]; g.k = p ? strength : 0; if (p) { g.p.copy(p); g.r = radius; } },
     /** The shaft itself, from -> to. onFloor: burn the paving at the end of it. */
     fire(from, to, strength, onFloor, floorY) {
       S.on = strength; S.from.copy(from); S.to.copy(to); S.wall = !onFloor; S.floorY = floorY;
@@ -119,13 +120,13 @@ export function createBeam(ctx) {
       for (const p of [s.a, s.b, s.c, s.d]) p.y = floorY + 0.004;
       lastL.copy(s.c); lastR.copy(s.d); last.copy(to);
     },
-    stop() { S.on = 0; S.aim = 0; S.spK = 0; last = null; },
-    clear() { api.stop(); for (const s of S.seg) s.t = 1e9; mesh.visible = false; },
+    stop() { S.on = 0; S.aim = 0; S.glints[0].k = 0; last = null; },
+    clear() { api.stop(); for (const g of S.glints) g.k = 0; for (const s of S.seg) s.t = 1e9; mesh.visible = false; },
     tick(dt) { let live = false; for (const s of S.seg) { s.t += dt; if (s.t < TRAIL_LIFE) live = true; } S.live = live; },
     /** Refill the quads. */
     frame(time) {
       uTime.value = time;
-      mesh.visible = S.on > 0 || S.aim > 0 || S.spK > 0 || S.live;
+      mesh.visible = S.on > 0 || S.aim > 0 || S.glints.some((g) => g.k > 0) || S.live;
       if (!mesh.visible) return;
       if (S.on > 0) {
         _a.subVectors(S.to, S.from); const len = _a.length(); _a.normalize();
@@ -134,14 +135,14 @@ export function createBeam(ctx) {
         quad(2, S.to, S.to, S.to, S.to, 2, -1, 1, S.on);
         for (let i = 0; i < 4; i++) bb[32 + i * 4 + 3] = 1.15 * S.on;
       } else { none(0); none(2); }
-      if (S.spK > 0) { quad(3, S.sp, S.sp, S.sp, S.sp, 2.3, -1, 1, S.spK); for (let i = 0; i < 4; i++) bb[48 + i * 4 + 3] = S.spR; } else none(3);
+      S.glints.forEach((g, n) => { const q = 3 + n; if (g.k > 0) { quad(q, g.p, g.p, g.p, g.p, 2.3, -1, 1, g.k); for (let i = 0; i < 4; i++) bb[q * 16 + i * 4 + 3] = g.r; } else none(q); });
       if (S.aim > 0) {
         _a.subVectors(S.to, S.foot).setY(0); const len = _a.length(); _a.normalize(); _b.set(-_a.z, 0, _a.x).multiplyScalar(0.17);
         const y = S.foot.y + 0.012;
         q0.copy(S.foot).sub(_b).setY(y); q1.copy(S.foot).add(_b).setY(y); q2.copy(S.to).sub(_b).setY(y); q3.copy(S.to).add(_b).setY(y);
         quad(1, q0, q1, q2, q3, 1, 0, len, S.aim);
       } else none(1);
-      S.seg.forEach((s, i) => { if (s.t < TRAIL_LIFE) quad(4 + i, s.a, s.b, s.c, s.d, 3, s.s0, s.s1, 1, s.t); else none(4 + i); });
+      S.seg.forEach((s, i) => { if (s.t < TRAIL_LIFE) quad(TOP + i, s.a, s.b, s.c, s.d, 3, s.s0, s.s1, 1, s.t); else none(TOP + i); });
       g.attributes.position.needsUpdate = g.attributes.aK.needsUpdate = g.attributes.aAge.needsUpdate = g.attributes.aB.needsUpdate = true;
     },
     dispose() { ctx.render.scene.remove(mesh); g.dispose(); mat.dispose(); },

@@ -55,7 +55,7 @@ float foeVein = 0.0;
 			band = gn * exp( - b * b );
 		}
 		bool blade = vFoe.y < 5.0;
-		float lvl = vFoe.z * ( blade ? foeBase.y * 0.34 : foeBase.x ) + foeBase.z * 0.8 + lit * ( 0.2 + 0.9 * vFoe.z ) + band * 0.9;
+		float lvl = vFoe.z * ( blade ? foeBase.y * 0.34 : foeBase.x ) + foeBase.z * 0.8 + lit * ( 0.05 + 1.05 * vFoe.z ) + band * 0.9;
 		if ( code == 3 && vFoe.z > 1.3 ) lvl = foeGain.w;                       // floor stones
 		float hit = 0.0;
 		for ( int i = 0; i < ${HITS}; i ++ ) {
@@ -65,7 +65,7 @@ float foeVein = 0.0;
 		// a struck place shows cracks the calm stone hides: the same map, read with a lower threshold
 		float open = smoothstep( 0.02, 0.35, mk_g ) * 0.75 + aiCrack;
 		float e = crack * lvl * min( vAiMat.z, 1.6 ) + hit * ( open * 2.4 + 0.05 );
-		if ( blade ) e += foeVein * ( 0.5 * foeBase.y + lit * 1.5 + band * 1.6 + foeBase.z ) + band * 0.10;
+		if ( blade ) e += foeVein * ( 0.5 * foeBase.y + lit * 1.05 + band * 1.5 + foeBase.z ) + band * 0.10;
 		else e += band * crack * 1.2;
 		float heat = clamp( e * 0.62, 0.0, 1.0 );
 		vec3 hue = mix( vec3( 1.0, 0.15, 0.025 ), vec3( 1.0, 0.36, 0.075 ), smoothstep( 0.04, 0.45, heat ) );

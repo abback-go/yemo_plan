@@ -58,6 +58,40 @@ export default [
     },
   },
   {
+    name: 'duel_foe_reach',
+    desc: '공격마다 두뇌가 쓰는 거리 전체를 훑는다: 서 있는 상대에게 모두 닿고(3연격 세 타, 파편 세 발, 광선 5묶음 이상), 돌진은 0.45초 안에 도달하고, 몸이 겹치지 않는다',
+    maxTicks: 28 * 460 + 60,
+    renderEvery: 0,
+    setup(ctx) {
+      const plan = [...[5, 6, 7, 8, 9, 9.5, 10, 11, 12.5, 14].map((d) => ['dash', d]), ...[1.6, 2, 2.5, 3, 3.5, 4, 4.5].map((d) => ['combo', d]), ...[6, 8, 11, 15, 20, 26].map((d) => ['shards', d]), ...[8, 11, 15, 20, 26].map((d) => ['beam', d])];
+      R = { t0: ctx.time.tick + 1, plan, runs: [], want: { dash: 1, combo: 3, shards: 3, beam: 5 } };
+      R.log = log(ctx);
+      ctx.events.on(DEV.PLAYER_HIT, (p) => { const r = R.runs[R.runs.length - 1]; if (r) r.hits.push(p.amount); });
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, i = Math.floor(n / 460), p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
+      if (n < 0 || i >= R.plan.length) return;
+      if (n % 460 === 0) { const [id, d] = R.plan[i]; ctx.duel.start({ ready: 999, playerAt: at(-45, 0), foeAt: at(-45 - d, Math.PI) }); R.runs[i] = { id, d, from: R.log.length, near: 99, hits: [], gap: [] }; }
+      if (n % 460 === 40) ctx.duel.foe.force(R.plan[i][0]);
+    },
+    until(ctx) {
+      const r = R.runs[R.runs.length - 1], e = ctx.duel.foe.enemy, p = ctx.player;
+      if (r && e) {
+        const d = Math.hypot(e.position.x - p.position.x, e.position.z - p.position.z); r.near = Math.min(r.near, d); r.to = R.log.length;
+        if (r.start === undefined) r.start = d;
+        const k = R.log.slice(r.from).filter((x) => x.phase === 'strike').length; if (k > r.gap.length) r.gap.push(d);
+      }
+      return ctx.time.tick - R.t0 >= 460 * R.plan.length - 2;
+    },
+    assert() {
+      return R.runs.map((r) => {
+        const ev = R.log.slice(r.from, r.to), tell = ev.find((x) => x.phase === 'tell'), st = ev.find((x) => x.phase === 'strike'), t = tell && st ? (st.n - tell.n) / HZ : 9;
+        return ok(`${r.id} ${r.d} m: 닿는다`, Math.abs(r.start - r.d) < 0.1 && r.hits.length >= R.want[r.id] && (r.id !== 'dash' || t <= 1.0 + 1 / HZ) && r.near >= 1.2,
+          `${r.hits.length}/${R.want[r.id]} (${r.hits.join(' ')}), 타격 ${f2(t)} s, 그때 거리 ${r.gap.map(f2).join(' ')}, 가장 가까이 ${f2(r.near)} m, 시작 ${f2(r.start)}`);
+      });
+    },
+  },
+  {
     name: 'duel_foe_pressure',
     desc: '180초: 공격하지 않고 옆걸음·뒷걸음·순보로 피하기만 하는 상대에게 압박이 비지 않고, 섞어 쓰고, 거리를 지킨다',
     maxTicks: 180 * HZ + 60,
