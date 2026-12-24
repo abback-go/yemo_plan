@@ -8,6 +8,10 @@ const HZ = 120;
 export const FIGHT_LIMIT = 150;                // s: give up
 export const over = (duel) => (duel.state === 'won' && duel.stateT > 4.8) || (duel.state === 'lost' && duel.stateT > 2);
 
+const sum = (o, re) => Object.entries(o).reduce((a, [k, v]) => a + (re.test(k) ? v : 0), 0);
+/** Everything stage 1 has to show in the filmed fight, counted in a report: no zero is allowed there. */
+export const inventory = (a) => ({ 근접: sum(a.hits, /^(slash1|slash2|thrust)(:lunge|:riposte)?$/), 검기: sum(a.hits, /:ranged/), 순보공격: sum(a.hits, /^dash|:lunge/), 되찌르기: sum(a.hits, /:riposte/), '빠른 별창': sum(a.hits, /:quick/), '충전 별창': sum(a.hits, /:full|:half/), '순보 뒤 슬로': a.slows['slow:lance:dash'] || 0, '공중 슬로': a.slows['slow:lance:air'] || 0, '정확한 쳐내기': a.parry.perfect, '되돌린 파편': a.returned, 속박: a.wraps, 묘기: sum(a.flourishes, /./), 슬라이드: a.slides, 도약: a.jumps, 예: a.salute ? 1 : 0 });
+
 export function watch(ctx) {
   const duel = ctx.duel, W = {
     t0: ctx.time.tick, n: 0, hits: {}, dmg: {}, shown: {}, tells: {}, parry: { perfect: 0, normal: 0, chain: 0 }, taken: {}, hurt: 0,

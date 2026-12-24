@@ -8,6 +8,7 @@
 | `record.mjs` | 결정론 영상(mp4). 브라우저 여러 개로 나눠 그리고, 끊기면 이어서 한다 |
 | `single.mjs` | 더블클릭으로 켜지는 단일 HTML 빌드와 `file://` 점검 |
 | `acceptance.mjs` | 전투 시연 완료 기준(DUEL.md §10) 전체를 한 명령으로 재고 `docs/duel/measurements-stage1.md`를 쓴다 |
+| `pickseed.mjs` | 시연 전투의 씨앗을 다시 고른다(40판 1분 안쪽). 전투 수치·석상·봇을 바꾼 뒤 `--write`로 돌린다 |
 | `capture.mjs` | 이름 붙은 샷의 정지 화면. 비평과 회귀 비교의 기준 |
 | `diff.mjs` | 두 캡처 폴더의 픽셀 단위 비교 |
 | `playtest.mjs` | 시나리오 자동 시험(그리지 않음) |

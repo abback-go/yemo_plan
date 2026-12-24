@@ -6,7 +6,7 @@ import { rewindStreams } from '../../debug/clips.js';
 import { DEV } from '../events.js';
 import { play, wait, sandbag } from '../combat/playtest.js';
 import { CH } from '../motion/clip.js';
-import { over } from './fight.js';
+import { over, inventory } from './fight.js';
 import { SEED } from './index.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -45,7 +45,6 @@ class Bout {
   end() { const r = this.W.report(); this.ctx.duel.bot.stop(); return { seed: this.seed, ticks: this.ctx.time.tick - this.t0, ...r, worst: this.worst }; }
 }
 const line = (r) => `#${r.seed} ${r.won ? '승' : '패'} ${r.seconds}s 공백 ${r.quiet}s 정확 ${r.parry.perfect} 파편 ${r.returned} 속박 ${r.wraps} 체력 ${r.low} 간격 ${r.near}m`;
-const sum = (o, re) => Object.entries(o).reduce((a, [k, v]) => a + (re.test(k) ? v : 0), 0);
 
 const SEEDS = [SEED, 1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -129,7 +128,7 @@ export default [
     assert() {
       const again = R.out.length > SEEDS.length ? R.out.pop() : null, l = R.out, a = l[0], secs = l.map((r) => r.seconds), W = (k) => l.reduce((x, r) => (r.worst[k][0] > x[0] ? [...r.worst[k], r.seed] : x), [0]);
       const all = (f) => l.length === SEEDS.length && l.every(f), hand = W('hand'), sword = W('sword'), foe = W('foe'), struck = W('struck');
-      const saw = { 근접: sum(a.hits, /^(slash1|slash2|thrust)(:lunge|:riposte)?$/), 검기: sum(a.hits, /:ranged/), 순보공격: sum(a.hits, /^dash|:lunge/), 되찌르기: sum(a.hits, /:riposte/), '빠른 별창': sum(a.hits, /:quick/), '충전 별창': sum(a.hits, /:full|:half/), '순보 뒤 슬로': a.slows['slow:lance:dash'] || 0, '공중 슬로': a.slows['slow:lance:air'] || 0, '정확한 쳐내기': a.parry.perfect, '되돌린 파편': a.returned, 속박: a.wraps, 묘기: sum(a.flourishes, /./), 슬라이드: a.slides, 도약: a.jumps, 예: a.salute ? 1 : 0 };
+      const saw = inventory(a);
       return [
         ok(`씨앗 ${SEEDS.length}개 모두 승리`, all((r) => r.won), l.map(line).join(' | ')),
         ok('전투 길이 60~90 s', all((r) => r.seconds >= 60 && r.seconds <= 90), `${Math.min(...secs)}~${Math.max(...secs)} s: ${secs.join(' ')}`),

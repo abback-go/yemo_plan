@@ -12,6 +12,7 @@
 - 영상: `node tools/record.mjs --clip duel_fight --size 1920x1080 --fps 60 --out <이름>`, 소리는 `node tools/soundtrack.mjs --clip duel_fight --out <이름>.wav`를 `--wav`로 넘긴다.
 - 직접 보기: `?duel=1&bot=1`(보통 게임에서 봇이 키보드와 마우스를 잡는다. `&seed=N`).
 - 완료 기준 전체: `node tools/acceptance.mjs --jobs 3` → `docs/duel/measurements-stage1.md`.
+- 씨앗 다시 고르기: `node tools/pickseed.mjs --jobs 3 --write`(40판, 1분 안쪽). 전투 수치·석상·봇이 바뀌면 돌린다.
 - 시험·조율: `bot.restart({ seed })` 뒤에 `ctx.input.setScript((t, s) => bot.drive(s))`.
 
 ## 결정

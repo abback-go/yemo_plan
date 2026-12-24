@@ -8,7 +8,7 @@
 //   bot.log                what he saw and did: [{ t (ticks), what, ... }]
 import { rngFor } from '../../engine/rng.js';
 import { createMind } from './mind.js';
-import { watch, over } from './fight.js';
+import { watch, over, inventory } from './fight.js';
 
 export const SEED = 18;                        // the fight of the video
 
@@ -21,7 +21,7 @@ export function createBot(ctx, duel) {
   Object.assign(api, {
     mind,
     /** Measuring a fight (tuning runs, playtests). */
-    fight: { watch, over },
+    fight: { watch, over, inventory },
     /** Forget everything and start as the player number `seed`. */
     restart({ seed = SEED } = {}) { seedWith(seed); api.log.length = 0; mind.reset(); mind.on = true; },
     drive(s) { mind.tick(s); },
