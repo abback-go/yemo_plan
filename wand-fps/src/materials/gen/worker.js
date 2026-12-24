@@ -6,7 +6,9 @@ import { detail, macro3d } from './misc.js';
 export function runJob(job) {
   if (job.kind === 'set') {
     const r = generate(job.name, job.q);
-    return { r, transfer: [r.alb.buffer, r.nrm.buffer] };
+    const transfer = [r.alb.buffer, r.nrm.buffer];
+    for (const m of r.mips || []) transfer.push(m.alb.buffer, m.nrm.buffer);
+    return { r, transfer };
   }
   if (job.kind === 'detail') {
     const r = detail(job.q, job.name);

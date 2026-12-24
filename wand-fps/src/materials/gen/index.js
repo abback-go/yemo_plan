@@ -8,11 +8,11 @@ import * as misc from './misc.js';
 export const GENERATORS = {
   stone_ashlar: (q) => stone.ashlar(q, { seed: 'ashlar' }),
   stone_ashlar_dark: (q) => stone.ashlar(q, {
-    seed: 'ashlar_dark', palette: ['#6f6a62', '#5e5a54', '#77705f', '#55524e'], mortar: '#6e685e',
-    grime: 0.8, lichen: 0.2, rough: 0.86, courseMin: 0.3, courseMax: 0.42, chipThr: 0.52,
+    seed: 'ashlar_dark', palette: ['#7f786d', '#6f6a62', '#877e6c', '#66625b', '#78716a'], mortar: '#6f685d',
+    grime: 0.5, lichen: 0.2, rough: 0.86, courseMin: 0.3, courseMax: 0.42, clean: 0.25, vary: 0.22,
   }),
   stone_trim: (q) => stone.dressed(q, { seed: 'trim', base: '#a69e8d', b2: '#928a7a', tile: 2, rough: 0.74 }),
-  stone_column: (q) => stone.dressed(q, { seed: 'column', size: 512, base: '#ada594', b2: '#998f7e', tile: 2.5, joints: 1.25, rough: 0.66, tool: 0.3, streak: 0.55 }),
+  stone_column: (q) => stone.dressed(q, { seed: 'column', size: 1024, base: '#ada594', b2: '#998f7e', tile: 2.2, joints: 0.55, rough: 0.66, tool: 0.3, streak: 0.55 }),
   stone_statue: (q) => stone.dressed(q, { seed: 'statue', size: 512, tile: 1.5, base: '#a7a397', b2: '#8e8b82', streak: 0.85, lichen: 0.6, tool: 0, rough: 0.7, pits: 1.5 }),
   stone_floor_flag: (q) => stone.flagstone(q),
   stone_cobble: (q) => stone.cobble(q),

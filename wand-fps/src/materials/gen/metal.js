@@ -14,28 +14,40 @@ export function iron(q, p = {}) {
   const P = { seed: 'iron', size: 512, tile: 1.2, ...p };
   const N = texSize(P.size, q), w = N, h = N, T = P.tile, px = T / N;
   const rng = rngFor('iron:' + P.seed);
-  const vor = voronoi(w, h, Math.round(T / 0.028), Math.round(T / 0.028), rng, 0.9);
   const mid = fbm(w, h, 6, rng, { octaves: 6, gain: 0.55 });
   const fine = fbm(w, h, Math.round(N / 5), rng, { octaves: 2 });
-  const rustM = fbm(w, h, 5, rng, { octaves: 6, gain: 0.6 });
+  const expo = fbm(w, h, 3, rng, { octaves: 5, gain: 0.55 });                        // weathering exposure
+  const pitN = fbm(w, h, Math.max(8, Math.round(N / 10)), rng, { octaves: 3, gain: 0.6 }); // pitting
+  const streak = fbm(w, h, 10, rng, { octaves: 4, ay: 9 });                          // vertical rust runs
+  // hammer work: sparse soft dents (no cell pattern)
+  const dent = boxBlur(dots(w, h, Math.round(T * T * 260), 2 * N / 512, 6 * N / 512, 'irondent' + P.seed), w, h, Math.max(1, 2 * N / 512), 1);
   const scr = scratches(w, h, 90, rng, 0.05 / px);
-  const metal = hex('#76767a'), metalHi = hex('#a2a2a5'), scale = hex('#38373a');
-  const rust = hex('#7a3f1f'), rustD = hex('#4a2614'), rustL = hex('#9b5a2c');
+  const pitD = dots(w, h, Math.round(N * N * 0.004), 0.5, 1.4 * N / 512, 'ironpits' + P.seed);
   const s = surface(w, h);
+  for (let o = 0; o < w * h; o++) s.H[o] = 0.0012 * mid[o] + 0.0002 * fine[o] - 0.0009 * dent[o];
+  const blurH = boxBlur(s.H, w, h, Math.max(1, 0.008 / px), 2);
+  const bare = hex('#77777b'), bareHi = hex('#9a9a9e'), scale = hex('#3b3a3d');
+  const rustD = hex('#3f2416'), rust = hex('#6e381b'), rustM = hex('#7f4421'), rustL = hex('#94592b');
   for (let o = 0; o < w * h; o++) {
-    const dimple = vor.f1[o];
-    let H = -0.0017 * (1 - dimple * dimple) + 0.0006 * mid[o] + 0.0001 * fine[o];
-    const ridge = 1 - sstep(0.0, 0.08, vor.edge[o]);     // hammer facet ridges catch light
-    let c = mix3(scale, metal, clamp01(0.45 + 0.5 * mid[o] + 0.4 * ridge));
-    c = mix3(c, metalHi, clamp01(scr[o] * 0.8 + ridge * 0.2));
-    let me = 0.85, ro = 0.48 + 0.12 * (1 - ridge) + 0.08 * fine[o] - 0.15 * scr[o];
-    // rust in hollows and blotches
-    const rv = rustM[o] * 0.5 + 0.5 + (1 - ridge) * 0.08 - dimple * 0.05;
-    const ra = sstep(0.56, 0.66, rv);
-    if (ra > 0) {
-      const rc = mix3(mix3(rustD, rust, clamp01(fine[o] + 0.5)), rustL, clamp01(mid[o] * 1.5));
-      c = mix3(c, rc, ra); me = lerp(me, 0, ra); ro = lerp(ro, 0.88, ra);
-      H += 0.0004 * ra * (fine[o] + 0.5);
+    const cav = clamp01((blurH[o] - s.H[o]) * 900);          // hollows (0..1)
+    const prou = clamp01((s.H[o] - blurH[o]) * 900);         // proud high points / edges
+    const ex = expo[o] * 0.5 + 0.5, pt = pitN[o] * 0.5 + 0.5;
+    // mill scale and bare metal: high points rubbed bright
+    let c = mix3(scale, bare, clamp01(0.4 + 0.6 * mid[o] + 0.6 * prou));
+    c = mix3(c, bareHi, clamp01(scr[o] * 0.8 + prou * 0.35));
+    let me = lerp(0.6, 0.95, clamp01(0.4 + 0.6 * mid[o] + prou)), ro = 0.5 - 0.12 * prou + 0.08 * fine[o] - 0.12 * scr[o];
+    // rust = exposure x pitting x cavity (never on rubbed high points)
+    const rv = 0.55 * ex + 0.28 * pt + 0.35 * cav + 0.08 * mid[o] - 0.45 * prou - 0.25 * scr[o];
+    const ra = sstep(0.42, 0.55, rv);
+    const st = sstep(0.6, 0.8, streak[o] * 0.5 + 0.5) * sstep(0.35, 0.6, ex) * (1 - ra);
+    let H = s.H[o];
+    if (ra > 0 || st > 0) {
+      let rc = mix3(rust, rustM, clamp01(fine[o] + 0.5));
+      rc = mix3(rc, rustL, clamp01((pt - 0.55) * 3));
+      rc = mix3(rc, rustD, clamp01(cav * 1.4 + pitD[o] * 0.8));
+      const a = clamp01(ra + st * 0.55);
+      c = mix3(c, rc, a); me = lerp(me, 0, a); ro = lerp(ro, 0.85 + 0.1 * clamp01(fine[o] + 0.5), a);
+      H += ra * (0.00025 * (fine[o] + 0.6) - 0.0004 * pitD[o]);
     }
     s.H[o] = H; s.R[o] = c[0]; s.G[o] = c[1]; s.B[o] = c[2]; s.Me[o] = me; s.Ro[o] = clamp(ro, 0.25, 1);
   }

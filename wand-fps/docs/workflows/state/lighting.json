@@ -1,0 +1,270 @@
+{
+ "item": "lighting",
+ "lane": "V",
+ "rounds": [
+  {
+   "round": 1,
+   "newScore": 4.5,
+   "oldScore": null,
+   "pref": "single",
+   "wowed": false,
+   "defects": [
+    2,
+    8,
+    3
+   ],
+   "checklistFail": 9,
+   "checklistTotal": 11,
+   "referencesMissing": false,
+   "verdict": "AAA 조명이 아니다. 2015년 무렵 인디 Unity 씬 수준이다. 가장 큰 문제는 국소광이 공간을 지배하지 못한다는 점이다. light_torch_pool에서 횃불 1m 아래 벽(L 0.138)이 횃불이 없는 왼쪽 벽(L 0.166)보다 어둡다. 평평한 앰비언트가 모든 것을 덮고 있어서 '횃불 웅덩이'라는 샷 이름과 화면이 맞지 않는다. 불꽃 HDR 여유도 없다. 상위 0.5% 휘도가 0.50, 클립 0%이고, CoD 화염 레퍼런스는 0.998, 클립 4.1%다. 실내는 채도 중앙값 0.62의 단색 세피아인데 쿨 톤 보조광이 전혀 없다. 도서관의 달빛 샤프트는 40px 안에서 휘도가 ±14% 흔들리고 무지개색 프린지가 생기는 줄무늬 오버레이다. 화면의 35~45%를 덮어 볼트를 라벤더색으로 만들면서도 바닥에는 빛을 한 톨도 남기지 않는다(B/R 0.47). 소품에는 달 그림자도, 국소광 그림자도 없다. 가로등과 촛대는 장식일 뿐이고, 50m 원경 탑과 15m 근경 파사드의 휘도가 같아 안개나 공기 원근감이 전혀 없다. 외부의 냉·온 대비, 게이트 화로 웅덩이, 회랑 아치로 떨어지는 달빛 패치, 샹들리에 열 구도는 살릴 가치가 있다. 그러나 이것만으로는 6점도 받을 수 없다."
+  }
+ ],
+ "latestCritic": {
+  "round": 1,
+  "preferred": "single",
+  "scoreA": 4.5,
+  "scoreB": 0,
+  "wowed": false,
+  "verdict": "AAA 조명이 아니다. 2015년 무렵 인디 Unity 씬 수준이다. 가장 큰 문제는 국소광이 공간을 지배하지 못한다는 점이다. light_torch_pool에서 횃불 1m 아래 벽(L 0.138)이 횃불이 없는 왼쪽 벽(L 0.166)보다 어둡다. 평평한 앰비언트가 모든 것을 덮고 있어서 '횃불 웅덩이'라는 샷 이름과 화면이 맞지 않는다. 불꽃 HDR 여유도 없다. 상위 0.5% 휘도가 0.50, 클립 0%이고, CoD 화염 레퍼런스는 0.998, 클립 4.1%다. 실내는 채도 중앙값 0.62의 단색 세피아인데 쿨 톤 보조광이 전혀 없다. 도서관의 달빛 샤프트는 40px 안에서 휘도가 ±14% 흔들리고 무지개색 프린지가 생기는 줄무늬 오버레이다. 화면의 35~45%를 덮어 볼트를 라벤더색으로 만들면서도 바닥에는 빛을 한 톨도 남기지 않는다(B/R 0.47). 소품에는 달 그림자도, 국소광 그림자도 없다. 가로등과 촛대는 장식일 뿐이고, 50m 원경 탑과 15m 근경 파사드의 휘도가 같아 안개나 공기 원근감이 전혀 없다. 외부의 냉·온 대비, 게이트 화로 웅덩이, 회랑 아치로 떨어지는 달빛 패치, 샹들리에 열 구도는 살릴 가치가 있다. 그러나 이것만으로는 6점도 받을 수 없다.",
+  "defects": [
+   {
+    "shot": "light_torch_pool",
+    "defect": "Torch has no real light pool or falloff. Its light dies within about 0.3 m, and flat ambient fill is brighter than the torch-lit area. Unlit surfaces are brighter than lit ones.",
+    "measurement": "Flame (555-580,195-245) L 0.456. Wall 0.3 m left (500-540,170-220) L 0.354. Wall 1 m below (470-540,280-330) L 0.138. Wall 2 m (380-450,300-360) L 0.127. Unlit far-left wall (100-200,180-280) L 0.166. Unlit right pilaster (1130-1200,100-600) L 0.300, the brightest surface in the frame with no source. Floor under torch (380-560,520-600) L 0.157 vs floor right (900-1000,550-620) L 0.178. Corridor floor centreline profile is a smooth 0.13 to 0.25 to 0.20 with no pool rhythm across 5 visible torches.",
+    "severity": "critical",
+    "suggestion": "In src/lighting/ cut the interior hemisphere/ambient and sky-visibility fill by 50-60% in torch zones. Give torch entries in the fire irradiance grid an inverse-square falloff (decay 2, range 6-8 m) with an N·L term instead of an isotropic blob. Target: wall at 1 m at least 2.5x the unlit wall, floor under the torch at least 2x the floor between torches, so successive torches read as alternating pools."
+   },
+   {
+    "shot": "light_torch_pool / env_cloister_walk / all fire shots",
+    "defect": "Fire and candle emitters have almost no HDR headroom. Flames never clip and barely reach bloom range, so fire reads as dim paint rather than a light source.",
+    "measurement": "Top 0.5% luminance: torch_pool 0.501 (0.00% clipped), cloister_walk 0.427 (0.00%), courtyard_hero 0.816 (0.08%). CoD fire reference: 0.998 with 4.08% clipped. p99/p50 is 3.4 (torch_pool) and 2.6 (cloister_walk) vs 6.0 for the CoD fire reference. Torch flame peak L 0.899 over only a handful of pixels.",
+    "severity": "critical",
+    "suggestion": "Raise flame, candle and brazier emissive radiance 4-8x in linear HDR before tonemapping, so flame cores clip over at least 0.3% of the frame in torch shots and drive a soft halo of 3-5% screen radius. Scale the matching irradiance contribution so the source brightness and the surface pool stay consistent."
+   },
+   {
+    "shot": "light_torch_pool / env_cloister_walk",
+    "defect": "Interior lighting is a single sepia hue: key, fill and shadow are all orange, with no neutral or cool counter-fill. It reads as a colour filter, not as torchlight against a cold stone night.",
+    "measurement": "torch_pool B/R ratio: shadows 0.45, mid-tones 0.39, highlights 0.34. Frame mean RGB (53,34,20). Median saturation 0.62 (torch_pool) and 0.57 (cloister_walk) vs 0.40 (CoD fire) and 0.38 (HL staircase). Vault RGB (25,20,17) is still orange.",
+    "severity": "major",
+    "suggestion": "Tint the interior ambient/sky-visibility fill toward cool neutral (around linear 0.55,0.62,0.75) at low intensity and keep only the fire grid warm (1900-2200 K). Target: shadow B/R at least 0.8, frame median saturation at most 0.45."
+   },
+   {
+    "shot": "env_library_nave / light_stained_glass / env_library_dais / env_library_gallery",
+    "defect": "Volumetric moon shafts are a high-frequency striped overlay with rainbow fringing. They cover the whole upper frame regardless of the window apertures, draw over chandeliers, and wash the vault lavender.",
+    "measurement": "On a flat wall in light_stained_glass, row y=200, x 720-760: 8-bit luminance swings 72 to 96 within 40 px, mean |ΔL| per pixel 3.2-4.9 across 5 samples, R-B swing -47 to -9 (colour fringing). Shafts cover roughly 450-950 x 0-450 px (about 25-30% of the frame). The vault 1 m from a chandelier (540-600,130-180) is RGB (101,92,119) while the chandelier core is (215,178,133): the warm source does not tint its own surroundings.",
+    "severity": "major",
+    "suggestion": "Low-pass the shaft noise to at most one stripe per 40 px and drop the per-channel offset. Mask the shafts by window aperture along the moon direction so each beam starts at a window. Cut shaft intensity by about 50% and fade shafts by depth in front of emissive chandeliers."
+   },
+   {
+    "shot": "light_stained_glass / env_library_dais",
+    "defect": "Shafts leave no light where they land: no coloured stained-glass patches on the floor or dais. Pillar projections are faint pastel smears.",
+    "measurement": "Floor under the shafts near the dais (650-900,450-480) is RGB (47,34,22) with B/R 0.47, warm, no blue or colour. Pillar projections (1100-1250,250-500) show only about 10-15% luminance modulation and no readable pane shapes.",
+    "severity": "major",
+    "suggestion": "Project the window glass pattern as a cookie along the moon direction onto floor and dais (glass tint at 0.3-0.5x window radiance), with pane edges sharp enough to read at 10 m, so every visible shaft ends in a visible coloured patch."
+   },
+   {
+    "shot": "env_courtyard_gate / env_courtyard_hero / light_torch_pool",
+    "defect": "No cast shadows from props: no moon shadows from the barrel, lamp posts, planters or fountain on the courtyard ground, no contact darkening, and the torch bracket casts nothing on the wall. Props float.",
+    "measurement": "Gate shot: ground right of barrel (240-330,600-630) L 0.203 vs left (40-110,600-640) L 0.162, so no shadow side. Lamp base (330-400,580-610) L 0.232 vs 1 m away L 0.216 vs 2 m behind L 0.231, a flat field. The courtyard_hero flagstones far from the fire (1000-1200,560-640) are a uniform L 0.331 with no shadow shapes.",
+    "severity": "major",
+    "suggestion": "Extend the moon shadow map to cover courtyard props (one cascade of about 2048 px over 40 m, bias tuned for 0.1 m contact). Add a short screen-space or analytic contact-shadow term at prop bases. Allow one shadow-casting hero fire light per zone (the brazier or torch nearest the camera, 512 px cube shadow)."
+   },
+   {
+    "shot": "env_courtyard_gate / light_mood_alarm / light_mood_ritual",
+    "defect": "Lanterns and candelabras are dead props: lit glass but no surrounding light.",
+    "measurement": "Gate lamp L glass (370-410,300-345) L 0.221. Ground under lamp (300-460,560-620) L 0.227 vs open cobbles L 0.216 (ratio 1.05). Alarm shot: ground under right lamp L 0.233 vs cobbles 0.190. Ritual shot: more than 24 candle flames, but the floor near them is neutral RGB (55,55,58) and (55,52,53) with no warm pool.",
+    "severity": "major",
+    "suggestion": "Register every lantern and candelabra as a point source in the fire irradiance grid (radius 3-4 m, warm 2200 K), with glass/flame emissive at least 3x the current value. Target: ground directly under a lamp at least 1.8x the open ground."
+   },
+   {
+    "shot": "env_courtyard_hero / env_courtyard_gate / env_cloister_garth",
+    "defect": "No aerial perspective or moonlit fog in the exteriors: towers 50 m away have the same luminance and contrast as facades 15 m away. Nothing like the depth layering of the CoD fog reference.",
+    "measurement": "courtyard_hero: far central tower (520-560,100-250) L 0.083, RGB (15,22,29), vs near left facade (60-110,250-450) L 0.070, RGB (10,18,26). Sky between towers L 0.140. courtyard_gate: far tower L 0.074 vs sky 0.101. CoD fog reference median L 0.419.",
+    "severity": "major",
+    "suggestion": "Add exponential height fog with moon in-scatter to the lighting global chunk (density about 0.012-0.02 per m, height falloff about 0.1 per m, Henyey-Greenstein g about 0.6 toward the moon) so silhouettes at 50 m lift to at least 60% of sky luminance and fire halos scatter into the fog."
+   },
+   {
+    "shot": "env_library_nave / light_stained_glass / env_cloister_garth",
+    "defect": "Interior aisles and the garth crush to black with no bounce light. Large regions lose all form.",
+    "measurement": "Nave left aisle (0-120,200-450) RGB (5,5,4), L 0.021. 6.36% of the nave frame and 11.56% of the garth frame fall below L 0.02. Stained-glass left aisle RGB (11,8,6). Garth ground (0-600,620-720) RGB (9,18,23). HL staircase reference: shadow floor RGB (19,14,11) and no area below about 0.03.",
+    "severity": "major",
+    "suggestion": "Add a single-bounce term to the bake (lit floor and chandelier irradiance into the aisle voxels) and a minimum sky-visibility fill so interior shadows sit at L 0.03-0.05 and the garth lawn at about 0.04."
+   },
+   {
+    "shot": "light_mood_alarm",
+    "defect": "The alarm mood reads as smoggy dusk, not danger: a muddy brown sky, no saturated red key, and lamps unchanged.",
+    "measurement": "Low sky (700-800,150-200) RGB (64,49,48), top sky (40,36,40). Red-dominant lit pixels 12.84% vs 2.75% in the base gate shot, all on the torch-lit gate wall (113,65,47; R/G 1.74). Frame mean RGB (51,42,45). Lamp ground pools are no different from the base state.",
+    "severity": "major",
+    "suggestion": "In the alarm mood keep the sky cold and dark (around RGB 15,20,32) and dim moon fill by 40%. Add a saturated red-orange beacon key (linear about 1.0,0.18,0.08) at 2-3x fire intensity that pulses at 0.8-1.2 Hz on braziers and lamps, plus a red rim on facades facing the gate."
+   },
+   {
+    "shot": "env_courtyard_hero",
+    "defect": "Orange halo billboard floats about 0.8 m above the brazier: about 4x the size of the lantern it belongs to, merging with the ember column, and reading as a sprite.",
+    "measurement": "Halo disc (330-380,380-420), about 55 px across, mean L 0.622, RGB (217,148,88), vs the lantern frame inside it at about 15 px.",
+    "severity": "minor",
+    "suggestion": "Clamp halo radius to at most 1.5x the emitter's projected size, depth-test and soft-fade the halo against geometry, and fade it with distance so far lanterns do not get oversized discs."
+   },
+   {
+    "shot": "light_mood_ritual",
+    "defect": "A specular hotspot with no motivating source is the brightest element in the frame. It pulls the eye to empty floor instead of the orrery.",
+    "measurement": "Floor hotspot (560-640,550-610) mean L 0.832, clipping to 1.0, about 80x60 px. Orrery glow (600-700,280-360) mean L 0.424.",
+    "severity": "minor",
+    "suggestion": "Either give the dais key light a visible emitter or clamp its specular (roughness-aware, max L of about 0.6 on marble), and raise the orrery's own emissive and point light so it stays the focal peak."
+   },
+   {
+    "shot": "light_stained_glass / light_mood_ritual",
+    "defect": "Stained-glass windows glow like flat posters: roughly the same radiance on all windows and only a small top-to-bottom gradient, with no moon-side bias.",
+    "measurement": "Four windows mean L 0.449 / 0.502 / 0.510 / 0.471, a range of 0.06. Top-to-bottom drop is only 0.01-0.10 L per window.",
+    "severity": "minor",
+    "suggestion": "Modulate window emissive by the moon visibility and angle per window (±40%) and add a vertical gradient (top 1.3x bottom), so the windows facing the moon dominate and their shafts match."
+   }
+  ],
+  "strengths": [
+   "Exterior warm/cool split is real: courtyard shadows have B/R 2.36-2.58 against fire highlights at B/R 0.71. Keep the cool moon fill against the warm fire key.",
+   "The gate brazier makes a convincing warm pool on the ground (L 0.423 vs 0.216 on open cobbles, about 2x). This is the template for the other fire sources.",
+   "The table candle in light_stained_glass lights its tabletop (L 0.185 vs 0.097 away from it, 1.9x). Small-source local light works here.",
+   "In env_cloister_walk the moon patch through the arcade arch on the floor (L 0.279 vs 0.153) reads as directional moonlight entering a space. Keep it.",
+   "The receding chandelier row with halos in env_library_nave gives strong depth and focus to the composition.",
+   "The courtyard_hero brazier fire with its rising embers has convincing motion and shape in the still frame.",
+   "Technically clean: 11/11 shots rendered, 0 errors, lateProgramCompiles 0, 50 programs, 237-304 draw calls."
+  ],
+  "references": [
+   {
+    "shot": "light_torch_pool",
+    "reference": "cod_night_fire_soldier__1000058036.jpg",
+    "ourScore": 4,
+    "refScore": 9.5,
+    "gap": "Ref fire clips 4.08% of the frame (top 0.5% luminance 0.998) with hard warm falloff into neutral darkness. Ours: top 0.5% 0.501, 0% clip, the torch adds nothing beyond 0.3 m, and the whole frame is a single sepia hue (median saturation 0.62 vs 0.40)."
+   },
+   {
+    "shot": "env_cloister_walk",
+    "reference": "cod_night_fire_soldier__1000058036.jpg",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "p99/p50 2.6 vs 6.0. No hot torch core or bloom, flat fill on both piers. The only good element is the moon patch through the arch."
+   },
+   {
+    "shot": "env_courtyard_hero",
+    "reference": "cod_fog_exterior_silhouettes__1000058037.jpg",
+    "ourScore": 5,
+    "refScore": 9.5,
+    "gap": "No volumetric or height fog, far tower luminance equal to the near facade (0.083 vs 0.070), no backlit haze, no prop shadows. The brazier is decent but has a floating halo sprite."
+   },
+   {
+    "shot": "env_courtyard_gate",
+    "reference": "cod_fog_exterior_silhouettes__1000058037.jpg",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "Lamp posts emit no light (ground ratio 1.05), the barrel and posts cast no shadows, and there are no fog layers. Only the gate brazier pool reads."
+   },
+   {
+    "shot": "light_mood_alarm",
+    "reference": "cod_night_fire_soldier__1000058036.jpg",
+    "ourScore": 3.5,
+    "refScore": 9.5,
+    "gap": "The ref uses saturated fire against a deep neutral night. Ours has a muddy brown sky (64,49,48), no saturated red key, and nothing that reads as alarm."
+   },
+   {
+    "shot": "light_stained_glass",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 9.5,
+    "gap": "The HL shafts are soft, sourced from windows, and land as patterned light on the stairs. Ours are striated rainbow stripes that deposit nothing on the floor (B/R 0.47). HL shadow floor (19,14,11) vs our aisle (11,8,6)."
+   },
+   {
+    "shot": "light_mood_ritual",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 9.5,
+    "gap": "HL keeps its warm braziers as the brightest focal points. Ours has an unmotivated floor specular (L 0.83) as the peak, and candelabras with more than 24 flames light nothing."
+   },
+   {
+    "shot": "env_library_nave",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5.5,
+    "refScore": 9.5,
+    "gap": "Chandeliers do not warm the vault (the vault 1 m away is lavender, 101,92,119), the shaft overlay floods about 30% of the frame, and the aisles crush to RGB (5,5,4) with 6.4% of the frame below L 0.02."
+   },
+   {
+    "shot": "env_library_gallery",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5.5,
+    "refScore": 9.5,
+    "gap": "Rainbow-fringed shaft stripes across the arcade. Floor patches exist but are faint. The near wall has no bounce from the lit hall."
+   },
+   {
+    "shot": "env_library_dais",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 9.5,
+    "gap": "Diagonal striped shafts over the windows, windows of uniform brightness (0.45-0.51), no coloured light on the dais, pastel smears on the pillars."
+   },
+   {
+    "shot": "env_cloister_garth",
+    "reference": "cod_fog_exterior_silhouettes__1000058037.jpg",
+    "ourScore": 3.5,
+    "refScore": 9.5,
+    "gap": "11.6% of the frame is below L 0.02, the lawn and tree are an unlit mass (RGB 9,18,23), there is no moon rim or fog separation, and the jagged white wisps (VFX) dominate the dark."
+   }
+  ],
+  "referencesMissing": false,
+  "checklist": [
+   {
+    "check": "Capture ran in a detached worktree. All shots rendered without errors.",
+    "pass": true,
+    "evidence": "11/11 ok, errors [], lateProgramCompiles 0 on every shot, programs 50, calls 237-304, triangles 1.71M-2.49M. Worktree removed afterwards."
+   },
+   {
+    "check": "Torch creates a visible light pool (lit surface at 1 m clearly brighter than unlit surfaces)",
+    "pass": false,
+    "evidence": "Wall 1 m below the torch L 0.138 < unlit far wall L 0.166. Floor under the torch L 0.157 < floor right L 0.178."
+   },
+   {
+    "check": "Fire emitters have HDR headroom comparable to the reference",
+    "pass": false,
+    "evidence": "torch_pool top 0.5% luminance 0.501, clip 0.00%, vs CoD fire reference 0.998, clip 4.08%."
+   },
+   {
+    "check": "Warm/cool contrast in exteriors",
+    "pass": true,
+    "evidence": "courtyard_hero shadow B/R 2.58 vs highlight 0.71. courtyard_gate 2.36 vs 0.93."
+   },
+   {
+    "check": "Warm/cool contrast in interiors",
+    "pass": false,
+    "evidence": "torch_pool B/R shadows/mid/highlights 0.45/0.39/0.34, median saturation 0.62 (refs 0.38-0.40)."
+   },
+   {
+    "check": "Props cast moon or local-light shadows",
+    "pass": false,
+    "evidence": "Barrel ground L 0.203 (right) vs 0.162 (left). Lamp base 0.232 / 0.216 / 0.231. No visible shadow shapes."
+   },
+   {
+    "check": "Lanterns and candelabras illuminate their surroundings",
+    "pass": false,
+    "evidence": "Ground under gate lamp / open cobbles = 0.227 / 0.216 (1.05x). Ritual floor near candelabras neutral (55,55,58)."
+   },
+   {
+    "check": "Stained-glass shafts land as coloured light on surfaces",
+    "pass": false,
+    "evidence": "Floor under shafts near the dais RGB (47,34,22), B/R 0.47."
+   },
+   {
+    "check": "Exterior fog / aerial perspective at 50 m",
+    "pass": false,
+    "evidence": "Far tower L 0.083 vs near facade L 0.070."
+   },
+   {
+    "check": "No crushed blacks in interior play spaces",
+    "pass": false,
+    "evidence": "Nave 6.36% of frame below L 0.02, left aisle RGB (5,5,4). Garth 11.56% below L 0.02."
+   },
+   {
+    "check": "Alarm mood reads clearly as a danger state",
+    "pass": false,
+    "evidence": "Red-dominant pixels 12.84% (base 2.75%), all on one gate wall. Sky brown (64,49,48). No saturated red key in the still frame; pulsing cannot be verified from a single frame."
+   }
+  ],
+  "captureNotes": "Capture succeeded: 11 shots, no errors, all singles (no A/B pairs this round), so preferred=single and scoreB=0. Per-shot capture time was 54.8-129.4 s (tool wall time, not runtime fps). Cross-owner note, outside lighting: env_cloister_garth has 5+ jagged white wisp clusters, each about 100x80 px (e.g. 330-400,420-480 and 930-1060,430-580). They look like broken VFX lightning scribbles and are the brightest elements in that dark frame; flag to vfx. The pillar edges in light_stained_glass have a red chromatic fringe, likely post. All shots are static frames, so torch flicker and alarm pulsing could not be judged."
+ }
+}

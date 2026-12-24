@@ -328,3 +328,47 @@ export function pack(s, opts = {}) {
 }
 
 export function setRGB(s, o, c, k = 1) { s.R[o] = c[0] * k; s.G[o] = c[1] * k; s.B[o] = c[2] * k; }
+
+/**
+ * Authored mip chain for a CX x CY atlas of n x n cells: 2x2 box filter that
+ * never crosses a cell (no bleeding between panels), normals flattened with
+ * distance, and (pullContrast) the colour contrast of the smallest levels
+ * pulled toward each cell's mean (kills shimmer). Returns [{ w, h, alb, nrm }].
+ */
+export function atlasMips(r, n, CX, CY, pullContrast = false) {
+  const mips = [];
+  let W = r.w, H = r.h, A = r.alb, B = r.nrm;
+  // per-cell mean colour of the base level
+  const mean = [];
+  for (let c = 0; c < CX * CY; c++) {
+    const ox = (c % CX) * n, oy = Math.floor(c / CX) * n; let sr = 0, sg = 0, sb = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const p = ((oy + y) * W + ox + x) * 4; sr += A[p]; sg += A[p + 1]; sb += A[p + 2]; }
+    mean.push([sr / (n * n), sg / (n * n), sb / (n * n)]);
+  }
+  const levels = Math.round(Math.log2(Math.max(W, H)));
+  for (let l = 1; l <= levels; l++) {
+    const w2 = Math.max(1, W >> 1), h2 = Math.max(1, H >> 1);
+    const a2 = new Uint8Array(w2 * h2 * 4), b2 = new Uint8Array(w2 * h2 * 4);
+    const cell = n >> l;
+    const flat = Math.pow(0.8, l);
+    const pull = !pullContrast ? 0 : cell <= 1 ? 0.85 : cell <= 2 ? 0.65 : cell <= 4 ? 0.45 : cell <= 8 ? 0.25 : 0;
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+      const x0 = Math.min(W - 1, x * 2), x1 = Math.min(W - 1, x * 2 + 1), y0 = Math.min(H - 1, y * 2), y1 = Math.min(H - 1, y * 2 + 1);
+      const p = (y * w2 + x) * 4, q0 = (y0 * W + x0) * 4, q1 = (y0 * W + x1) * 4, q2 = (y1 * W + x0) * 4, q3 = (y1 * W + x1) * 4;
+      for (let ch = 0; ch < 4; ch++) {
+        a2[p + ch] = (A[q0 + ch] + A[q1 + ch] + A[q2 + ch] + A[q3 + ch] + 2) >> 2;
+        b2[p + ch] = (B[q0 + ch] + B[q1 + ch] + B[q2 + ch] + B[q3 + ch] + 2) >> 2;
+      }
+      if (pull > 0 && cell >= 1) {
+        const c = Math.min(CY - 1, Math.floor(y / cell)) * CX + Math.min(CX - 1, Math.floor(x / cell)), m = mean[c];
+        for (let ch = 0; ch < 3; ch++) a2[p + ch] = Math.round(a2[p + ch] + (m[ch] - a2[p + ch]) * pull);
+      }
+    }
+    // flatten normals relative to this level's own average (output only, keep the box chain unflattened)
+    const out = new Uint8Array(b2);
+    for (let i = 0; i < w2 * h2; i++) { const p = i * 4; out[p] = Math.round(127.5 + (b2[p] - 127.5) * flat); out[p + 1] = Math.round(127.5 + (b2[p + 1] - 127.5) * flat); }
+    mips.push({ w: w2, h: h2, alb: a2, nrm: out });
+    W = w2; H = h2; A = a2; B = b2;
+  }
+  return mips;
+}
