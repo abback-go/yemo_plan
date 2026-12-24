@@ -1,227 +1,345 @@
-// OWNER: duel/motion (stub by core, to be replaced). Turns duel.act into a viewmodel pose and
-// camera recoil: keyed clips (monotone cubic through the keys), offsets carried across every change of action so
-// nothing pops, a little sway and stride. Reads duel.act, ctx.player; writes only its own pose,
-// player.viewPunch and player.fovScale.
+// OWNER: duel/motion. Turns duel.act into the pose of the first-person arms (DUEL.md §6, §7) and
+// moves the player's head. Notes: ./NOTES.md. Clip format: ./clip.js.
+//
+// Per tick (120 Hz, so the result does not depend on the frame rate):
+//   clip on the action clock  →  hand-over to the live base pose  →  inertial offset left by the
+//   previous action  →  blade lag (second order, added)  →  tick pose
+// Per frame: tick poses interpolated by time.alpha, weight layers added, elbows solved, pose written.
 import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { MOVES, TINT } from '../moves.js';
+import { V, Q, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ } from './math.js';
+import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } from './clip.js';
+import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
+import { solveElbow, DEFAULT_POLE } from './arm.js';
+import { createBase } from './base.js';
+import { createLayers } from './layers.js';
+import { createCameraReaction } from './camera.js';
+import { createLinks } from './links.js';
+import { PALM, GRIP } from '../arms/index.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const Q = () => new THREE.Quaternion();
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
-const TAU = Math.PI * 2;
+const files = import.meta.glob('./clips/*.js', { eager: true });
 
-/** Sword attitude from where the tip and the knuckle-side edge (-X of the sword frame) point. */
-export function swordQuat(tip, edge, out = Q()) {
-  const z = V(...tip).normalize().negate(), x = V(...edge).negate();
-  x.addScaledVector(z, -x.dot(z)).normalize();
-  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(z, x), z));
-}
-/** Hand attitude from where the fingers and the back of the hand point. */
-export function handQuat(fingers, back, out = Q()) {
-  const z = V(...fingers).normalize().negate(), y = V(...back);
-  y.addScaledVector(z, -y.dot(z)).normalize();
-  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z));
-}
+/** Coming home when a clip has nothing left to say (sight lowered, binding let go). */
+const HOME = { t: 0.2, snap: 0.12, flow: 1, carry: 1 };
+const RECOIL = 0.045;                                       // s: top of the lance's recoil (clips/lance.js)
+/** A flourish that grows out of a running clip keeps its speed. */
+const HOME_LINK = { t: 0.16, snap: 0.1, flow: 1, carry: 1 };
+const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
+const FLEX = { k: (Math.PI * 2 * 8.5) ** 2, z: 0.34, gain: 0.075, max: 0.12 };   // blade lag: 8.5 Hz, at most 7 degrees
 
-// key: [t, grip centre, tip direction, direction of the knuckles (the -X edge)]
-// The grip is oblique in the fist, so the attitude of the sword fixes where the arm comes from:
-//   forearm = -0.77 * tip - 0.64 * knuckles (then the wrist may bend up to 43 degrees toward the elbow).
-// Blade ahead: knuckles toward the lower left (palm half up) bring the arm in from the lower right.
-// Knuckles to the right would lay the sleeve across the picture from the left. LEVEL keeps the sight
-// ring (+Y) exactly upright.
-const AHEAD = [-0.85, -0.5, 0], LEVEL = [-1, 0, 0];
-const IDLE_R = [[0.165, -0.185, -0.41], [-0.24, 0.55, -0.8], [0.25, -0.8, -0.55]];
-const R_KEYS = {
-  idle: [[0, ...IDLE_R]],
-  slash1: [[0, [0.18, -0.13, -0.39], [0.22, 0.8, -0.55], [-0.3, -0.5, -0.8]], [0.036, [0.2, -0.095, -0.36], [0.55, 0.78, -0.3], [-0.7, 0.1, -0.7]],
-    [0.075, [0.085, -0.135, -0.49], [0.02, 0.16, -1], [-0.8, -0.55, -0.1]], [0.108, [-0.035, -0.2, -0.45], [-0.78, -0.2, -0.6], [-0.45, -0.75, 0.4]],
-    [0.19, [-0.085, -0.225, -0.4], [-0.93, -0.16, -0.32], [-0.2, -0.8, 0.5]], [0.42, ...IDLE_R]],
-  slash2: [[0, [-0.075, -0.215, -0.41], [-0.9, -0.12, -0.42], [0.2, 0.7, -0.6]], [0.032, [-0.09, -0.2, -0.38], [-0.95, 0.02, -0.25], [0.2, 0.8, -0.6]],
-    [0.07, [0.04, -0.145, -0.49], [0, 0.1, -1], [0.8, 0.6, 0.05]], [0.102, [0.165, -0.1, -0.44], [0.72, 0.42, -0.55], [0.55, 0.55, 0.6]],
-    [0.19, [0.2, -0.085, -0.38], [0.86, 0.5, -0.12], [0.2, 0.5, 0.85]], [0.42, ...IDLE_R]],
-  thrust: [[0, [0.15, -0.14, -0.34], [-0.1, 0.12, -1], [-0.6, -0.75, 0]], [0.055, [0.165, -0.125, -0.25], [-0.13, 0.05, -1], AHEAD],
-    [0.1, [0.05, -0.105, -0.6], [-0.045, 0.045, -1], AHEAD], [0.2, [0.045, -0.105, -0.62], [-0.04, 0.035, -1], AHEAD],
-    [0.34, [0.12, -0.15, -0.46], [-0.16, 0.24, -0.95], [-0.5, -0.8, 0]], [0.55, ...IDLE_R]],
-  parry: [[0, [0.09, -0.14, -0.41], [-0.6, 0.65, -0.5], [0.2, -0.2, -0.9]], [0.035, [0.05, -0.125, -0.43], [-0.82, 0.56, -0.2], [0, -0.3, -0.95]],
-    [0.2, [0.055, -0.13, -0.42], [-0.8, 0.58, -0.22], [0, -0.3, -0.95]], [0.36, ...IDLE_R]],
-  parry_hit: [[0, [0.06, -0.11, -0.4], [-0.72, 0.69, -0.12], [0, -0.1, -1]], [0.045, [0.115, -0.07, -0.33], [-0.42, 0.9, 0.12], [0.2, 0.1, -1]],
-    [0.16, [0.12, -0.09, -0.35], [-0.4, 0.88, -0.1], [0.2, -0.1, -1]], [0.4, ...IDLE_R]],
-  dash: [[0, [0.11, -0.14, -0.42], [-0.1, 0.12, -1], AHEAD], [0.05, [0.055, -0.12, -0.56], [-0.05, 0.05, -1], AHEAD],
-    [0.17, [0.06, -0.125, -0.55], [-0.06, 0.05, -1], AHEAD], [0.3, ...IDLE_R]],
-  lance_aim: [[0, [0.06, -0.1, -0.35], [-0.06, 0.16, -1], LEVEL], [0.14, [0, -0.06, -0.325], [0, 0.012, -1], LEVEL], [0.22, [0, -0.062, -0.32], [0, 0, -1], LEVEL]],
-  lance_fire: [[0, [0, -0.052, -0.26], [0, 0.1, -1], LEVEL], [0.045, [0.012, -0.05, -0.2], [0.02, 0.32, -0.95], LEVEL],
-    [0.2, [0.03, -0.08, -0.27], [-0.02, 0.2, -1], LEVEL], [0.45, [0.1, -0.14, -0.36], [-0.14, 0.36, -0.93], [-0.3, -0.9, -0.3]], [0.62, ...IDLE_R]],
-  tether: [[0, [0.17, -0.16, -0.36], [-0.05, 0.3, -1], [-0.5, -0.8, 0]], [0.06, [0.18, -0.15, -0.3], [-0.05, 0.22, -1], AHEAD],
-    [0.12, [0.15, -0.12, -0.47], [-0.12, 0.06, -1], AHEAD], [0.5, [0.155, -0.13, -0.45], [-0.12, 0.1, -1], AHEAD]],
-  hurt: [[0, [0.18, -0.2, -0.37], [-0.1, 0.72, -0.6], [0.3, -0.6, -0.7]], [0.06, [0.2, -0.215, -0.34], [0.05, 0.85, -0.45], [0.3, -0.5, -0.8]], [0.32, ...IDLE_R]],
-  salute: [[0, [0.12, -0.18, -0.4], [-0.2, 0.7, -0.6], [0.3, -0.7, -0.6]], [0.22, [0.2, -0.17, -0.42], [0.75, -0.25, -0.6], [-0.3, -0.9, 0]],
-    [0.42, [0.21, -0.18, -0.4], [0.8, -0.35, -0.45], [-0.3, -0.9, 0]], [0.75, [0.035, -0.19, -0.36], [0.0, 1, -0.06], [-0.2, 0, -1]],
-    [1.2, [0.035, -0.185, -0.36], [0.0, 1, -0.05], [-0.2, 0, -1]], [1.6, ...IDLE_R]],
-};
-// left hand: [t, palm centre, fingers, back, finger pose]
-const IDLE_L = [[-0.19, -0.215, -0.42], [0.45, 0.35, -0.8], [-0.75, 0.55, 0.1], 'cast'];
-const L_KEYS = {
-  idle: [[0, ...IDLE_L]],
-  slash1: [[0, [-0.2, -0.2, -0.4], [0.4, 0.4, -0.8], [-0.8, 0.45, 0], 'cast'], [0.09, [-0.245, -0.2, -0.33], [0.1, 0.55, -0.75], [-0.95, 0.2, 0], 'release'], [0.42, ...IDLE_L]],
-  slash2: [[0, [-0.235, -0.2, -0.35], [0.15, 0.5, -0.8], [-0.9, 0.3, 0], 'release'], [0.09, [-0.17, -0.23, -0.44], [0.6, 0.25, -0.75], [-0.6, 0.75, 0], 'cast'], [0.42, ...IDLE_L]],
-  thrust: [[0, [-0.19, -0.2, -0.42], [0.4, 0.4, -0.8], [-0.8, 0.5, 0], 'cast'], [0.055, [-0.15, -0.17, -0.47], [0.4, 0.3, -0.85], [-0.6, 0.7, 0], 'flat'],
-    [0.11, [-0.27, -0.24, -0.27], [-0.3, 0.45, -0.75], [-0.85, 0.35, 0.3], 'release'], [0.22, [-0.265, -0.245, -0.28], [-0.25, 0.45, -0.8], [-0.85, 0.35, 0.3], 'release'], [0.55, ...IDLE_L]],
-  parry: [[0, [-0.16, -0.17, -0.43], [0.5, 0.6, -0.6], [-0.7, 0.4, 0.5], 'cast'], [0.05, [-0.14, -0.15, -0.43], [0.45, 0.75, -0.45], [-0.6, 0.3, 0.7], 'flat'], [0.2, [-0.145, -0.155, -0.43], [0.45, 0.7, -0.5], [-0.6, 0.3, 0.7], 'flat'], [0.36, ...IDLE_L]],
-  dash: [[0, [-0.2, -0.23, -0.38], [0.2, 0.2, -0.95], [-0.9, 0.3, 0], 'flat'], [0.06, [-0.26, -0.27, -0.26], [-0.2, -0.2, -0.95], [-0.9, 0.35, 0], 'release'], [0.3, ...IDLE_L]],
-  lance_aim: [[0, [-0.2, -0.2, -0.41], [0.5, 0.4, -0.8], [-0.7, 0.6, 0.1], 'cast'], [0.2, [-0.21, -0.2, -0.36], [0.55, 0.35, -0.75], [-0.6, 0.75, 0.1], 'claw']],
-  lance_fire: [[0, [-0.22, -0.21, -0.35], [0.3, 0.45, -0.8], [-0.8, 0.5, 0], 'claw'], [0.06, [-0.265, -0.235, -0.29], [-0.1, 0.5, -0.8], [-0.95, 0.2, 0], 'release'], [0.62, ...IDLE_L]],
-  tether: [[0, [-0.17, -0.18, -0.4], [0.3, 0.6, -0.7], [-0.6, 0.4, 0.6], 'claw'], [0.06, [-0.16, -0.17, -0.36], [0.3, 0.8, -0.5], [-0.5, 0.4, 0.75], 'claw'],
-    [0.12, [-0.115, -0.1, -0.5], [0.2, 0.95, -0.25], [-0.2, 0.2, 0.95], 'release'], [0.5, [-0.12, -0.105, -0.49], [0.2, 0.93, -0.3], [-0.2, 0.25, 0.93], 'claw']],
-  hurt: [[0, [-0.18, -0.2, -0.4], [0.4, 0.5, -0.7], [-0.7, 0.5, 0.3], 'claw'], [0.32, ...IDLE_L]],
-  salute: [[0, ...IDLE_L], [0.75, [-0.2, -0.27, -0.38], [0.5, 0.05, -0.85], [-0.4, 0.9, 0], 'relaxed'], [1.6, ...IDLE_L]],
-};
-L_KEYS.parry_hit = L_KEYS.parry;
-
-/**
- * Clips run through their keys without stopping: nine numbers per key (position and two unit
- * directions), monotone cubic in time (Fritsch-Carlson: speed is continuous, nothing overshoots
- * a held key). The first key is already moving, the last one arrives at rest.
- */
-const unit = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
-function bake(list, quat) {
-  const K = list.map(([t, p, a, b, name]) => ({ t, x: [...p, ...unit(a), ...unit(b)], m: new Array(9).fill(0), name }));
-  for (let c = 0; c < 9; c++) {
-    const d = (i) => (K[i + 1].x[c] - K[i].x[c]) / (K[i + 1].t - K[i].t);
-    for (let i = 0; i < K.length - 1; i++) {
-      if (i === 0) { K[0].m[c] = d(0); continue; }
-      const a = d(i - 1), b = d(i);
-      if (a * b > 0) { const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; K[i].m[c] = (w0 + w1) / (w0 / a + w1 / b); }
-    }
-  }
-  return { keys: K, quat };
-}
-const bakeR = (list) => bake(list, swordQuat), bakeL = (list) => bake(list, handQuat);
-const _n = new Array(9);
+/** Distance from the grip to the middle of the blade's outer third (what combat's sweep and the trails follow). */
+export const outerThird = (B) => B.gripToTip - (B.gripToTip + B.guardZ) / 6;
 
 export function createMotion(ctx, duel) {
   const { arms, act } = duel;
-  const clipsR = {}, clipsL = {};
-  for (const k in R_KEYS) clipsR[k] = bakeR(R_KEYS[k]);
-  for (const k in L_KEYS) clipsL[k] = bakeL(L_KEYS[k]);
 
+  // ------------------------------------------------------------------ clips
+  const grip = fingersToArray(arms.POSES.grip), open = fingersToArray(GRIP_OPEN);
+  const isThumb = (c) => c >= 16 && c < 21;
+  function gripBy(w) {
+    const o = new Float64Array(FN);
+    for (let c = 0; c < FN; c++) { const k = c < 16 ? w[c >> 2] : isThumb(c) ? w[4] : (w[2] + w[3]) / 2; o[c] = grip[c] + (open[c] - grip[c]) * k; }
+    return o;
+  }
+  function resolve(f, side) {
+    if (f === undefined) return side === 'R' ? grip : resolve('ready', side);
+    if (Array.isArray(f)) {
+      if (typeof f[0] === 'number') return gripBy(f);                  // how far each finger leaves the grip
+      const a = resolve(f[0], side), b = resolve(f[1], side); return a.map((v, i) => v + (b[i] - v) * f[2]);
+    }
+    if (typeof f === 'object') return fingersToArray(f);
+    if (side === 'R' && GRIPS[f]) return gripBy(GRIPS[f]);
+    const p = FINGERS[f] || arms.POSES[f];
+    if (!p) throw new Error(`duel/motion: unknown finger pose "${f}"`);
+    return fingersToArray(p);
+  }
+  const lib = { resolve, guard: GUARD, poles: DEFAULT_POLE, BLADE: arms.BLADE, AIM: arms.AIM, outer: outerThird(arms.BLADE) };
+  const clips = new Map();
+  for (const path in files) {
+    const d = files[path].default, list = typeof d === 'function' ? d(lib) : d;
+    for (const c of list || []) {
+      if (clips.has(c.name)) throw new Error(`duel/motion: two clips named ${c.name}`);
+      clips.set(c.name, bakeClip(c, lib));
+    }
+  }
+
+  const base = createBase(ctx, duel, lib);
+  const layers = createLayers(ctx, duel);
+  const camera = createCameraReaction(ctx, duel);
+  const links = createLinks(ctx, duel, clips);
+
+  // ------------------------------------------------------------------ state
   const pose = {
-    R: { p: V(), q: Q(), fingers: arms.POSES.grip, flip: 0, elbow: V(0.33, -0.5, 0.08) },
-    L: { p: V(), q: Q(), fingers: arms.copyPose(arms.POSES.cast), elbow: V(-0.34, -0.52, 0.1) },
+    R: { p: V(), q: Q(), fingers: arms.copyPose(arms.POSES.grip), flip: 0, elbow: V() },
+    L: { p: V(), q: Q(), fingers: arms.copyPose(arms.POSES.grip), elbow: V() },
     sword: { free: 0, p: V(), q: Q() },
     scope01: 0, strain01: 0, runes: { lit: 0, color: new THREE.Color(...TINT.steel), power: 1 }, vmFov: 56,
   };
-
-  const S1 = () => ({ x: 0, v: 0 });
+  const tickA = new PoseV(), tickB = new PoseV(), cur = new PoseV(), view = new PoseV(), smp = new PoseV(), aux = new PoseV();
+  const OFF = CH.N + 9;                       // offset channels: scalars, then rotation vectors of qR, qL, qS
+  const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, snap: 0 };
   const st = {
-    serial: -1, blendT: 1, dpR: V(), dqR: Q(), dpL: V(), dqL: Q(), init: false,
-    kick: { p: S1(), y: S1(), r: S1(), f: S1() }, sway: { x: S1(), y: S1() }, yaw: 0, pitch: 0, lit: 0, fov: 1,
+    serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
+    lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1,
   };
-  const outR = { p: V(), q: Q() }, outL = { p: V(), q: Q() }, lastR = { p: V(), q: Q() }, lastL = { p: V(), q: Q() };
-  const _v = V(), _q = Q(), ID = Q();
-  const BLEND = 0.08;                         // s of real time to absorb the pose left behind
+  const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
+  const HS = { q: Q(), p: V(), ok: false };   // the hand frame inside the sword frame, read off the arms once
+  const wrist = { R: { flex: 0, dev: 0, fresh: true }, L: { flex: 0, dev: 0, fresh: true } };
+  const _v = V(), _w = V(), _u = V(), _q = Q(), _q2 = Q(), _qh = Q(), _c = new THREE.Color();
+  const api = {};
 
-  function spring(s, k, z, dt, target = 0) { const n = 3, h = dt / n; for (let i = 0; i < n; i++) { s.v += (k * (target - s.x) - 2 * z * Math.sqrt(k) * s.v) * h; s.x += s.v * h; } return s.x; }
+  function readGrip() {
+    const S = arms.rapier.group, H = arms.hands.right.mesh;
+    HS.q.copy(S.quaternion).invert();
+    HS.p.subVectors(H.position, S.position).applyQuaternion(HS.q);
+    HS.q.multiply(H.quaternion);
+    HS.ok = true;
+  }
 
-  function sample(clip, t, out) {
-    const K = clip.keys;
-    let i = 0;
-    while (i < K.length - 1 && t >= K[i + 1].t) i++;
-    const a = K[i], b = K[Math.min(i + 1, K.length - 1)], h = b.t - a.t;
-    const u = h > 0 ? clamp((t - a.t) / h, 0, 1) : 0, u2 = u * u, u3 = u2 * u;
-    for (let c = 0; c < 9; c++) {
-      _n[c] = (2 * u3 - 3 * u2 + 1) * a.x[c] + (u3 - 2 * u2 + u) * h * a.m[c] + (3 * u2 - 2 * u3) * b.x[c] + (u3 - u2) * h * b.m[c];
+  // ------------------------------------------------------------------ inertial transition
+  /** Everything the new clip does not explain yet becomes an offset that fades. */
+  function absorb(clip, t0, how) {
+    const d = Math.max(st.dtA, 1e-5);
+    evaluate(clip, t0, aux);
+    if (how.flow > 0) evaluate(clip, t0 + d, smp);
+    const flow = how.flow, carry = how.carry;
+    for (let c = 0; c < CH.N; c++) {
+      const now = tickB.x[c], old = tickA.x[c];
+      off.x0[c] = now - aux.x[c];
+      off.v0[c] = carry * (now - old) / d - (flow ? flow * (smp.x[c] - aux.x[c]) / d : 0);
     }
-    out.p.set(_n[0], _n[1], _n[2]);
-    clip.quat([_n[3], _n[4], _n[5]], [_n[6], _n[7], _n[8]], out.q);
-    return { a, b, u: smooth(u) };
+    rotOffset(tickB.qR, tickA.qR, aux.qR, smp.qR, CH.N, d, flow, carry);
+    rotOffset(tickB.qL, tickA.qL, aux.qL, smp.qL, CH.N + 3, d, flow, carry);
+    rotOffset(tickB.qS, tickA.qS, aux.qS, smp.qS, CH.N + 6, d, flow, carry);
+    // a pose far from the new clip (dash out of a cut, a blow taken mid-lance) needs longer to be absorbed:
+    // no transition may be faster than the fastest move the hands make on purpose
+    const size = Math.max(1, Math.hypot(off.x0[CH.Rp], off.x0[CH.Rp + 1], off.x0[CH.Rp + 2]) / FAR.move, Math.hypot(off.x0[CH.Lp], off.x0[CH.Lp + 1], off.x0[CH.Lp + 2]) / FAR.move,
+      Math.hypot(off.x0[CH.N], off.x0[CH.N + 1], off.x0[CH.N + 2]) / FAR.turn, Math.hypot(off.x0[CH.N + 3], off.x0[CH.N + 4], off.x0[CH.N + 5]) / FAR.turn);
+    off.t = 0; off.T = how.t * Math.min(1.8, Math.sqrt(size)); off.snap = how.snap / size;
   }
-  /** One turn of the wrist: the tip draws a circle around the resting line. */
-  function flourish(t, dur) {
-    const u = clamp(t / dur, 0, 1), a = TAU * smooth(u), w = Math.sin(Math.PI * Math.min(1, u * 1.15));
-    sample(clipsR.idle, 0, outR);
-    outR.p.x -= 0.05 * w; outR.p.y += 0.03 * w;
-    outR.q.multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), 0.9 * w)).premultiply(_q.setFromAxisAngle(_v.set(0.15, 0.1, -1).normalize(), a));
+  function rotOffset(now, old, want, next, at, d, flow, carry) {
+    logQ(_q.copy(now).multiply(_q2.copy(want).invert()), _v);            // view-space turn from the clip to what is on screen
+    logQ(_q.copy(now).multiply(_q2.copy(old).invert()), _w).multiplyScalar(carry / d);
+    if (flow) _w.addScaledVector(logQ(_q.copy(next).multiply(_q2.copy(want).invert()), _u), -flow / d);
+    for (let k = 0; k < 3; k++) { off.x0[at + k] = _v.getComponent(k); off.v0[at + k] = _w.getComponent(k); }
+  }
+  function addOffset(o) {
+    const { T } = off;
+    if (off.t >= T) return;
+    const a = fadeOffset(off.t / T, off.snap), b = fadeSpeed(off.t, Math.min(T, 0.055));
+    for (let c = 0; c < CH.N; c++) o.x[c] += off.x0[c] * a + off.v0[c] * b;
+    for (const [q, at] of [[o.qR, CH.N], [o.qL, CH.N + 3], [o.qS, CH.N + 6]]) {
+      _v.set(off.x0[at] * a + off.v0[at] * b, off.x0[at + 1] * a + off.v0[at + 1] * b, off.x0[at + 2] * a + off.v0[at + 2] * b);
+      q.premultiply(expQ(_v, _q));
+    }
   }
 
-  ctx.events.on(DEV.RELEASE, (p) => {
-    if (!duel.active) return;
-    const d = MOVES[p.id];
-    if (!d || !d.recoil) return;
-    const c = p.charge || 0, k = duel.opts.shake, r = d.recoilFull ? d.recoil.map((x, i) => x + (d.recoilFull[i] - x) * c) : d.recoil;
-    const g = (Math.PI / 180) * 22 * k;       // peak of the damped spring below ~ v / 22
-    st.kick.p.v += r[0] * g * 2.2; st.kick.y.v += r[1] * g * 2.2; st.kick.r.v += r[2] * g * 2.2;
-    st.kick.f.v += (d.fov || 0) * 22 * 2.2 / 72;
+  /** Clip at t, handed over to the base pose. */
+  function evaluate(clip, t, o) {
+    if (!clip) return o.copy(base.pose);
+    sampleClip(clip, t, o);
+    if (clip.mod) clip.mod(o, t, api.env);
+    const w = clip.out[0] === Infinity ? 0 : smoother((t - clip.out[0]) / (clip.out[1] - clip.out[0]));
+    return w > 0 ? o.mix(base.pose, w) : o;
+  }
+
+  function play(clip, t0, { link = false, how = null } = {}) {
+    st.clip = clip; st.t = t0; st.link = link; st.tail = false;
+    if (st.init) absorb(clip, 0, how || (clip ? clip.in : HOME));
+  }
+
+  // ------------------------------------------------------------------ what plays now
+  function choose(dtA) {
+    const alive = ctx.player.alive && duel.state !== 'lost';
+    if (!alive) {
+      if (st.fallT < 0) { st.fallT = 0; startFall(); play(clips.get('fall') || null, 0); }
+      st.serial = act.serial; st.fallT += dtA; st.t = st.fallT;
+      return;
+    }
+    st.fallT = -1;
+    if (act.serial !== st.serial) {
+      const from = st.prevAct;
+      st.serial = act.serial;
+      if (act.id === 'idle') {
+        const link = st.link ? null : links.after(from);
+        if (st.link) { st.t += dtA; off.t += dtA; }
+        else if (link) play(clips.get(link), 0, { link: true });
+        else if (st.clip && st.t < st.clip.end && st.clip.dur !== Infinity) { st.tail = true; st.t += dtA; off.t += dtA; }     // let the follow-through finish
+        else play(null, 0);
+      } else {
+        const clip = clipFor(act);
+        st.lead = Math.max(0, dtA - act.t);                    // an action that began in this very tick is already one tick old on screen
+        play(clip, act.t + st.lead);
+        off.t = st.t;                                         // the offset is as old as the action
+        return;
+      }
+    } else {
+      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link ? st.t + dtA : act.t + st.lead; off.t += dtA;
+      // the blow is long over and no key is down: the flourish grows out of the way back instead of waiting for the end
+      if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt) {
+        const link = links.after(act.id);
+        if (link) play(clips.get(link), 0, { link: true, how: HOME_LINK });
+      }
+    }
+    st.prevAct = act.id;
+    if (act.id === 'idle' && st.clip && st.t >= st.clip.end && st.clip.dur !== Infinity) {
+      // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
+      st.clip = null; st.link = false; st.tail = false;
+    }
+    if (act.id === 'idle' && st.bound && (!st.clip || st.clip.name === 'tether')) play(clips.get('tether_hold') || null, 0);
+    if (act.id === 'idle' && st.clip && st.clip.name === 'tether_hold' && !st.bound) play(clips.get('tether_slack') || null, 0);
+  }
+  function clipFor(a) {
+    let n = a.id;
+    if (n === 'flourish') n = a.name && clips.has(a.name) ? a.name : links.names[0];
+    if (n === 'dash' && a.dir) {
+      const P = ctx.player, f = -(a.dir.x * Math.sin(P.yaw) + a.dir.z * Math.cos(P.yaw)), r = a.dir.x * Math.cos(P.yaw) - a.dir.z * Math.sin(P.yaw);
+      api.env.dash.set(r, 0, f);
+      if (f < -0.4) n = 'dash_back';
+    }
+    return clips.get(n) || null;
+  }
+
+  // ------------------------------------------------------------------ blade lag
+  /** The steel answers its own acceleration: it hangs back when the wrist whips, runs on when it stops. */
+  function bend(o, dtA) {
+    const d = Math.max(dtA, 1e-5);
+    if (flex.fresh) { flex.q.copy(o.qR); flex.w.set(0, 0, 0); flex.x.set(0, 0, 0); flex.v.set(0, 0, 0); flex.fresh = false; return; }
+    logQ(_q.copy(o.qR).multiply(_q2.copy(flex.q).invert()), _w).divideScalar(d);
+    flex.q.copy(o.qR);
+    _u.subVectors(_w, flex.w); flex.w.copy(_w);                   // change of angular velocity in this tick
+    flex.v.addScaledVector(_u, -FLEX.gain);
+    const n = 3, h = dtA / n, c = 2 * FLEX.z * Math.sqrt(FLEX.k);
+    for (let i = 0; i < n; i++) { flex.v.addScaledVector(flex.x, -FLEX.k * h).multiplyScalar(1 / (1 + c * h)); flex.x.addScaledVector(flex.v, h); }
+    const l = flex.x.length();
+    if (l > FLEX.max) { flex.x.multiplyScalar(FLEX.max / l); }
+    _v.copy(flex.x).multiplyScalar(1 - 0.85 * act.aim01);
+    o.qR.premultiply(expQ(_v, _q));
+  }
+
+  // ------------------------------------------------------------------ the sword leaves a dead hand
+  const drop = { p: V(), v: V(), q: Q(), w: V() };
+  function startFall() {
+    const C = ctx.render.camera;
+    drop.p.copy(pose.R.p); drop.q.copy(pose.R.q);
+    drop.v.set(0.25, 0.35, -0.5); drop.w.set(-3.4, 1.1, 2.2);
+    C.updateMatrixWorld();
+  }
+  function fallStep(dtA) {
+    // free fall in the world, seen from a head that is going down too
+    _v.set(0, -9.8, 0).applyQuaternion(_q.copy(ctx.render.camera.quaternion).invert());
+    drop.v.addScaledVector(_v, dtA); drop.p.addScaledVector(drop.v, dtA);
+    drop.q.premultiply(expQ(_v.copy(drop.w).multiplyScalar(dtA), _q)).normalize();
+  }
+
+  // ------------------------------------------------------------------ events the hands feel
+  const on = (t, fn) => ctx.events.on(t, (p) => { if (duel.active) fn(p); });
+  on(DEV.HIT, (p) => { if (!p.ranged && p.id !== 'dash') layers.ring(p.id === 'thrust' ? 1 : 0.75, p.id === 'thrust' ? 1 : 0); });
+  on(DEV.WALL, (p) => { if (p.id === 'slash1' || p.id === 'slash2' || p.id === 'thrust') layers.ring(0.9, p.id === 'thrust' ? 1 : 0); });
+  on(DEV.PARRY, (p) => { layers.ring(p.perfect ? 1.6 : 1.2, 1); st.flash = p.perfect ? 3 : 1.5; });
+  on(DEV.TETHER, (p) => {
+    if (p.phase === 'latch' || p.phase === 'taut' || p.phase === 'strain') st.bound = p.phase;
+    else if (p.phase === 'release' || p.phase === 'break') st.bound = null;
+    if (p.phase === 'latch') layers.ring(0.8, 0);
   });
+  on(DEV.LANCE, (p) => { if (p.phase === 'pip') st.flash = Math.max(st.flash, 0.5); if (p.phase === 'full') st.flash = 1.6; });
+  on(DEV.RELEASE, (p) => { st.flash = Math.max(st.flash, p.id === 'thrust' ? 1 : p.id === 'lance_fire' ? 1.5 + 1.5 * (p.charge || 0) : 0.6); });
 
-  const api = {
-    pose,
-    /** Names the flourish key steps through (stage 1). */
-    FLOURISHES: ['wrist', 'circle', 'reverse', 'finish'],
-    reset() { st.serial = -1; st.init = false; for (const k in st.kick) { st.kick[k].x = st.kick[k].v = 0; } st.lit = 0; st.fov = 1; },
-    frame(dt) {
-      const P = ctx.player, alpha = ctx.time.alpha;
-      const t = Math.max(0, act.t - (1 - alpha) * ctx.time.dt);
-      const id = clipsR[act.id] ? act.id : 'idle';
-      if (st.init) { lastR.p.copy(pose.R.p); lastR.q.copy(pose.R.q); lastL.p.copy(pose.L.p); lastL.q.copy(pose.L.q); }
+  // ------------------------------------------------------------------ api
+  Object.assign(api, {
+    pose, clips, camera, layers, base,
+    /** Names the flourish key steps through (combat reads it). */
+    FLOURISHES: links.names,
+    /** Seconds each flourish and the salute hold their act (combat reads them): the length of the clip. */
+    FLOURISH_TIME: Object.fromEntries([...clips.values()].filter((c) => c.flourish).map((c) => [c.name, c.dur])),
+    SALUTE_TIME: clips.get('salute').dur,
+    /** What clip.mod(pose, t, env) may read. */
+    env: { ctx, duel, dash: V(), foeDir: V(0, 0, -1) },
+    /** Tick pose without the per-frame layers (continuity tests). */
+    tickPose: tickB, CH,
 
-      // ---- clips
-      if (act.id === 'flourish') flourish(t, act.def.total); else sample(clipsR[id], t, outR);
-      const lk = sample(clipsL[act.id] || clipsL.idle, t, outL);
-      arms.lerpPose(arms.POSES[lk.a.name], arms.POSES[lk.b.name], lk.u, pose.L.fingers);
-
-      // ---- carry the old pose across a change of action, fading out
-      if (act.serial !== st.serial) {
-        st.serial = act.serial;
-        if (st.init) {
-          st.dpR.subVectors(lastR.p, outR.p); st.dqR.copy(lastR.q).multiply(_q.copy(outR.q).invert());
-          st.dpL.subVectors(lastL.p, outL.p); st.dqL.copy(lastL.q).multiply(_q.copy(outL.q).invert());
-          st.blendT = 0;
-        }
-      } else st.blendT += dt;
-      const w = (1 - clamp(st.blendT / BLEND, 0, 1)) ** 3;
-      if (w > 0 && st.init) {
-        // on the frame of the change the new action already shows: keep at most 70 % of the old pose
-        const m = Math.min(0.7, w);
-        outR.p.addScaledVector(st.dpR, m); outR.q.premultiply(_q.slerpQuaternions(ID, st.dqR, m));
-        outL.p.addScaledVector(st.dpL, m); outL.q.premultiply(_q.slerpQuaternions(ID, st.dqL, m));
-      }
-      st.init = true;
-
-      // ---- weight: sway behind the view, breathing, stride
-      let dy = P.yaw - st.yaw, dp = P.pitch - st.pitch;
-      st.yaw = P.yaw; st.pitch = P.pitch;
-      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      if (dt > 0 && Math.abs(dy) < 0.5 && Math.abs(dp) < 0.5) {
-        const calm = 1 - 0.85 * act.aim01;
-        spring(st.sway.x, 130, 0.62, dt, clamp(dy / dt, -5, 5) * 0.011 * calm);
-        spring(st.sway.y, 130, 0.62, dt, clamp(-dp / dt, -5, 5) * 0.009 * calm);
-      }
-      const calm = 1 - 0.9 * act.aim01, br = Math.sin(ctx.time.t * 1.9) * 0.0028 * calm, b = P.bob;
-      _v.set(st.sway.x.x + b.x * 0.35 * calm, st.sway.y.x + br - Math.abs(b.y) * 0.3 * calm, 0);
-      outR.p.add(_v); outL.p.addScaledVector(_v, 1.25); outL.p.y += Math.sin(ctx.time.t * 1.9 + 0.9) * 0.002;
-      outR.q.premultiply(_q.setFromAxisAngle(_v.set(0, 1, 0), st.sway.x.x * -2.2));
-
-      pose.R.p.copy(outR.p); pose.R.q.copy(outR.q); pose.L.p.copy(outL.p); pose.L.q.copy(outL.q);
-      pose.scope01 = smooth(act.aim01);
-      pose.strain01 = act.id === 'tether' ? 1 : 0;
-      const tint = act.def.tint || TINT.steel, want = act.id === 'lance_aim' ? 0.12 + 0.88 * act.charge : act.id === 'idle' ? 0.0 : 1;
-      st.lit += (want - st.lit) * (1 - Math.exp(-18 * dt));
-      pose.runes.lit = st.lit; pose.runes.power = 1;
-      pose.runes.color.lerp(_c.setRGB(...tint), 1 - Math.exp(-20 * dt));
-      pose.vmFov = 56 - 4 * pose.scope01;
-
-      // ---- camera: recoil springs and zoom (combat reads the aim ray without viewPunch)
-      if (dt > 0) {
-        const K = 480, Z = 0.72;
-        P.viewPunch.pitch = spring(st.kick.p, K, Z, dt); P.viewPunch.yaw = spring(st.kick.y, K, Z, dt); P.viewPunch.roll = spring(st.kick.r, K, Z, dt);
-        spring(st.kick.f, K, Z, dt);
-      }
-      P.fovScale = (1 + (MOVES.lance_aim.fovScale - 1) * pose.scope01) * (1 + st.kick.f.x);
+    boot() { sync(cur, 0, 0); arms.apply(pose); readGrip(); },
+    reset() {
+      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1 });
+      off.t = 9; flex.fresh = true; wrist.R.fresh = wrist.L.fresh = true;
+      base.reset(); layers.reset(); camera.reset(); links.reset();
+      tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);
+      pose.runes.color.setRGB(...TINT.steel);
     },
-    stop() { ctx.player.viewPunch.pitch = ctx.player.viewPunch.yaw = ctx.player.viewPunch.roll = 0; ctx.player.fovScale = 1; },
-  };
-  const _c = new THREE.Color();
+
+    update(dtA, dt) {
+      if (act.id === 'lance_aim') dtA = dt;                  // the eye and the held breath run in real time: slow motion gives the shot time, not a slow hand
+      // the shot throws the arm before the world stands still: the freeze catches it at the top of the recoil
+      if (act.id === 'lance_fire' && st.serial === act.serial && st.t < RECOIL) { st.lead += dt - dtA; dtA = dt; }
+      st.dtA = st.init ? st.dtA : dtA;
+      base.tick(dtA);
+      choose(dtA);
+      const s = smp;
+      evaluate(st.clip, st.t, s);
+      addOffset(s);
+      if (st.fallT >= 0) { fallStep(dtA); for (let k = 0; k < 3; k++) s.x[CH.Sp + k] = drop.p.getComponent(k); s.qS.copy(drop.q); }
+      tickA.copy(tickB); tickB.copy(s);
+      if (!st.init) tickA.copy(s);
+      st.init = true; st.dtA = dtA;
+      cur0.copy(cur); cur.copy(s);
+      bend(cur, dtA);
+      // ---- light on the steel, sight, zoom (the player reads fovScale in this frame's preRender)
+      const id = act.id, def = act.def, tint = def.tint || TINT.steel;
+      const want = id === 'lance_aim' ? 0.1 + 0.9 * act.charge : id === 'idle' ? (st.bound ? 1 : 0) : 1;
+      st.lit += (want - st.lit) * (1 - Math.exp(-(want > st.lit ? 26 : 7) * dt));
+      st.flash *= Math.exp(-9 * dt);
+      pose.runes.lit = st.lit; pose.runes.power = 1 + st.flash;
+      if (id !== 'idle' || st.bound) pose.runes.color.lerp(_c.setRGB(...(st.bound && id === 'idle' ? TINT.tetherR : tint)), 1 - Math.exp(-24 * dt));
+      else pose.runes.color.lerp(_c.setRGB(...TINT.steel), 1 - Math.exp(-3 * dt));
+      st.scope0 = st.scope; st.scope = act.aim01;
+      ctx.player.fovScale = 1 + (MOVES.lance_aim.fovScale - 1) * smooth(st.scope);
+    },
+
+    frame(dt) {
+      const a = ctx.time.alpha ?? 1;
+      if (a >= 1) view.copy(cur); else view.copy(cur0).mix(cur, a);
+      const aim = smooth(lerp1(st.scope0 || 0, st.scope, a));
+      const busy = st.clip ? 1 - ramp(st.clip.out[0], st.clip.out[1], st.t) : 0;
+      if (st.fallT < 0) layers.apply(view, dt, { busy, calm: aim, stop: ctx.time.stop < 0.5 });
+      sync(view, aim, dt);
+    },
+    stop() { ctx.player.fovScale = 1; camera.reset(); },
+    dispose() { camera.dispose(); },
+  });
+  Object.defineProperties(api, {
+    /** 0..1 load on the arms (tether); the camera leans on it. */
+    strain: { get: () => pose.strain01 },
+    /** { name, t, link, tail } of the clip on screen, null for the bare base pose. */
+    playing: { get: () => (st.clip ? { name: st.clip.name, t: st.t, link: st.link, tail: st.tail } : null) },
+  });
+  const cur0 = new PoseV();
+  const lerp1 = (p, q, w) => p + (q - p) * w;
+
+  /** Pose vector → the pose object the arms read. */
+  function sync(o, aim, dt) {
+    const x = o.x;
+    pose.R.p.set(x[CH.Rp], x[CH.Rp + 1], x[CH.Rp + 2]); pose.R.q.copy(o.qR);
+    pose.L.p.set(x[CH.Lp], x[CH.Lp + 1], x[CH.Lp + 2]); pose.L.q.copy(o.qL);
+    arrayToFingers(x, CH.Rf, pose.R.fingers); arrayToFingers(x, CH.Lf, pose.L.fingers);
+    pose.R.flip = clamp(x[CH.flip], 0, 1);
+    pose.sword.free = clamp(x[CH.free], 0, 1);
+    pose.sword.p.set(x[CH.Sp], x[CH.Sp + 1], x[CH.Sp + 2]); pose.sword.q.copy(o.qS);
+    pose.strain01 = clamp(x[CH.strain], 0, 1);
+    pose.scope01 = aim;
+    pose.vmFov = 56 - 4 * aim;
+    // ---- elbows
+    if (HS.ok) {
+      _w.copy(HS.p); _qh.copy(HS.q);
+      if (pose.R.flip) {                                       // the hand turns end for end on the handle (arms/index.js apply)
+        _q.setFromAxisAngle(_v.set(1, 0, 0), Math.PI * pose.R.flip); _qh.premultiply(_q);
+        _w.z -= GRIP.flipAt; _w.applyQuaternion(_q); _w.z += GRIP.flipAt;
+      }
+      _w.applyQuaternion(pose.R.q).add(pose.R.p); _qh.premultiply(pose.R.q);
+      api.wristR = solveElbow('R', _w, _qh, _u.set(x[CH.Re], x[CH.Re + 1], x[CH.Re + 2]), pose.R.elbow, wrist.R, dt);
+    }
+    _w.copy(PALM).applyQuaternion(pose.L.q).negate().add(pose.L.p);
+    api.wristL = solveElbow('L', _w, pose.L.q, _u.set(x[CH.Le], x[CH.Le + 1], x[CH.Le + 2]), pose.L.elbow, wrist.L, dt);
+  }
   return api;
 }
