@@ -37,8 +37,8 @@ T.duel_tether_taut = {
   desc: '팽팽함(반복): 낮게 떨리는 현과 간간이 삐걱이는 돌',
   recipe(S) {
     const D = 2.4, sum = S.g(1), v = S.g(0); S.wander(v.gain, 0, D, 0.6, 1, 14);
-    const lp = S.f('lowpass', 620, 1.2); S.wander(lp.frequency, 0, D, 380, 900, 16);
-    for (const [f, g] of [[73.5, 0.4], [146.5, 0.3], [147.5, 0.3], [220, 0.14]]) S.to(S.osc('sawtooth', f, 0, D), S.g(g), lp);
+    const lp = S.f('lowpass', 1200, 1.2); S.wander(lp.frequency, 0, D, 900, 1900, 16);
+    for (const [f, g] of [[73.5, 0.22], [146.5, 0.34], [147.5, 0.34], [220.5, 0.2], [293.5, 0.16]]) S.to(S.osc('sawtooth', f, 0, D), S.g(g), lp);
     S.to(S.am(lp, 0, D, 9.5, 0.5), v, sum);                    // the bow does not let go
     S.to(S.noise('pink', 0, D), S.f('bandpass', 1100, 2), S.g(0.1), v);
     S.to(sum, S.ws('tanh', 1.5), S.g(0.9), S.out);

@@ -9,13 +9,31 @@ import { Music } from '../../audio/music.js';
 import { irBufferFor } from '../../audio/dsp.js';
 
 const RATE = 48000, QUANTUM = 128 / RATE;
+const LATENCY = 576;                    // samples (12 ms): look-ahead of the two compressors on the master bus; cut off, so that 0 s is 0 s
+
+/**
+ * Chromium loads its head model with the first HRTF panner, on another thread; an OFFLINE render that meets
+ * a panner before that is done can stall for ever. A realtime panner stays silent until the model is there:
+ * listen to one, and keep it (the model is dropped with its last user).
+ */
+let ears = null;
+async function loadEars() {
+  if (ears) return;
+  const c = ears = new AudioContext({ sampleRate: RATE }), an = new AnalyserNode(c), x = new Float32Array(an.fftSize), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const o = new OscillatorNode(c), p = new PannerNode(c, { panningModel: 'HRTF', positionX: 1 });
+  o.connect(p); p.connect(an); an.connect(new GainNode(c, { gain: 0 })).connect(c.destination); o.start();
+  await Promise.race([c.resume(), wait(1000)]);
+  for (let i = 0; i < 1000; i++) { an.getFloatTimeDomainData(x); if (x.some((v) => v !== 0)) break; await wait(20); if (c.state !== 'running' && i > 100) break; }
+  o.stop();
+}
 
 /**
  * tape: what Tape.toJSON() gave. opts: { seconds (default: length of the tape), tail (s), music, ambience: bool,
  * levels: { sfx, music, ambience, ui } linear }. Returns { sampleRate, channels: [Float32Array, Float32Array], voices }.
  */
 export async function mixdown(tape, { seconds = tape.seconds, tail = 0, music = true, ambience = true, levels = {}, only = null, warn = () => {} } = {}) {
-  const total = seconds + tail;
+  const total = seconds + tail + LATENCY / RATE;
+  await loadEars();
   const oac = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil(total * RATE), sampleRate: RATE });
   const cache = new BakeCache(SOUNDS, { sampleRate: RATE, warn });
   const wanted = (ev) => SOUNDS[ev.name] && (ambience || (SOUNDS[ev.name].bus || 'sfx') !== 'ambience') && (!only || only.test(ev.name));
@@ -72,18 +90,19 @@ export async function mixdown(tape, { seconds = tape.seconds, tail = 0, music = 
   jobs.sort((a, b) => a.t - b.t || a.order - b.order || a.i - b.i);
 
   // ---- replay: stop the offline clock one quantum before each group of calls
-  let k = 0, peakVoices = 0;
+  let k = 0, peakVoices = 0, fail = null;
   const run = (until) => { while (k < jobs.length && jobs[k].t <= until + 1e-9) jobs[k++].fn(); peakVoices = Math.max(peakVoices, engine.activeVoices()); };
   const next = () => {
     if (k >= jobs.length) return;
     const t = Math.max(oac.currentTime + QUANTUM, jobs[k].t - QUANTUM);
     if (t >= total - QUANTUM) return;
-    oac.suspend(t).then(() => { run(t + QUANTUM * 1.01); next(); oac.resume(); });
+    oac.suspend(t).then(() => { run(t + QUANTUM * 1.01); next(); oac.resume(); }).catch((e) => { fail = e; });
   };
   run(0);
   next();
   const buf = await oac.startRendering();
-  return { sampleRate: RATE, channels: [buf.getChannelData(0), buf.getChannelData(1)], voices: peakVoices, jobs: jobs.length, sounds: events.length };
+  if (fail) throw fail;
+  return { sampleRate: RATE, channels: [buf.getChannelData(0).slice(LATENCY), buf.getChannelData(1).slice(LATENCY)], voices: peakVoices, jobs: jobs.length, sounds: events.length };
 }
 
 /** One variation of a sound, exactly as the game bakes it. */

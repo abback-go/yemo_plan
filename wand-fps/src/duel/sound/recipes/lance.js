@@ -107,11 +107,13 @@ L.duel_lance_boom = {
   desc: '늦은 굉음: 홀 끝에서 돌아온 낮은 파도와 긴 꼬리',
   recipe(S) {
     const j = S.j(1, 0.03), sum = glue(S, 2.4, 0.8), wet = S.g(1);
-    S.thump(sum, 0, { f0: 96 * j, f1: 31, sweep: 0.2, tau: 0.32, level: 1.25, a: 0.004, drive: 1.6 });
+    S.thump(sum, 0, { f0: 96 * j, f1: 31, sweep: 0.2, tau: 0.32, level: 1.05, a: 0.004, drive: 1.6 });
     S.thump(sum, 0.02, { f0: 150 * j, f1: 60, sweep: 0.09, tau: 0.11, level: 0.6, a: 0.006 });
     const n = S.noise2('brown', 0, 2), lp = S.f('lowpass', 900, 0.6), v = S.g(0); S.exp(lp.frequency, 0, [[0, 1500], [0.35, 420], [1.8, 120]]); S.perc(v.gain, 0, 1.3, 0.008, 0.24); S.to(n, lp, v, sum);
-    S.burst(sum, 0, { color: 'pink', type: 'lowpass', freq: 3200, freqTo: 500, sweep: 0.2, a: 0.0015, tau: 0.06, level: 1.3, stereo: true });
-    S.to(sum, wet); S.reverb(wet, S.out, 'cathedral', 0.55, { hp: 70, lp: 1800, pre: 0.02 });
+    S.burst(sum, 0, { color: 'pink', type: 'lowpass', freq: 3600, freqTo: 600, sweep: 0.3, a: 0.0015, tau: 0.09, level: 2, stereo: true });
+    // the far walls answer one after the other
+    [[0.07, -0.7, 0.7], [0.13, 0.6, 0.6], [0.21, -0.3, 0.45], [0.31, 0.8, 0.32]].forEach(([t, p, g]) => { const q = S.sp(p); q.connect(sum); S.burst(q, t * j, { color: 'pink', freq: 620, freqTo: 320, sweep: 0.12, Q: 0.6, a: 0.004, tau: 0.07, level: 1.5 * g }); });
+    S.to(sum, wet); S.reverb(wet, S.out, 'cathedral', 0.75, { hp: 90, lp: 2600, pre: 0.02 });
     // the shot rings on in the vault
     S.modal(S.out, 0.05, { f0: 293.66, partials: [[1, 0.6, 2.2], [1.5, 0.4, 1.9], [2.003, 0.3, 1.5], [3, 0.12, 0.9]], dur: 3, level: 0.045, a: 0.12 });
   },

@@ -41,12 +41,12 @@ H.duel_hit_thrust = {
     const j = S.j(1, 0.05), sum = glue(S, 2.6, 0.85);
     // 1. the skin breaks
     crack(S, 0, { level: 1.15, hp: 1500, bright: 2900 * j, tau: 0.003 });
-    S.thump(sum, 0, { f0: 210 * j, f1: 41, sweep: 0.085, tau: 0.12, level: 1.1, drive: 2.4 });
+    S.thump(sum, 0, { f0: 210 * j, f1: 41, sweep: 0.085, tau: 0.09, level: 0.9, drive: 2.4 });
     stone(S, sum, 0.0005, { f0: 190 * j, level: 0.65, ring: 1.7 });
     // 2. steel grinds through: a rising scrape inside the block
     grit(S, sum, 0.008, { dur: 0.1, rate: 1710, env: (u) => 0.5 + 0.5 * u, f: [500, 2600], d: [0.0015, 0.005], Q: 5, level: 0.9, drift: 0.8 });
     const n = S.noise('white', 0.006, 0.12), bp = S.f('bandpass', 1500, 4), v = S.g(0);
-    S.exp(bp.frequency, 0.006, [[0, 1300 * j], [0.1, 2700 * j]]); S.ahr(v.gain, 0.006, 0.42, 0.01, 0.075, 0.012); S.to(n, bp, v, sum);
+    S.exp(bp.frequency, 0.006, [[0, 1300 * j], [0.1, 2700 * j]]); S.ahr(v.gain, 0.006, 0.8, 0.01, 0.075, 0.012); S.to(n, bp, v, sum);
     // 3. out through the back
     S.thump(sum, 0.105, { f0: 150 * j, f1: 52, sweep: 0.05, tau: 0.08, level: 0.85, drive: 1.5 });
     stone(S, sum, 0.105, { f0: 320 * j, level: 0.6, ring: 1.3 });
@@ -94,10 +94,11 @@ H.duel_wall = {
     crack(S, 0, { level: 0.9, hp: 2500, bright: 4300 * j });
     S.thump(sum, 0, { f0: 230 * j, f1: 105, sweep: 0.025, tau: 0.026, level: 0.55 });
     stone(S, sum, 0, { f0: 420 * j, level: 0.22, ring: 0.8 });
-    clash(S, S.out, 0.0005, { f0: 540 * j, level: 0.34, t60: 0.42, bright: 0.96 });
+    clash(S, S.out, 0.0005, { f0: 620 * j, level: 0.26, t60: 0.26, bright: 0.9 });
+    grit(S, sum, 0.003, { dur: 0.2, rate: (u) => 1100 * (1 - u) + 200, env: (u) => 1 - u, f: [900, 4200], d: [0.001, 0.004], level: 0.8 });
     const n = S.noise('white', 0.004, 0.11), bp = S.f('bandpass', 2600, 3), v = S.g(0);                      // scrape
-    S.exp(bp.frequency, 0.004, [[0, 3600 * j], [0.1, 1900 * j]]); S.perc(v.gain, 0.004, 0.5, 0.004, 0.028); S.to(S.am(n, 0.004, 0.11, 140 * j, 0.6, 'triangle'), bp, v, S.out);
-    S.crackle(S.out, 0.01, { dur: 0.25, rate: 420, tau: 0.09, hp: 3000, level: 0.13 });
+    S.exp(bp.frequency, 0.004, [[0, 3600 * j], [0.1, 1900 * j]]); S.perc(v.gain, 0.004, 0.9, 0.004, 0.045); S.to(S.am(n, 0.004, 0.11, 140 * j, 0.6, 'triangle'), bp, v, S.out);
+    S.crackle(S.out, 0.01, { dur: 0.25, rate: 420, tau: 0.12, hp: 3000, level: 0.2 });
   },
 };
 H.duel_light_break = {

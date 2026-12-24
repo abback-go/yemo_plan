@@ -40,7 +40,7 @@ export function createSound(ctx, duel) {
   const j = (p) => 1 + rng.float(-p, p);
   const fresh = () => ({
     swing: null, charge: null, ready: null, taut: null, tell: null, beam: null, hum: null,
-    line: [], serial: -1, act: 0, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1, stealth: 0,
+    rush: null, launch: 0, line: [], act: 0, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1,
   });
   let S = fresh();
 
@@ -81,10 +81,12 @@ export function createSound(ctx, duel) {
     if (p.id === 'tether') cue('duel_tether_cast', { pan: -0.15 });
     else if (p.ranged && p.id !== 'lance_fire') { cue('duel_crescent', { pitch: (p.id === 'thrust' ? 1.12 : 1) * j(0.02), volume: 1, pan: p.id === 'slash1' ? -0.12 : p.id === 'slash2' ? 0.12 : 0 }); duck(3, 0.05, 0.3); }
   }
+  /** A stone breaks: the foe reports the end of it, combat the hit it made; one sound for the two. */
+  const shatter = (at, volume = 1) => { if (every('shatter', 0.02)) cue('duel_shard_break', { position: at, volume, pitch: j(0.07) }); };
   function onHit(p) {
     const s = p.strength === undefined ? 0.5 : p.strength, at = p.position;
     under(p.id === 'thrust' ? 0.5 : 0.3);
-    if (p.id === 'shard_return') { cue('duel_hit_light', { position: at, pitch: 0.92, volume: 0.9 }); cue('duel_shard_break', { position: at, volume: 1.1 }); duck(6, 0.1, 0.5); return; }
+    if (p.id === 'shard_return') { cue('duel_hit_light', { position: at, pitch: 0.92, volume: 0.9 }); shatter(at, 1.1); duck(6, 0.1, 0.5); return; }
     if (p.id === 'lance_fire') {
       const c = p.charge || 0;
       if (c >= QUICK) cue('duel_lance_hit', { position: at, volume: 0.6 + 0.4 * c, pitch: 1.12 - 0.12 * c }); else cue('duel_quick_hit', { position: at, pitch: j(0.03) });
@@ -146,21 +148,23 @@ export function createSound(ctx, duel) {
         stop('tell', 0.05);
         // a tell behind the player's back has to be louder than one he can see
         S.tell = cue('duel_tell_' + (TELLS[p.attack] ? p.attack : 'combo'), { position: at, follow: foePos, volume: p.offscreen ? 1.35 : 1 });
+        S.launch = p.attack === 'dash' ? p.duration || 0 : 0;                 // the charge itself has no event: it starts when the tell is over
         break;
       case 'strike':
-        stop('tell', 0.1);
+        stop('tell', 0.1); stop('rush', 0.12); S.launch = 0;
         if (p.attack === 'beam') { cue('duel_foe_beam_fire', { position: at }); stop('beam'); S.beam = cue('duel_foe_beam', { position: at, follow: foePos, fadeIn: 0.06 }); }
         else if (p.attack === 'shards') cue('duel_foe_throw', { position: at, pitch: j(0.05) });
-        else if (p.attack === 'dash') cue('duel_foe_rush', { position: at, follow: foePos, volume: 0.85 + 0.2 * lv });
+        else if (p.attack === 'dash') cue('duel_foe_swing', { position: at, follow: foePos, volume: 1.15, pitch: 0.88 * j(0.03) });
         else cue('duel_foe_swing', { position: at, follow: foePos, volume: 0.75 + 0.35 * lv, pitch: ((p.index || 0) === 2 ? 0.84 : 1) * j(0.03) });
         break;
       case 'end':
-        if (p.cut) stop('tell', 0.06);
+        if (p.cut) { stop('tell', 0.06); stop('rush', 0.08); }
+        S.launch = 0;
         if (S.beam) { stop('beam', 0.12); cue('duel_foe_beam_end', { position: at }); }
         break;
       case 'grab': cue('duel_foe_rip', { position: at }); break;
       case 'impact':
-        if (p.attack === 'shards') cue('duel_shard_break', { position: at, pitch: j(0.07) });
+        if (p.attack === 'shards') shatter(at);
         else cue('duel_foe_slam', { position: at, volume: 0.45 + 0.55 * lv, pitch: j(0.04) + 0.1 * (1 - lv) });
         break;
       case 'footfall': cue('duel_foe_step', { position: at, volume: 0.35 + 0.65 * lv, pitch: j(0.05) }); break;
@@ -174,7 +178,8 @@ export function createSound(ctx, duel) {
   function fallen(at) {
     if (S.dead) return;
     S.dead = true;
-    for (const k of ['tell', 'beam', 'taut']) stop(k, 0.08);
+    for (const k of ['tell', 'rush', 'beam', 'taut']) stop(k, 0.08);
+    S.launch = 0;
     cue('duel_foe_collapse', { position: at || foePos() });
     duck(12, 1.4, 1.6);
   }
@@ -204,7 +209,7 @@ export function createSound(ctx, duel) {
       else if (s.kind === 'shard' && !s.object) keep(s, 'duel_shard_fly', () => s.position, { pitch: 1.2 });
     }
     const stones = duel.foe.shards && duel.foe.shards.list;
-    if (stones) for (const s of stones) if (s.state === 'fly' || s.state === 'back') keep(s, 'duel_shard_fly', () => s.position, { pitch: s.state === 'back' ? 1.25 : 1, volume: 1 });
+    if (stones) for (const s of stones) if (s.state === 'fly' || s.state === 'back' || s.state === 'theirs') keep(s, 'duel_shard_fly', () => s.position, { pitch: s.state === 'fly' ? 1 : 1.25 });
     for (const [o, h] of S.fly) if (!seen.has(o)) { if (h) h.stop(0.03); S.fly.delete(o); }
   }
 
@@ -218,7 +223,7 @@ export function createSound(ctx, duel) {
   on(EV.ENEMY_DEATH, (p) => { if (p.enemy && p.enemy === duel.foe.enemy) fallen(foePos()); });     // in case the foe did not say so himself
 
   function silence(fade = 0.1) {
-    for (const k of ['swing', 'charge', 'ready', 'taut', 'tell', 'beam', 'hum']) stop(k, fade);
+    for (const k of ['swing', 'charge', 'ready', 'taut', 'tell', 'rush', 'beam', 'hum']) stop(k, fade);
     for (const h of S.fly.values()) if (h) h.stop(fade);
     const e = engine(); if (e && e.setRate) e.setRate(1, 0.05);
   }
@@ -239,6 +244,7 @@ export function createSound(ctx, duel) {
     },
     update(dtA) {
       if (S.line.length) runLine(dtA);
+      if (S.launch > 0 && (S.launch -= dtA) <= 1e-6) { S.launch = 0; S.rush = cue('duel_foe_rush', { position: foePos(), follow: foePos }); }
       for (let i = 0; i < S.later.length; i++) if (T.tick >= S.later[i].tick) { const e = S.later.splice(i--, 1)[0]; e.fn(); }
       flights();
       // slow motion bends every world sound; a hit-stop does not (it would only sound broken)

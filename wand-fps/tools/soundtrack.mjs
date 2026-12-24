@@ -65,9 +65,15 @@ function fft(re, im) {
 const db = (x) => 20 * Math.log10(Math.max(1e-9, x));
 const mixMono = (ch) => (ch.length === 1 ? ch[0] : ch[0].map((v, i) => (v + ch[1][i]) / 2));
 
+const biquad = (s, b0, b1, b2, a1, a2) => { const y = new Float32Array(s.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < s.length; i++) { const v = b0 * s[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = s[i]; y2 = y1; y1 = v; y[i] = v; } return y; };
+/** What a laptop or phone speaker leaves of it: 24 dB/oct below 300 Hz (48 kHz). */
+function small(x) {
+  const w = 2 * Math.PI * 300 / 48000, c = Math.cos(w);
+  for (const Q of [0.5412, 1.3066]) { const a = Math.sin(w) / 2 / Q, n = 1 + a; x = biquad(x, (1 + c) / 2 / n, -(1 + c) / n, (1 + c) / 2 / n, -2 * c / n, (1 - a) / n); }
+  return x;
+}
 /** ITU-R BS.1770 weighting (48 kHz). */
 function weigh(x) {
-  const biquad = (s, b0, b1, b2, a1, a2) => { const y = new Float32Array(s.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < s.length; i++) { const v = b0 * s[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = s[i]; y2 = y1; y1 = v; y[i] = v; } return y; };
   return biquad(biquad(x, 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585), 1, -2, 1, -1.99004745483398, 0.99007225036621);
 }
 /** Loudest window of `ms` (LUFS-like, both channels). */
@@ -113,9 +119,9 @@ export function measure(ch, sr, vol = 0) {
   const f = (b) => F0 * Math.pow(F1 / F0, (b + 0.5) / BANDS); let num = 0, den = 0, bite = 0;
   for (let b = 0; b < BANDS; b++) { const e = mean[b]; num += e * f(b); den += e; if (f(b) > 2000 && f(b) < 5000) bite += e; }
   let ring = 0, ringF = 0; for (let b = 6; b < BANDS - 6; b++) { let s = 0, n = 0; for (let k = -6; k <= 6; k++) if (Math.abs(k) > 1) { s += mean[b + k]; n++; } const r = 10 * Math.log10(mean[b] / (s / n + 1e-14)); if (r > ring && mean[b] > den * 0.02) { ring = r; ringF = f(b); } }
-  const L100 = loudest(ch, sr, 100), L400 = loudest(ch, sr, 400);
+  const L100 = loudest(ch, sr, 100), L400 = loudest(ch, sr, 400), S100 = loudest(ch.map(small), sr, 100);
   const r1 = (v) => Math.round(v * 10) / 10;
-  return { s: +(x.length / sr).toFixed(2), peak: r1(db(peak)), rms: r1(db(Math.sqrt(sum / ch.length / x.length))), L100: r1(L100.lufs + vol), L400: r1(L400.lufs + vol), peakMs: Math.round(at / sr * 1000), riseMs: ti - rise, endMs: end, centroid: Math.round(num / den), bite: Math.round(bite / den * 100), ring: r1(ring), ringHz: Math.round(ringF) };
+  return { s: +(x.length / sr).toFixed(2), peak: r1(db(peak)), rms: r1(db(Math.sqrt(sum / ch.length / x.length))), L100: r1(L100.lufs + vol), L400: r1(L400.lufs + vol), small: r1(S100.lufs + vol), peakMs: Math.round(at / sr * 1000), riseMs: ti - rise, endMs: end, centroid: Math.round(num / den), bite: Math.round(bite / den * 100), ring: r1(ring), ringHz: Math.round(ringF) };
 }
 
 const HEAT = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
@@ -151,14 +157,14 @@ async function bench(a) {
       const ch = r.ch.map(floats), m = measure(ch, 48000, d.vol); bake += r.ms;
       res.push({ d, v, ch, m, id: d.name + (vars(d) > 1 ? ':' + v : '') });
       if (a.wav) fs.writeFileSync(path.join(out, `${d.name}_${v}.wav`), wavBytes(ch.length === 1 ? [ch[0], ch[0]] : ch, 48000));
-      console.log(`${(d.name + ':' + v).padEnd(30)} ${String(m.s).padStart(5)}s pk${String(m.peak).padStart(6)} L100${String(m.L100).padStart(6)} L400${String(m.L400).padStart(6)} peak@${String(m.peakMs).padStart(4)} rise${String(m.riseMs).padStart(4)} -40dB@${String(m.endMs).padStart(5)} cen${String(m.centroid).padStart(5)} bite${String(m.bite).padStart(3)}% ring${String(m.ring).padStart(5)}@${m.ringHz} ${Math.round(r.ms)}ms`);
+      console.log(`${(d.name + ':' + v).padEnd(30)} ${String(m.s).padStart(5)}s pk${String(m.peak).padStart(6)} L100${String(m.L100).padStart(6)} L400${String(m.L400).padStart(6)} small${String(m.small).padStart(6)} peak@${String(m.peakMs).padStart(4)} rise${String(m.riseMs).padStart(4)} -40dB@${String(m.endMs).padStart(5)} cen${String(m.centroid).padStart(5)} bite${String(m.bite).padStart(3)}% ring${String(m.ring).padStart(5)}@${m.ringHz} ${Math.round(r.ms)}ms`);
     }
     await close();
     console.log(`${res.length} buffers baked in ${(bake / 1000).toFixed(1)} s, ${(res.reduce((s, r) => s + r.ch.length * r.ch[0].length * 4, 0) / 1e6).toFixed(1)} MB${errors.length ? '\nERRORS ' + errors.join('\n') : ''}`);
     const cols = +(a.cols || 4), pw = +(a.cell || 400), ph = 230, per = cols * 5;
     for (let p = 0; p * per < res.length; p++) {
       const part = res.slice(p * per, (p + 1) * per), img = blank(cols * (pw + 4), Math.ceil(part.length / cols) * (ph + 4), [50, 50, 56, 255]);
-      part.forEach((r, i) => panel(img, (i % cols) * (pw + 4), Math.floor(i / cols) * (ph + 4), pw, ph, r.ch, 48000, { title: r.id, sub: `vol ${r.d.vol} L100 ${r.m.L100} cen ${r.m.centroid} bite ${r.m.bite}% ring ${r.m.ring}@${r.m.ringHz}` }));
+      part.forEach((r, i) => panel(img, (i % cols) * (pw + 4), Math.floor(i / cols) * (ph + 4), pw, ph, r.ch, 48000, { title: r.id, sub: `vol ${r.d.vol} L100 ${r.m.L100} small ${r.m.small} cen ${r.m.centroid} bite ${r.m.bite}% ring ${r.m.ring}@${r.m.ringHz}` }));
       const f = path.join(out, `sheet${p ? p + 1 : ''}.png`); writePng(f, img); console.log(f);
     }
     if (a.like) alike(res);
@@ -167,10 +173,10 @@ async function bench(a) {
   } finally { await browser.close(); }
 }
 
-/** How far apart two sounds are for an ear that only remembers shape: 20 bands × 24 steps of the first 1.2 s, level removed. */
+/** How far apart two sounds are for an ear that only remembers shape: 16 bands × 24 steps of the first 1.2 s, level removed, the bass (which all blows share) held back by 9 dB. */
 function alike(res) {
   const vec = res.map((r) => {
-    const S = spectrum(mixMono(r.ch), 48000, 2400, 4096).slice(0, 24), v = [];
+    const x = mixMono(r.ch), S = spectrum(small(x).map((v, i) => v + 0.35 * x[i]), 48000, 2400, 4096).slice(0, 24), v = [];
     let top = -200; for (const row of S) for (const x of row) top = Math.max(top, x);
     for (let f = 0; f < 24; f++) for (let b = 0; b < 16; b++) { let m = -200; if (S[f]) for (let k = 0; k < 6; k++) m = Math.max(m, S[f][b * 6 + k]); v.push(Math.max(0, (m - top + 48) / 48)); }
     const L = Math.hypot(...v); return v.map((x) => x / L);
