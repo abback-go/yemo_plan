@@ -24,6 +24,7 @@
 - **별창 조준만 실제 시간**으로 돈다: 슬로모션은 겨눌 시간을 벌어 주는 것이지 손을 느리게 하는 것이 아니다(충전과 `aim01` 도 실제 시간).
 - **별창 반동은 멈춤보다 먼저**: 쏜 뒤 45 ms 동안은 실제 시간으로 돌아, 히트스톱이 반동의 꼭대기에서 세상을 세운다. 멈춤이 먼저 오면 100 ms 동안 아무 일도 없는 것처럼 보인다.
 - **카메라 회전 킥**은 임계 감쇠 46 rad/s: 0.12초 뒤 정점의 6 %만 남는다. 무게감은 조준을 움직이지 않는 것(기울기, 머리의 이동, 시야각)이 맡는다. 방향은 검이 가는 쪽(1타 왼쪽 아래, 2타 오른쪽 위). `moves.js` 의 `recoil`·`fov` 는 읽지 않고 `camera.js` 의 `KICK` 표를 쓴다.
+- **순보는 네 갈래**: 빈 순보(`dash`·`dash_back`), 적을 스치는 순보(`dash_pass_r`·`dash_pass_l`: 검을 그쪽에 날 먼저 내밀어 두면 지나가는 속도가 벤다. 닿은 뒤 바깥으로 끌려 나갔다 풀린다), 겨눈 순보(`dash_charge`: 칼끝을 가슴에 내민 채 들어가고 닿으면 팔이 접힌다). 닿는 프레임은 클립의 `meet.at` 키이고 `act.cutT`(겨눈 순보는 순보가 끝나는 시각)에 맞춰진다. 시간이 남으면 `meet.hold` 자세로 기다리고, 모자라면 클립이 중간에서 시작한다. 검이 향하는 방위는 베는 순간 적이 보이는 방위로 돌린다. 시나리오 `duel_dash_blade_meets` 가 피해가 들어가는 순간 검이 적의 몸 위에 있는지 잰다.
 - **속박은 네 동작**: 뻗기(`tether`) → 물림(`latch`: 두 팔이 끌려 나갔다가 손과 칼끝이 한 바퀴 감는다, `tether_hold`) → 팽팽함(`taut`·`strain`: 주먹을 쥐고 끌어당겨 버틴다, `tether_taut`) → 풀림(`release`·`break`: `tether_slack`). `DEV.TETHER` 를 듣고 스스로 넘어가며, 이 클립들은 `act.t` 가 아니라 제 시계로 돈다(`own: true`). 묶여 있는 동안 다른 행동을 하면 그 행동이 먼저고, 끝나면 버티는 자세로 돌아온다.
 - 손이 움직이는 범위는 가드에서 0.25 m 안. 찌르기의 나머지 길이는 카메라의 앞으로 나감과 시야각이 만든다.
 - 검을 거꾸로 쥐는 회전(`x.flip`)은 검의 X 축, `GRIP.flipAt` 을 중심으로 돈다. 손은 제자리에 있고 검만 도는 키는 `turned(p, q, u)` 로 만든다.
@@ -43,4 +44,4 @@
 - [core] 쓰러질 때: `clips/body.js` 의 `fall`. 손이 풀리고 검이 놓여 떨어진다.
 
 ## 확인하는 법
-`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`.
+`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`, `duel_dash_blade_meets`.
