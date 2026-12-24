@@ -20,8 +20,9 @@ export const CSS = `
   background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(5,6,12,0.7) 0%, rgba(5,6,12,0.42) 45%, rgba(5,6,12,0) 100%); }
 .wd-foe-n { position: absolute; left: 0; right: 0; top: 15px; text-align: center; transform-origin: 50% 0; font: 700 34px/1 ${SERIF}; letter-spacing: 0.24em; text-indent: 0.24em;
   color: ${C.parch}; text-shadow: 0 2px 3px rgba(0,0,0,0.9), 0 0 18px rgba(0,0,0,0.75); white-space: nowrap; }
-.wd-card { position: absolute; left: 0; right: 0; top: 112px; height: 170px;
-  background: radial-gradient(ellipse 48% 62% at 50% 46%, rgba(4,5,10,0.78) 0%, rgba(4,5,10,0.46) 50%, rgba(4,5,10,0) 100%); }
+.wd-card { position: absolute; left: 0; right: 0; top: 112px; height: 170px; }
+.wd-card::before { content: ''; position: absolute; left: 0; right: 0; top: -92px; bottom: -58px; z-index: -1;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(4,5,10,0.8) 0%, rgba(4,5,10,0.62) 45%, rgba(4,5,10,0) 100%); }
 .wd-card-k { position: absolute; left: 0; right: 0; top: -8px; display: flex; justify-content: center; align-items: center; gap: 14px;
   font: 600 11.5px/1 ${FONT}; letter-spacing: 0.44em; color: ${C.gold}; text-shadow: ${TS}; white-space: nowrap; }
 .wd-card-k .wh-rule { width: 56px; }

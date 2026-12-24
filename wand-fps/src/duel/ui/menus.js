@@ -19,7 +19,11 @@ export function createMenus(U, S) {
   const age = () => ctx.time.frameT - S.menuT0;
   const pulse = () => 0.68 + 0.32 * (0.5 + 0.5 * Math.cos(ctx.time.frameT * 2.4));
   const act = (name) => S.menuAction(name);
-  const press = (n, fn) => n.addEventListener('mousedown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); fn(e); });
+  /** Mouse down does it. A click without a press before it (detail 0) comes from a script or from assistive software. */
+  const press = (n, fn) => {
+    n.addEventListener('mousedown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); fn(e); });
+    n.addEventListener('click', (e) => { if (e.detail === 0) { e.stopPropagation(); fn(e); } });
+  };
 
   // =================================================================== pause
   const pause = (() => {
