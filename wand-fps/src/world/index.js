@@ -18,13 +18,15 @@ import { createDoors } from './doors.js';
 import { buildNav } from './nav.js';
 import { defineMeta } from './meta.js';
 import { DUEL_START, DUEL_BOUNDS, filterArena } from '../duel/arena/boot.js';
+import { stage } from '../duel/arena/loading.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Materials that never cast shadows (floors, glass, ground cover). */
 const NO_CAST = new Set(['glass_stained', 'glass_clear', 'stone_floor_flag', 'stone_cobble', 'stone_marble_checker', 'wood_floor_plank', 'grass', 'moss', 'dirt', 'water']);
 
-export default function createWorld(ctx) {
+export default async function createWorld(ctx) {
+  await stage('world');
   const { scene } = ctx.render;
   const M = ctx.materials;
   const root = new THREE.Group(); root.name = 'world'; scene.add(root);

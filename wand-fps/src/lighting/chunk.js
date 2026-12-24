@@ -149,3 +149,17 @@ export function installLightingChunks() {
 }
 
 installLightingChunks();
+
+let duelInstalled = false;
+/**
+ * Duel boots only, before any material compiles: a light that adds nothing to a pixel (black flash
+ * pool entry, out of range, outside the cone, in shadow) skips its BRDF. Same picture, much less work.
+ */
+export function installDuelChunks() {
+  if (duelInstalled) return;
+  duelInstalled = true;
+  const C = THREE.ShaderChunk;
+  const call = /\bRE_Direct\( directLight,/g;
+  if (!call.test(C.lights_fragment_begin)) throw new Error('lighting: RE_Direct call not found');
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(call, 'if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) RE_Direct( directLight,');
+}

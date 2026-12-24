@@ -18,6 +18,8 @@ import { CATALOGUE, SPECS, TEXSET, BOOK_TINTS } from './catalogue.js';
 import { patchTri, patchUV, patchEmissive } from './shaders.js';
 import { buildTextures } from './textures.js';
 import { createGrimeMap } from './grime.js';
+import { duelSetQuality, INDOOR_PARAMS } from '../duel/arena/boot.js';
+import { stage, step } from '../duel/arena/loading.js';
 
 export { CATALOGUE };
 
@@ -36,7 +38,12 @@ export default async function createMaterials(ctx) {
   const maxAniso = ctx.render?.renderer?.capabilities?.getMaxAnisotropy?.() || 8;
   const aniso = Math.min(8, maxAniso);
   // sets with authored mip chains (stained glass) also get the hardware maximum anisotropy
-  const tex = await buildTextures(ctx, setNames, { aniso, anisoMax: Math.max(aniso, Math.min(16, maxAniso)) });
+  await stage('textures', ctx.duelBoot);
+  const tex = await buildTextures(ctx, setNames, {
+    aniso, anisoMax: Math.max(aniso, Math.min(16, maxAniso)),
+    onProgress: (n, of) => step('textures', n / of),
+    ...(ctx.duelBoot ? { qualityOf: duelSetQuality } : {}),
+  });
 
   const uTime = { value: 0 };
   const grime = createGrimeMap();
@@ -75,6 +82,7 @@ export default async function createMaterials(ctx) {
       ...grime.uniforms,
       tpTime: uTime,
     };
+    if (ctx.duelBoot) for (const k in INDOOR_PARAMS) INDOOR_PARAMS[k].forEach((x, i) => { if (x !== null) u[k].value.setComponent(i, x); });
     if (s.fam === 'glow') u.tpFlame = { value: v4(s.flame) };
     uniformsOf.set(name, u);
     return u;
@@ -126,7 +134,7 @@ export default async function createMaterials(ctx) {
     }
     const key = FAMILY_KEY[fam] + (object ? '-obj' : '');
     if (fam === 'glow') m.onBeforeCompile = (sh) => patchEmissive(sh, u);
-    else if (TRI_FAMS.has(fam) || fam === 'water') m.onBeforeCompile = (sh) => patchTri(sh, u, { object, water: fam === 'water' });
+    else if (TRI_FAMS.has(fam) || fam === 'water') m.onBeforeCompile = (sh) => patchTri(sh, u, { object, water: fam === 'water', fast: ctx.duelBoot });
     else m.onBeforeCompile = (sh) => patchUV(sh, u);
     m.customProgramCacheKey = () => key;
     m.name = name + (object ? '#object' : '');
@@ -179,7 +187,7 @@ export default async function createMaterials(ctx) {
         m = build(name, { object: true });
         variants.set(name, m);
         addWarm(m);
-        addWarm(m, true);
+        if (!ctx.duelBoot) addWarm(m, true);
       }
       return m;
     },
@@ -192,13 +200,16 @@ export default async function createMaterials(ctx) {
       grime.build(ctx, { lawn: [get('grass'), get('moss')] });
       const famSeen = new Set();
       for (const n of names) {
+        if (ctx.duelBoot && duelSetQuality(TEXSET[n]) < 1) continue;       // (not in this boot's world: no program for it)
         const m = get(n);
         addWarm(m);
         const fam = SPECS[n].fam;
         if (!famSeen.has(fam)) {
           famSeen.add(fam);
           // instanced twins: props instance stones/wood/metal, ivy cards, books (with colour) and flames
-          if (fam !== 'water' && fam !== 'glass' && fam !== 'cloth' && fam !== 'fabric') addWarm(m, true, fam === 'uv');
+          // (the hall of a duel instances only books: no second program for its stones, woods and metals)
+          const twin = fam !== 'water' && fam !== 'glass' && fam !== 'cloth' && fam !== 'fabric' && !(ctx.duelBoot && TRI_FAMS.has(fam));
+          if (twin) addWarm(m, true, fam === 'uv');
         }
       }
       warmGroup = new THREE.Group();

@@ -51,12 +51,12 @@ function passMaterial(name, fragmentShader, uniforms, extra = {}) {
 export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false } = {}) {
   const S = settings;
   const gl = renderer.getContext();
-  const samples = Math.max(0, Math.min(4, renderer.capabilities.maxSamples || 0));
+  const maxSamples = Math.max(0, Math.min(4, renderer.capabilities.maxSamples || 0));
   const HF = THREE.HalfFloatType;
   const rtOpts = { type: HF, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false };
 
   const sceneRT = new THREE.WebGLRenderTarget(1, 1, {
-    ...rtOpts, depthBuffer: true, samples,
+    ...rtOpts, depthBuffer: true, samples: maxSamples,
     depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
   });
   sceneRT.texture.name = 'post.scene';
@@ -85,6 +85,13 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
   const copyMat = passMaterial('post.copy', COPY_FRAG, { tSrc: { value: sceneRT.texture } });
   // same program, transparent → lands first in the transparent list (depth-copy hook)
   const sentinelMat = passMaterial('post.copy', COPY_FRAG, { tSrc: { value: null } }, { transparent: true, colorWrite: false });
+
+  // without a multisample buffer the resolved world cannot be read while the hands are drawn into it:
+  // it stays in place and this quad (same program again) only zeroes its alpha
+  const alphaMat = passMaterial('post.copy', COPY_FRAG, { tSrc: { value: null } }, {
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
+  });
 
   const aoMat = new THREE.ShaderMaterial({
     name: 'post.gtao',
@@ -122,7 +129,7 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
     uLook: { value: new THREE.Vector4() }, uFxA: { value: new THREE.Vector4() }, uFxB: { value: new THREE.Vector4() },
     uTime: { value: 0 }, uFrame: { value: 0 },
     uDistN: { value: 0 }, uDist: { value: distU }, uDistZ: { value: distZ }, uDebug: { value: 0 },
-    ...(duelFx ? { uDuelA: { value: new THREE.Vector4() }, uDuelB: { value: new THREE.Vector4() }, uDuelC: { value: new THREE.Vector4() } } : null),
+    ...(duelFx ? { uDuelA: { value: new THREE.Vector4() }, uDuelB: { value: new THREE.Vector4() }, uDuelC: { value: new THREE.Vector4() }, uDuelD: { value: 0 } } : null),
   }, duelFx ? { defines: { DUEL_FX: 1 } } : {});     // (ordinary boots compile the unchanged shader)
 
   // viewmodel copy quad + world depth sentinel (added to the scenes only while we render them)
@@ -158,6 +165,7 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
   function setSize(w, h) {
     W = Math.max(1, w | 0); H = Math.max(1, h | 0);
     sceneRT.setSize(W, H);
+    renderer.properties.get(sceneRT).__useRenderToTexture = false;     // (a new size drops the flag)
     depthRT.setSize(W, H);
     const hw = Math.max(1, Math.ceil(W / 2)), hh = Math.max(1, Math.ceil(H / 2));
     aoRT.setSize(hw, hh); aoBlurRT.setSize(hw, hh);
@@ -168,6 +176,16 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
       if (i < BLOOM_LEVELS - 1) up[i].setSize(dw, dh);
     }
     compMat.uniforms.uTexel.value.set(1 / W, 1 / H);
+  }
+
+  /** MSAA samples of the scene target (0 = none). Reallocates; true when it changed. */
+  function setSamples(n) {
+    n = Math.max(0, Math.min(maxSamples, n | 0));
+    if (n === sceneRT.samples) return false;
+    sceneRT.samples = n;
+    sceneRT.dispose();
+    renderer.properties.get(sceneRT).__useRenderToTexture = false;
+    return true;
   }
 
   const _v = new THREE.Vector3();
@@ -235,10 +253,14 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
       renderer.setRenderTarget(sceneRT);
       renderer.setClearColor(0x000000, 0);
       renderer.autoClear = true;
+      const single = sceneRT.samples === 0;                // no MSAA: draw over the world, clear depth only
+      renderer.autoClearColor = !single;
+      copyQuad.material = single ? alphaMat : copyMat;
       vmScene.add(copyQuad);
       renderer.render(vmScene, vmCamera);
       vmScene.remove(copyQuad);
       renderer.autoClear = false;
+      renderer.autoClearColor = true;
       sceneRT.resolveDepthBuffer = true;
     }
 
@@ -275,6 +297,8 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
     C.uBloom.value.set(bloomOn ? S.bloomIntensity : 0, S.bloomConserve, S.bloomThreshold, S.bloomKnee);
     C.uVeil.value = S.bloomVeil;
     C.uVM.value = vmOn ? 1 : 0;
+    // without MSAA the hands have just overwritten the scene's own depth: use the opaque copy
+    C.tDepth.value = sceneRT.samples === 0 && o.softDepth ? depthRT.depthTexture : sceneRT.depthTexture;
     C.uLook.value.set(S.vignette, S.chroma, S.sharpen, S.grain);
     const c01 = (x) => (x > 0 ? (x < 1 ? x : 1) : 0);
     C.uFxA.value.set(c01(fx.damage), c01(fx.lowHealth), c01(fx.blink), c01(fx.ward));
@@ -286,13 +310,15 @@ export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false }
       C.uDuelA.value.set(c01(fx.radial), fx.centerX, fx.centerY, Math.max(0, fx.radialInner));
       C.uDuelB.value.set(c01(fx.chroma), c01(fx.edgeDark), c01(fx.desat), 0);
       C.uDuelC.value.set(c01(fx.focus), Math.max(0.1, fx.focusDepth), c01(fx.scopeBlur), Math.max(0.01, fx.scopeRadius));
+      C.uDuelD.value = o.fxaa || 0;
     }
     pass(compMat, null);
     renderer.autoClear = prevAuto;
   }
 
   return {
-    sceneRT, depthRT, aoRT, aoBlurRT, down, up, lut, settings: S, samples,
+    sceneRT, depthRT, aoRT, aoBlurRT, down, up, lut, settings: S,
+    get samples() { return sceneRT.samples; }, maxSamples, setSamples,
     materials: { copyMat, sentinelMat, aoMat, aoBlurMat, downMat, upMat, compMat },
     copyQuad, sentinel,
     setSize, render,

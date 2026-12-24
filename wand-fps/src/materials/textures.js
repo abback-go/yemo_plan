@@ -25,10 +25,13 @@ export function pickQuality(ctx) {
   return ctx.mode === 'playtest' ? 0.125 : 1;
 }
 
-function makeJobs(setNames, q) {
+function makeJobs(setNames, q, qOf) {
   const jobs = [{ kind: 'macro', name: 'macro', q, cost: q < 0.5 ? 10 : 140 }];
   for (const k of DETAIL_KINDS) jobs.push({ kind: 'detail', name: k, q, cost: 25 });
-  for (const n of setNames) jobs.push({ kind: 'set', name: n, q, cost: COST[n] ?? 100 });
+  for (const n of setNames) {
+    const k = Math.min(1, Math.max(qOf(n), 0.125 / q));      // (1/8 is the smallest size the generators are made for)
+    jobs.push({ kind: 'set', name: n, q: q * k, cost: (COST[n] ?? 100) * k * k });
+  }
   jobs.sort((a, b) => b.cost - a.cost || (a.kind + a.name < b.kind + b.name ? -1 : 1));
   jobs.forEach((j, i) => { j.id = i; });
   return jobs;
@@ -39,7 +42,7 @@ async function runOnMainThread(jobs, out) {
   for (const j of jobs) out[j.id] = runJob(j).r;
 }
 
-function runPool(jobs, nWorkers) {
+function runPool(jobs, nWorkers, onProgress) {
   const out = new Array(jobs.length);
   return new Promise((resolve, reject) => {
     let next = 0, done = 0, failed = false;
@@ -58,6 +61,7 @@ function runPool(jobs, nWorkers) {
         const m = e.data;
         if (!m.ok) { failed = true; finish(); reject(new Error(`materials: texture job ${jobs[m.id].name} failed\n${m.error}`)); return; }
         out[m.id] = m.r; done++;
+        if (onProgress) onProgress(done, jobs.length);
         if (done === jobs.length) { finish(); resolve(out); } else feed(w);
       };
       w.onerror = (e) => {
@@ -101,12 +105,13 @@ function tex2D(data, w, h, srgb, aniso, name, mips = null) {
 
 /**
  * Generate every texture set + shared detail/macro textures.
+ * qualityOf(name): extra factor on one set's size (duel boots shrink the sets nothing shows).
  * @returns {Promise<{sets: Map<string,{t0,t1,w,h}>, detail: Object<string,THREE.Texture>, macro: THREE.Data3DTexture, q:number, workers:number}>}
  */
-export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso } = {}) {
+export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso, qualityOf = () => 1, onProgress = null } = {}) {
   const q = pickQuality(ctx);
   const names = setNames.filter((n) => GENERATORS[n]);
-  const jobs = makeJobs(names, q);
+  const jobs = makeJobs(names, q, qualityOf);
   const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
   const forced = parseInt(ctx.params?.get('texworkers') ?? '', 10);
   const nWorkers = Number.isFinite(forced) && forced > 0 ? Math.min(forced, jobs.length) : Math.max(1, Math.min(4, hw, jobs.length));
@@ -116,7 +121,7 @@ export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso
     await runOnMainThread(jobs, out);
   } else {
     try {
-      out = await runPool(jobs, nWorkers);
+      out = await runPool(jobs, nWorkers, onProgress);
     } catch (err) {
       if (!err.workerBoot) throw err;
       // workers could not start (e.g. blocked): do the same work inline
