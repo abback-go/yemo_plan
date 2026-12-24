@@ -114,6 +114,8 @@ export default function createHud(ctx) {
   const top = createTop(S, A);
   const bottom = createBottom(S, A);
   const overlay = createOverlay(S, A);
+  const duelUi = ctx.duelBoot && ctx.duel.ui && ctx.duel.ui.attach ? ctx.duel.ui : null;   // a duel boot: src/duel/ui draws its own HUD and layers
+  if (duelUi) duelUi.attach(S);
   const menus = createMenus(S);
 
   // ------------------------------------------------------------------ menus
@@ -122,6 +124,7 @@ export default function createHud(ctx) {
     S.menu = name;
     S.menuT0 = ctx.time.frameT;
     S.lockError = false;
+    if (S.onMenu) S.onMenu(name, prev);
     if (name === 'title' && prev !== 'title') { S.savedViewmodel = ctx.flags.viewmodel; ctx.flags.viewmodel = false; }
     if (prev === 'title' && name !== 'title' && S.savedViewmodel != null) { ctx.flags.viewmodel = S.savedViewmodel; S.savedViewmodel = null; }
   }
@@ -158,12 +161,21 @@ export default function createHud(ctx) {
     // a duel boot routes the shared menus to the duel
     if (ctx.duelBoot) {
       if (action === 'start') action = 'duel';
-      else if (action === 'restart' || action === 'checkpoint') {
-        if (S.menu !== 'pause' && S.menu !== 'controls' && S.menu !== 'death') return;
-        setMenu(null); setPaused(false); lock();
-        ctx.duel.restart();
+      else if (action === 'restart' || action === 'checkpoint' || action === 'continue') {
+        if (S.menu === null || S.menu === 'title') return;
+        setMenu(null); setPaused(false);
+        if (!ctx.input.locked) lock();
+        ctx.duel.restart(duelUi ? duelUi.again() : undefined);
         return;
-      }
+      } else if (action === 'title') {
+        if (S.menu === null || S.menu === 'title') return;
+        ctx.duel.stop();
+        S.started = false; S.pendingDeath = 0;
+        const st = ctx.world.playerStart;
+        if (st) ctx.player.respawn(st.position.clone(), st.yaw || 0, st.pitch || 0);
+        setMenu('title'); setPaused(true); unlock();
+        return;
+      } else if (action === 'resume') S.resumed = true;
     }
     switch (action) {
       case 'duel':
@@ -213,7 +225,7 @@ export default function createHud(ctx) {
     }
     if (S.pendingDeath && ctx.time.frameT >= S.pendingDeath) {
       S.pendingDeath = 0;
-      if (menusOn && !ctx.player.alive) { setMenu('death'); unlock(); }
+      if (menusOn && !ctx.player.alive) { setMenu('death'); if (!duelUi) unlock(); }
     }
     if (live) {
       const locked = !!ctx.input.locked;
@@ -249,7 +261,7 @@ export default function createHud(ctx) {
   on(EV.ENEMY_DEATH, (p) => { if (p.enemy) { S.reveal.delete(p.enemy); S.seen.delete(p.enemy); } });
   on(EV.PLAYER_DEATH, (p) => {
     S.deathCause = menus.killerName(p.killer);
-    S.pendingDeath = ctx.time.frameT + 1.4;
+    S.pendingDeath = ctx.time.frameT + (duelUi ? duelUi.fallDelay : 1.4);
   });
   on(EV.PLAYER_RESPAWN, () => { S.pendingDeath = 0; if (S.menu === 'death') setMenu(null); });
   on(EV.ZONE_ENTER, (p) => {
@@ -371,7 +383,10 @@ export default function createHud(ctx) {
       const onHud = S.hudOn();
       css(root, 'display', onHud ? '' : 'none');
       center.updateFx(dt);
-      if (onHud) {
+      if (duelUi && ctx.duel.active) {
+        ctx.render.fx.damage *= 0.3 + 0.7 * ctx.duel.opts.flash;      // the red pulse is a flash too (DUEL.md D5)
+        if (onHud) overlay.update(dt);
+      } else if (onHud) {
         updateVisibility();
         center.update(dt);
         top.update(dt);
