@@ -6,6 +6,32 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 export const VIEWPORT = { width: 1280, height: 720 };
+export const FAST_VIEWPORT = { width: 640, height: 360 };
+
+/** "WxH" → {width, height}; null when absent. */
+export function parseSize(v) {
+  if (!v || v === true) return null;
+  const m = /^(\d+)[x×*](\d+)$/i.exec(String(v).trim());
+  if (!m) throw new Error(`--size expects WxH (e.g. 960x540), got "${v}"`);
+  return { width: +m[1], height: +m[2] };
+}
+
+// Fast profile (tools only, the game never sees it as a setting). Runs before any
+// page script and changes what SwiftShader has to do per texture fetch and per pixel:
+//  - no anisotropic filtering (the extension is hidden), bilinear instead of trilinear mips
+//  - multisample buffers are allocated with 0 samples. Reporting MAX_SAMPLES 0 instead would
+//    be wrong: the pipeline then draws the hands into the texture it is reading from and the
+//    world turns black. This way every code path stays the game's own.
+function fastProfile() {
+  const P = WebGL2RenderingContext.prototype;
+  const { getExtension, getSupportedExtensions, renderbufferStorageMultisample, texParameteri } = P;
+  const aniso = (n) => /texture_filter_anisotropic/i.test(String(n));
+  P.getExtension = function (n) { return aniso(n) ? null : getExtension.call(this, n); };
+  P.getSupportedExtensions = function () { return (getSupportedExtensions.call(this) || []).filter((n) => !aniso(n)); };
+  P.renderbufferStorageMultisample = function (t, s, f, w, h) { return renderbufferStorageMultisample.call(this, t, 0, f, w, h); };
+  P.texParameteri = function (t, k, v) { return texParameteri.call(this, t, k, k === 0x2801 /* MIN_FILTER */ && v === 0x2703 /* LINEAR_MIPMAP_LINEAR */ ? 0x2701 : v); };
+  window.__wandFast = true;
+}
 
 // Machine-wide browser slots: several agents capture at the same time on a small
 // machine, so at most SLOTS browsers run at once. A slot file holds its owner pid.
@@ -55,9 +81,13 @@ function launchChromium() {
   });
 }
 
-/** Open a fresh page; collects console errors/warnings and page errors. */
-export async function openPage(browser, url, { viewport = VIEWPORT } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+/**
+ * Open a fresh page; collects console errors/warnings and page errors.
+ * `fast` turns on the fast profile (no anisotropy, no trilinear, no MSAA; 640x360 unless `viewport` is given).
+ */
+export async function openPage(browser, url, { fast = false, viewport = null } = {}) {
+  const context = await browser.newContext({ viewport: viewport || (fast ? FAST_VIEWPORT : VIEWPORT), deviceScaleFactor: 1 });
+  if (fast) await context.addInitScript(fastProfile);
   const page = await context.newPage();
   const log = { errors: [], warnings: [] };
   page.on('console', (m) => {

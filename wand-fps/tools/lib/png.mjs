@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { PNG } = require('pngjs');
+export const { PNG } = require('pngjs');
 
 export function readPng(file) { return PNG.sync.read(fs.readFileSync(file)); }
 export function writePng(file, png) { fs.writeFileSync(file, PNG.sync.write(png)); }

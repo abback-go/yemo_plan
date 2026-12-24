@@ -10,8 +10,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export function build({ quiet = true } = {}) {
   const out = path.join(PROJECT_DIR, '.tmp', `build-${process.pid}-${Date.now()}`);
   mkdirp(path.dirname(out));
-  execSync(`npx vite build --outDir "${out}" --emptyOutDir --logLevel ${quiet ? 'error' : 'info'}`, { cwd: PROJECT_DIR, stdio: quiet ? 'pipe' : 'inherit' });
-  return out;
+  const cmd = `npx vite build --outDir "${out}" --emptyOutDir --logLevel ${quiet ? 'error' : 'info'}`;
+  // Vite allows one build per checkout at a time. A build takes ~1 s, so when another tool
+  // of this checkout is building, wait for its turn instead of failing.
+  for (let k = 0; ; k++) {
+    try { execSync(cmd, { cwd: PROJECT_DIR, stdio: quiet ? 'pipe' : 'inherit' }); return out; } catch (e) {
+      const msg = String(e.stderr || '');
+      if (!/Found another Vite build process/.test(msg) || k >= 120) { if (msg) throw new Error(`vite build failed\n${msg}`); throw e; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400 + (process.pid % 9) * 40);
+    }
+  }
 }
 
 export function serve(root) {
