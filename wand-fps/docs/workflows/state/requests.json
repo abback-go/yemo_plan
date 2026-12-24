@@ -1,0 +1,58 @@
+[
+ {
+  "id": "seed-1",
+  "from": "post",
+  "to": "lighting",
+  "request": "샤프트·후광 출력을 선형으로 바꾸고 render의 compat.js 심이 필요 없게 한다.",
+  "done": false
+ },
+ {
+  "id": "seed-2",
+  "from": "post",
+  "to": "vfx",
+  "request": "ctx.render.sceneDepth를 써서 깊이 기반 소프트 파티클로 바꾼다.",
+  "done": false
+ },
+ {
+  "id": "seed-3",
+  "from": "post",
+  "to": "hud",
+  "request": "비네트가 이중으로 걸리지 않는지 확인한다(ctx.render.features.damageVignette).",
+  "done": false
+ },
+ {
+  "id": "seed-4",
+  "from": "materials",
+  "to": "lighting",
+  "request": "창 빛 패턴(glass map)이 glass_stained를 원 UV로 샘플한다. 스테인드글라스 4×2 아틀라스의 패널 키 로직(src/materials/NOTES.md r1 절)을 반영한다.",
+  "done": false
+ },
+ {
+  "id": "seed-5",
+  "from": "sky",
+  "to": "lighting",
+  "request": "glass.js 광선과 halos.js의 안개 계산을 sky 규약(선형 σ·d, 1.0 - exp(-fogDensity * vFogDepth) 또는 #include <fog_fragment>)에 맞춘다.",
+  "done": false
+ },
+ {
+  "id": "seed-6",
+  "from": "sky",
+  "to": "props",
+  "request": "lib/fx.js의 안개 계산을 sky 규약(1.0 - exp(-fogDensity * vFogD))에 맞춘다.",
+  "done": false
+ },
+ {
+  "id": "seed-7",
+  "from": "ai",
+  "to": "audio",
+  "request": "ENEMY_CAST의 sentinel kind를 구분한다: sentinel_shard는 투척음, sentinel_slam은 내려찍기.",
+  "done": false
+ },
+ {
+  "id": "seed-8",
+  "from": "lighting",
+  "to": "materials",
+  "request": "glass_stained의 상수 발광을 창 방향(외부 법선·달 방향)에 따라 줄이는 옵션을 만든다.",
+  "done": false
+ }
+]

@@ -1,0 +1,224 @@
+{
+ "item": "ai",
+ "lane": "S",
+ "rounds": [
+  {
+   "round": 1,
+   "newScore": 4,
+   "oldScore": null,
+   "pref": "single",
+   "wowed": false,
+   "defects": [
+    2,
+    8,
+    3
+   ],
+   "checklistFail": 4,
+   "checklistTotal": 10,
+   "referencesMissing": false,
+   "verdict": "적 캐릭터 아트는 AAA는커녕 AA에도 못 미친다. 전투술사는 원뿔 로브에 평평한 상자 가면을 씌우고 초록 슬릿 두 개를 그은 수준이라 프로그래머 아트로 읽히고, 로브 휘도(L 35)가 배경(L 36)과 같아 형체가 배경에 녹아 사라진다. 망령은 반투명 로브 위에 불투명한 검은 볼링공 머리가 얹혀 있고, 소매와 떨어져 떠 있는 크림색 플라스틱 뼈손이 붙어 있어 유령다운 느낌을 깬다. 파수병은 그나마 가장 낫지만 매끈한 원기둥을 쌓은 몸체에 균일한 보로노이 균열을 입히고 끝단 캡이 통째로 발광하는 형태라, 인디 장난감 골렘 수준이다. 중거리 교전(firefight)에서는 적이 50 px 크기의 어두운 얼룩이고 대비가 1.2:1에 불과하다. 그런데 집중 사격 TTK는 1.45 s라서, 보이지 않는 적에게 죽는 구조다. 사망 연출도 약하다. 전투술사 랙돌은 0.70 m 안에서 제자리에 주저앉아 형체를 알아볼 수 없는 덩어리로 끝나고, 파수병은 87조각이 났다는데 화면에는 최종적으로 4조각 이하만 보인다. AI 행동 수치(엄폐 2초대, 88.9° 측면 기동, 헤드샷 1발)는 기능적으로 통과했지만, 최대 15.5 ms짜리 틱 스파이크는 프레임 히치를 일으킨다. 우선순위는 셋이다. 모델 형태와 재질을 재제작하고, 림/프레넬로 판독성을 확보하고, 사망 임펄스를 넣는 것이다."
+  }
+ ],
+ "latestCritic": {
+  "round": 1,
+  "preferred": "single",
+  "scoreA": 4,
+  "scoreB": 0,
+  "wowed": false,
+  "verdict": "적 캐릭터 아트는 AAA는커녕 AA에도 못 미친다. 전투술사는 원뿔 로브에 평평한 상자 가면을 씌우고 초록 슬릿 두 개를 그은 수준이라 프로그래머 아트로 읽히고, 로브 휘도(L 35)가 배경(L 36)과 같아 형체가 배경에 녹아 사라진다. 망령은 반투명 로브 위에 불투명한 검은 볼링공 머리가 얹혀 있고, 소매와 떨어져 떠 있는 크림색 플라스틱 뼈손이 붙어 있어 유령다운 느낌을 깬다. 파수병은 그나마 가장 낫지만 매끈한 원기둥을 쌓은 몸체에 균일한 보로노이 균열을 입히고 끝단 캡이 통째로 발광하는 형태라, 인디 장난감 골렘 수준이다. 중거리 교전(firefight)에서는 적이 50 px 크기의 어두운 얼룩이고 대비가 1.2:1에 불과하다. 그런데 집중 사격 TTK는 1.45 s라서, 보이지 않는 적에게 죽는 구조다. 사망 연출도 약하다. 전투술사 랙돌은 0.70 m 안에서 제자리에 주저앉아 형체를 알아볼 수 없는 덩어리로 끝나고, 파수병은 87조각이 났다는데 화면에는 최종적으로 4조각 이하만 보인다. AI 행동 수치(엄폐 2초대, 88.9° 측면 기동, 헤드샷 1발)는 기능적으로 통과했지만, 최대 15.5 ms짜리 틱 스파이크는 프레임 히치를 일으킨다. 우선순위는 셋이다. 모델 형태와 재질을 재제작하고, 림/프레넬로 판독성을 확보하고, 사망 임펄스를 넣는 것이다.",
+  "defects": [
+   {
+    "shot": "ai_battlemage_closeup",
+    "defect": "Battlemage head/face is a flat untextured box 'mask' with two green slit eyes inside a pyramid-shaped hood shell; no sculpted planes, no cavity shadow. Reads as placeholder/programmer art at 4-5 m.",
+    "measurement": "Face box ~40x27 px at (620-660, 235-262): mean RGB (58,46,38), L 48.4, std 9.9 (almost no surface variation). Hood opening is a flat light-grey triangle (560-700, 180-240).",
+    "severity": "critical",
+    "suggestion": "In src/ai battlemage builder: replace the box with a displaced half-sphere mask (brow ridge, nose bridge, cheek planes via 3-4 gaussian bumps on vertex positions) or a deep hood void: inner hood back-faces shaded with a 0->1 depth gradient to near-black (L<10), eye glow as two small emissive sprites recessed 6-8 cm inside. Hood shell needs thickness (rolled rim tube 2-3 cm) and asymmetric fold noise."
+   },
+   {
+    "shot": "ai_firefight_seq",
+    "defect": "Mid-range enemy readability is near zero: battlemages are dark smudges with no rim/fresnel separation against the night courtyard, while the player can be killed in 1.45 s of focused fire. You die to enemies you cannot see.",
+    "measurement": "Frame 1 battlemage at approx (374-394, 350-420) in 1280x720 equivalent (~50 px tall): body L 31.1 vs background L 26.3 (left) / 48.8 (right), contrast ≈1.2:1. Closeup: robe L 35.2 vs background L 36.3 (ratio 0.97).",
+    "severity": "critical",
+    "suggestion": "Inject a view-dependent rim term into all enemy materials (onBeforeCompile in src/ai): rim = pow(1-dot(N,V), 3) * 0.2-0.35, tinted per faction (cold teal for mages, ember for sentinels). Scale emissive accents (eyes, vials, cracks) with distance: 1.0x at 5 m up to 2.5x at 25 m. Target ≥2:1 luminance contrast at 20 m."
+   },
+   {
+    "shot": "ai_battlemage_closeup",
+    "defect": "Battlemage robe is one cone with a uniform knit-noise texture: no folds, no layering, no hem tatter, no secondary motion; hem is a single straight edge; feet are rectangular blocks.",
+    "measurement": "Robe region (580-680, 430-560): L 35.2, std 9.1. Hem edge spans ~(560-700, 600) as a single straight line. Feet ~30x30 px boxes at (590-660, 590-650).",
+    "severity": "major",
+    "suggestion": "Build the robe as a lathe/tube mesh with procedural vertical fold displacement (8-12 sin bands with noise, 2-4 cm amplitude), plus layers: open outer cloak, inner tabard, shoulder mantle. Add a verlet hem ring (12-16 points) driven by root velocity for sway. Make the boots a lathe toe cap with a heel block."
+   },
+   {
+    "shot": "ai_wraith_closeup",
+    "defect": "Wraith head is an opaque black sphere with a visible crescent seam, at odds with the translucent body. The skeletal hands are opaque cream bones lit like plastic, floating detached from the sleeve ends with dark cylindrical wrist plugs.",
+    "measurement": "Head ~50x55 px at (610-660, 170-225): L 38.6, fully opaque. Right hand at (740-790, 190-260): RGB (106,76,50), L 80, ~15-30 px gap from the sleeve tip at ~(780, 280). Left hand at (530-570, 220-290): L 63.",
+    "severity": "major",
+    "suggestion": "Replace the head sphere with a hood-interior void (dark depth-fade gradient) plus two recessed eye glow sprites. Render the hands with the ghost shader (additive or 40-60% alpha, fresnel, cold tint), connect them to the sleeves with tapered wispy cloth tubes, and remove the wrist cylinders."
+   },
+   {
+    "shot": "ai_wraith_closeup",
+    "defect": "Wraith has no ethereal VFX: uniform-alpha flat cloth, no fresnel glow, no dissolving hem, no trailing wisps or distortion. Sleeves are straight horizontal planks (T-pose).",
+    "measurement": "Robe body (600-690, 300-450): L 45.0 vs adjacent background L 43.4, so separation comes only from thin edge lines. Sleeves run near-horizontal from ~(590, 300) to ~(780, 280) on both sides, mirror-symmetric.",
+    "severity": "major",
+    "suggestion": "Ghost shader: alpha = 0.12 + 0.7*pow(1-NdotV, 2), emissive in the same term. Animated noise erosion on the lower 30% of the hem (dissolve threshold scrolling 0.3/s). Spawn 20-40 short ribbon wisps from the hem. Vertex sway sin(t*1.3 + y*2)*0.05 m. Asymmetric arm drift (±15° phase-offset)."
+   },
+   {
+    "shot": "ai_sentinel_closeup",
+    "defect": "Sentinel is stacked smooth cylinders and boxes. The silhouette is perfectly smooth, and forearm/fist segment end caps are flat full-emissive discs that read as hollow tubes. The crack pattern has one cell scale and one line width on every part, with no chipped edges.",
+    "measurement": "Emissive end caps: (355-415, 230-265) L 136 and (780-840, 175-200) L 155, vs torso (520-700, 250-380) L 61.6. Crack line width constant ~2-3 px, cell size ~30-40 px on torso, arms and legs alike.",
+    "severity": "major",
+    "suggestion": "Model each limb segment as 2-4 noise-displaced boulder chunks (icosphere + 3-8 cm FBM displacement) with visible gaps exposing an emissive core inside, instead of capped cylinders. Vary crack width 1-4 px with noise, scale cells per part (smaller on hands), and add cavity AO and edge wear via a curvature-ish mask."
+   },
+   {
+    "shot": "ai_ragdoll_seq",
+    "defect": "Battlemage death ragdoll collapses straight down into an unreadable heap. The headshot impulse has no visible effect, and the corpse becomes a dark lump with no limbs or emissive cues.",
+    "measurement": "Playtest: spread 0.70 m for 16 bodies (≈ the body's own footprint). Final frame lump ~64x44 px at (460-524, 406-450) in 1280 equivalent: L 21.8 vs floor L 34.3. Green vial glow already gone by frame 3.",
+    "severity": "major",
+    "suggestion": "Apply the impulse at the hit bone along the shot vector (headshot 250-400 N·s + 20% upward, torso 150-250). Blend 150-300 ms of procedural death reaction (head snap, spine twist, knee buckle) before handing off to the ragdoll. Tighten spine/hip joint limits to prevent the fetal fold. Fade eye/vial emissive over 1.5-2 s so the body still reads."
+   },
+   {
+    "shot": "ai_ragdoll_seq",
+    "defect": "Sentinel shatter does not read. The playtest says 87 pieces, but almost none are visible afterwards: most are tiny, dark, or sunk in the fountain basin. The break flash is a soft orange blob with no debris silhouettes and no lingering embers.",
+    "measurement": "Frame 3: at most 4 visible chunks near (735-775, 375-390) and (860-880, 370-380) in 1280 equivalent. Flash in frame 2 ~120x120 px at (680-800, 240-360), L 135, with no chunk edges inside it. Playtest: n 87, spread 5.94 m.",
+    "severity": "major",
+    "suggestion": "Fracture into 12-20 large chunks (0.25-0.6 m) plus 30-60 small ones. Keep crack emissive on chunks and fade it over 2-3 s. Add a dust/grit puff and 10-20 ember sparks. Bias the radial impulse upward/outward away from water volumes."
+   },
+   {
+    "shot": "playtest:ai_budget",
+    "defect": "AI tick cost spikes. With 6 enemies active, one tick costs almost a full 60 Hz frame, which will show up as a hitch during combat.",
+    "measurement": "avg 0.57 ms, max 15.50 ms over 720 ticks (spike = 93% of a 16.7 ms frame).",
+    "severity": "major",
+    "suggestion": "Time-slice expensive queries in src/ai: max 1-2 cover/flank searches per tick under a 1 ms budget, round-robin perception updates by enemy index, cache LOS raycast results for 100-200 ms, and precompute cover-to-player visibility per nav cell."
+   },
+   {
+    "shot": "playtest:ai_damage_rate",
+    "defect": "Damage pacing is front-loaded and unforgiving: first hit lands 0.89 s after alert with no warning near-misses, and 57% cast accuracy kills a stationary player in 2.34 s. Combined with the readability defect, deaths will feel cheap.",
+    "measurement": "death 2.34 s, first hit 0.89 s, 8 hits from 14 casts (13 mage_bolt + 1 wraith_bolt) = 57%; focused 100 hp in 1.45 s.",
+    "severity": "major",
+    "suggestion": "Add a reaction delay of 0.6-1.0 s after first sight. Make the first 1-2 bolts deliberate near-misses passing 0.5-1.0 m from the camera. Ramp accuracy from ~25% to its maximum over 1.5-2 s of continuous LOS, and reset the ramp when the player breaks LOS."
+   },
+   {
+    "shot": "ai_ragdoll_seq",
+    "defect": "The battlemage's own orb blows out its head and upper body during the cast, and the robe reads white-washed, nothing like the dark grey closeup material. Identity and silhouette are lost at the moment of attack.",
+    "measurement": "Frame 0 orb region (450-530, 280-340) in 1280 equivalent: L mean 194, 4.7% of pixels ≥250. Robe below appears near-white (~L 150+) vs L 35 in the closeup.",
+    "severity": "minor",
+    "suggestion": "Offset the orb 0.35-0.5 m forward of the hand and below eye line, cap its emissive so bloom radius stays under ~25 px at 15 m, and exclude the caster's own materials from the orb's point light (separate layer or reduced intensity on self)."
+   },
+   {
+    "shot": "ai_sentinel_closeup",
+    "defect": "Sentinel pose is perfectly mirrored: both fists raised overhead like a 'hands up' test pose, with no weight shift, contrapposto or hip/spine counter-rotation. The procedural animation reads mechanical.",
+    "measurement": "Left fist ~(270-360, 40-270), right fist ~(790-870, 0-200), mirrored about x≈600 within ~20-60 px. Torso upright with zero lateral tilt.",
+    "severity": "minor",
+    "suggestion": "In the procedural animator add per-limb phase offsets (0.15-0.35 cycle), hip sway ±4-6°, spine counter-rotation, and a weighted lead arm for the slam windup (one fist higher and farther back)."
+   },
+   {
+    "shot": "playtest:ai_flank",
+    "defect": "Flanking takes so long that it rarely matters in a fight whose TTK is 1.5-6 s.",
+    "measurement": "flank complete at 13.8 s (88.9° off the frontal axis).",
+    "severity": "minor",
+    "suggestion": "Limit flank candidates to cover within an 8-12 m arc, move at sprint speed during the flank leg, start the flank after the player has been suppressed in cover for 3-4 s, and have the frontal enemy increase pressure during the flank so the player notices it."
+   }
+  ],
+  "strengths": [
+   "Three distinct enemy silhouettes at close range: hooded caster, bulky golem, floating ghost. Keep the archetypes.",
+   "Sentinel's emissive crack and T-visor language clearly marks it as magical and signals weak points. The ember glow fits the torch-lit palette.",
+   "Attack telegraphing works: the red sigil core on the enemy orb, red threat markers on the compass, and the green orb trail are readable mid-fight.",
+   "AI behaviour fundamentals pass: cover reached in 1.99-2.46 s, the cover point actually blocks LOS, flank reaches 88.9°, two enemy types contribute damage.",
+   "Headshot one-shot plus a 140 hp body that survives a torso hit gives a clear skill reward. The sentinel core counts as a head.",
+   "Ragdolls and fracture pieces settle asleep with 0.05 m clearance, no NaN and no falling through the floor.",
+   "Wraith hem tatter strips and translucency give it the right basic silhouette to build on.",
+   "Zero late program compiles across all AI shots."
+  ],
+  "references": [
+   {
+    "shot": "ai_battlemage_closeup",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 3,
+    "refScore": 9.5,
+    "gap": "The reference creature has sculpted anatomy, wrinkled skin micro-detail, layered material (cloth loincloth, rusted iron cuffs, chains) and a strong key/rim light separating it from the background. Our battlemage is a cone robe with flat knit noise (L std 9.1), a box face and zero rim separation (robe L 35 vs bg L 36)."
+   },
+   {
+    "shot": "ai_sentinel_closeup",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "Reference silhouettes are organic and irregular, with weathering, cavity occlusion and per-surface roughness variation. Our sentinel is smooth primitive cylinders with one uniform crack texture and flat emissive end caps, and has no edge wear or grime."
+   },
+   {
+    "shot": "ai_wraith_closeup",
+    "reference": "hl_night_fog_forest_creature__1000058039.jpg",
+    "ourScore": 4,
+    "refScore": 9.5,
+    "gap": "The reference sits the creature in volumetric fog with atmospheric depth, glowing eyes in a detailed head, and torn membrane material with translucency variation. Our wraith has a uniform-alpha flat robe, an opaque black sphere head, plastic-looking bone hands, and no fog interaction, fresnel or wisps."
+   },
+   {
+    "shot": "ai_firefight_seq",
+    "reference": "hl_night_fog_forest_creature__1000058039.jpg",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "In a dark, misty night scene the reference still separates the creature from the background with fog layering and rim light. Our mid-range enemies (~50 px tall) sit at 1.2:1 contrast and disappear. The VFX of enemy projectiles is the one area that holds up reasonably."
+   },
+   {
+    "shot": "ai_ragdoll_seq",
+    "reference": "hl_dungeon_creature_combat__1000058038.jpg",
+    "ourScore": 3.5,
+    "refScore": 9,
+    "gap": "The reference has dust at the feet and material detail that stays legible in shadow. Our death results are a dark 64x44 px lump (L 21.8 vs floor 34) and a fracture with ≤4 visible pieces, with no dust, embers or lingering emissive."
+   }
+  ],
+  "referencesMissing": false,
+  "captureNotes": "The capture tool finished all 5 shots with no errors (all single.png; no A/B pairs this round, so the preferred field is 'single'). lateProgramCompiles = 0. The two sequence shots are 4-frame contact sheets at 640x360 per frame; their coordinates are converted to the 1280x720 equivalent (x2). The playtest passed 7/7 scenarios. The worktree /home/user/wt/crit-ai-r1 was created and then removed.",
+  "checklist": [
+   {
+    "check": "Capture: all ai shots render without error",
+    "pass": true,
+    "evidence": "review.mjs: errors [], 5 singles (battlemage/sentinel/wraith closeups, firefight_seq, ragdoll_seq), lateProgramCompiles 0"
+   },
+   {
+    "check": "Scripted AI playtests pass",
+    "pass": true,
+    "evidence": "7/7 scenarios passed (cover, flank, damage_rate, damage_cover, headshot, ragdoll, budget)"
+   },
+   {
+    "check": "Enemy archetypes have distinct silhouettes at close range",
+    "pass": true,
+    "evidence": "Hooded humanoid, bulky segmented golem and floating translucent ghost are all distinguishable in the closeups"
+   },
+   {
+    "check": "Enemy readable against the environment at mid-range (≥2:1 luminance contrast)",
+    "pass": false,
+    "evidence": "firefight frame 1 battlemage L 31.1 vs bg 26.3-48.8 (≈1.2:1); closeup robe L 35.2 vs bg 36.3"
+   },
+   {
+    "check": "Attack telegraphing visible",
+    "pass": true,
+    "evidence": "Red sigil core on the enemy orb and red compass threat markers in firefight frames 2 and 4; green orb trail readable"
+   },
+   {
+    "check": "Headshot one-shot kill, body shot survives",
+    "pass": true,
+    "evidence": "KILL headshot battlemage via starlance; body hit leaves hp 65 of 140"
+   },
+   {
+    "check": "Death ragdoll reads as a body with hit-direction impulse",
+    "pass": false,
+    "evidence": "spread 0.70 m (collapse in place); final lump 64x44 px, L 21.8 vs floor 34.3"
+   },
+   {
+    "check": "Sentinel fracture remains visible after settling",
+    "pass": false,
+    "evidence": "Playtest n 87 pieces, but at most 4 chunks are visible in the final frame"
+   },
+   {
+    "check": "AI tick cost safe for 60 fps (max < 4 ms)",
+    "pass": false,
+    "evidence": "6 enemies: avg 0.57 ms but max 15.50 ms over 720 ticks"
+   },
+   {
+    "check": "No NaN / falling through world",
+    "pass": true,
+    "evidence": "ai_budget positions all y=0.0; ragdoll clearance 0.05 m, asleep true"
+   }
+  ]
+ }
+}
