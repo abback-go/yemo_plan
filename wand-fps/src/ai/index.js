@@ -224,7 +224,7 @@ export default function createAI(ctx) {
     if (e.type === 'battlemage') rd = ragdollBattlemage(ctx, e, hit);
     else if (e.type === 'sentinel') {
       rd = shatterSentinel(ctx, e, hit, rng);
-      if (ctx.lighting && ctx.lighting.flash) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.7), new THREE.Color(1, 0.42, 0.12), 26, 10, 0.4);
+      if (ctx.lighting && ctx.lighting.flash && !e.ownDeathLight) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.7), new THREE.Color(1, 0.42, 0.12), 26, 10, 0.4);
       const P = ctx.player;
       if (P && P.addShake) P.addShake(clamp(0.5 - P.position.distanceTo(e.position) * 0.03, 0.05, 0.4));
     } else if (ctx.lighting && ctx.lighting.flash) ctx.lighting.flash(e.position.clone().setY(e.position.y + 1.4), new THREE.Color(0.55, 0.75, 1), 10, 7, 0.3);

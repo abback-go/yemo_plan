@@ -538,14 +538,15 @@ export function createFx(ctx, core) {
     const plane = fl ? { n: fl.n, d: planeD(fl.n, fl.point) } : null;
     if (type === 'sentinel') {
       const chest = base.clone().add(_a.set(0, 1.4, 0));
-      glow('add', chest, 0.6, 2.4, 0.3, [3.5, 1.2, 0.25], CELL.glow, CURVES.flash);
+      const lit = !(enemy && enemy.ownDeathLight);        // the duel lights its own ending
+      if (lit) glow('add', chest, 0.6, 2.4, 0.3, [3.5, 1.2, 0.25], CELL.glow, CURVES.flash);
       // dust is lit from the probe at spawn: sample before the death flash exists
       smoke(chest, 12, { albedo: [0.2, 0.19, 0.18], speed: [0.6, 2.2], cone: 1.4, dir: UP, spread: 0.7, size0: [0.25, 0.4], size1: [0.8, 1.4], life: [1.6, 2.8], alpha: 0.55, gravity: 0.15, drag: 1.8, soft: plane, softDist: 0.45, flow: 0.2 });
       chips(chest, UP, 34, { albedo: [0.34, 0.32, 0.3], speed: [2, 6], size: [0.015, 0.045], life: [1, 1.8], cells: [CELL.chip0, CELL.chip1], plane, cone: 1.5 });
       spawnChunks(chest, UP, 12, { albedo: [0.34, 0.32, 0.3], speed: [2, 5.5], size: [0.05, 0.12], life: [2.6, 4], cone: 1.4, hot: 0.55, floor: fl });
       motes(chest, 34, { color: [6, 2, 0.45], speed: [1, 4.5], spread: 0.5, size: [0.012, 0.03], life: [0.8, 2.0], gravity: 1.5, drag: 1.2, cell: CELL.ember, curve: CURVES.ember, flow: 0.4, twinkle: true, plane });
       if (fl) decal(fl.point, fl.n, 'cracks', { size: 1.1, glow: [1.6, 0.55, 0.12], curve: CURVES.decalGlow, life: 30, alpha: 0.85 });
-      flash(chest, [1, 0.45, 0.14], 14, 8, 0.6);
+      if (lit) flash(chest, [1, 0.45, 0.14], 14, 8, 0.6);
     } else if (type === 'wraith') {
       const chest = base.clone().add(_a.set(0, 1.2, 0));
       glow('add', chest, 0.4, 1.6, 0.5, [0.9, 1.2, 1.8], CELL.glow, CURVES.flash);

@@ -202,20 +202,13 @@ export function createFoe(ctx, duel) {
       e.velocity.copy(dir).multiplyScalar(1.1 * k);
       e.tpl = killTemplate(e.tpl);
       for (const m of e.inst.meshes) m.frustumCulled = false;
-      quietKill(e, { ...info, amount: dmg, dir, position: at });
+      const heart = e.rig.localToWorld('chest', 0, 0.11, 0.1, V());
+      e.ownDeathLight = true;
+      ctx.ai.kill(e, { ...info, amount: dmg, dir, position: at });
       scatter(e, dir, at, k);
+      duel.fx.burst('shatter', { position: heart, direction: dir, strength });
       api.attack = null;
     });
-  }
-  /**
-   * ai.kill lights a strong flash and only then announces the death, so vfx lights its dust by that flash
-   * and the cloud hangs in the hall like a lamp for two seconds. Hold the flash back until the dust exists.
-   */
-  function quietKill(e, info) {
-    const L = ctx.lighting, flash = L && L.flash;
-    if (flash) L.flash = () => ({ position: V(), userData: {}, color: new THREE.Color(), intensity: 0 });
-    try { ctx.ai.kill(e, info); } finally { if (flash) L.flash = flash; }
-    if (flash) L.flash(e.position.clone().setY(e.position.y + 1.1), new THREE.Color(1, 0.4, 0.1), 12, 8, 0.3);
   }
   /** The blast follows the last blow: what was struck flies, what stood below falls where it stood. */
   function scatter(e, dir, at, k) {
