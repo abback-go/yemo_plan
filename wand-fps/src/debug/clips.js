@@ -79,8 +79,14 @@ export function trackStreams(game, seed) {
     },
   });
 }
-/** A clip must not depend on what ran before it on this page. */
-function rewindStreams() {
+/** No script, no key held, no edge pending. */
+export function releaseInput(inp) {
+  inp.setScript(() => {});
+  for (const a of ACTIONS) { inp.down[a] = inp.prev[a] = inp.raw[a] = false; inp.pressedFlags[a] = inp.releasedFlags[a] = inp.pendingPress[a] = false; }
+  inp.lookX = inp.lookY = 0;
+}
+/** A clip (or shared-page scenario) must not depend on what ran before it on this page. */
+export function rewindStreams() {
   for (const [name, r] of streams) r.next = mulberry32((streamSeed ^ hashString(name)) >>> 0 || 1);
 }
 
@@ -224,9 +230,7 @@ export class ClipRunner {
     // ---- reset
     ctx.events.trace = null;
     const inp = ctx.input;
-    inp.setScript(() => {});
-    for (const a of ACTIONS) { inp.down[a] = inp.prev[a] = inp.raw[a] = false; inp.pressedFlags[a] = inp.releasedFlags[a] = inp.pendingPress[a] = false; }
-    inp.lookX = inp.lookY = 0;
+    releaseInput(inp);
     Object.assign(ctx.flags, this.flags);
     if (!clip.shot) rewindStreams();
     if (clip.duel) {
