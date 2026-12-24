@@ -8,7 +8,7 @@
 | `sweep.js` | 근접 접점: `moves.js`의 `sweep`(베기 경로) / `stab`(찌르기) |
 | `shots.js` | 날아가는 것: 초승달 검기, 찌르기 빛, 별창, 되돌아가는 파편 |
 | `body.js` | 파고들기, 순보 경로, 몸 겹침 방지 |
-| `playtest.js`, `clips.js` | 측정 9종, 연속 프레임 띠 `combat_*` |
+| `playtest.js`, `clips.js` | 측정 10종(`duel_combat_fuzz`: 무작위 입력 60초), 연속 프레임 띠 `combat_*` |
 
 ## 다른 모듈이 쓰는 것
 - **foe → `duel.combat.incoming(blow)`** `{ attack, source:'melee'|'shard'|'beam', damage, position, direction, attacker?, parryable?, shard? }` → `{ parried, perfect, dodged, hit, chain, applied, result }`. `receive(blow)`는 같은 일을 하고 `result` 문자열만 준다. 공격이 닿는 틱에 한 번만 부른다(광선은 묶음 피해마다).
@@ -17,9 +17,10 @@
   - 적의 `DEV.FOE` `tell`(duration)·`strike`·`end`를 읽어 순보가 스쳐 지날지 정한다.
 - **motion·fx·sound**: `duel.act`의 추가 필드 `variant`('lunge'|'riposte'), `ranged`, `hitT`(접촉한 행동 시각), `auto`, `name`, `perfect`(parry_hit), `total`(길이가 정해진 행동), `strain`(tether가 씀), `fatal`(쓰러지는 타격, 다시 시작할 때까지 유지).
   - 그려지는 검은 `moves.js`의 `sweepAt(def, t)`를 따라야 접점과 맞는다(시점 기준 방위·고도, 검의 바깥 1/3).
+  - 순보: `variant` 'pass'(옆을 스침) | 'charge'(앞에서 멈춤) | null, `side`(+1 적이 오른쪽으로 지나감, -1 왼쪽), `cutT`(검이 닿을 행동 시각). 스치는 베기 동작은 `cutT`에 그쪽으로 검을 내밀면 맞는다.
   - 자동 연결 묘기: `duel.motion.LINKS = { thrust: {name, total}, lance_fire, parry_hit }`이 있으면 그 행동이 입력 없이 끝날 때 combat이 `flourish`를 시작한다. 길이는 `FLOURISH_TIME[name]`, 예는 `SALUTE_TIME`.
 - **fx**: `duel.combat.shots`(기록 형식은 `shots.js` 머리). 그릴 위치는 `visual`, 자세는 `q`, 폭·길이는 `width`·`length`. `DEV.HIT`에 `serial, charge, exit(관통해 나온 점), variant`, `DEV.WALL`에 `ranged, charge, direction`이 더 있다.
-- **ui**: `duel.combat.cooldowns = { dash, tether }`, 각각 `{ left, total, k }`. 재사용 전에 누르면 `duel:deny {action, left}`, 순보로 피하면 `duel:dodge {attack, source}`. 조준 감도 배율은 `duel.opts.aimSensitivity`(기본 1). 마우스 감도는 `ctx.input.sensitivity`에 그대로 쓰면 된다(조준 중 축소는 combat이 겹쳐 쓰고 되돌린다).
+- **ui**: `duel.combat.cooldowns = { dash, tether }`, 각각 `{ left, total, k }`. 재사용 전에 누르면 `duel:deny {action, left}`, 순보로 피하면 `duel:dodge {attack, source}`. 조준 감도 배율은 `duel.opts.aimSensitivity`(기본 1). 마우스 감도는 `ctx.input.sensitivity`에 그대로 쓰면 된다(조준 중 축소는 combat이 겹쳐 쓰고 되돌린다. 조준 중에 멈춰도 메뉴에는 원래 값이 보인다).
 - **bot·시험**: `force(id, opts)`, `refresh()`(재사용 대기 해제), `nextCombo`.
 
 ## 결정
@@ -31,6 +32,7 @@
 - **두드리기 방지**: 0.3초 안에 다시 누른 쳐내기는 정확 창이 없고 방어도 0.09초뿐이다. 0.14초 전의 재입력은 버퍼에도 남지 않는다. 성공한 뒤에는 이 제한이 풀린다.
 - **파편 묶음**: 한 발을 쳐내면 0.4초(행동 시간) 동안 같은 묶음의 파편을 같은 품질로 걷어 낸다. 0.16초 간격 3발을 매번 다시 누르게 하면 두드리기 방지와 부딪힌다.
 - **보통 쳐내기**는 피해가 없는 대신 0.35 m 밀려난다. 광선은 1단계에서 막지 못한다.
+- **되찌르기**: 정확한 쳐내기 뒤에는 히트스톱이 풀리고 0.02초(행동 시간)면 다음 행동이 시작된다. 공격을 고르면 슬로가 그 틱부터 풀려, 느리게 당기고 빠르게 찌른다(누른 뒤 약 0.13초에 적중). 다른 행동은 슬로 속에서 이어진다.
 - **별창**: 피해는 충전에 비례해 90→200, 일곱 룬이 다 켜지면 240. 히트스톱은 절반 이상 충전부터(0.045→0.087). 충전과 조준은 실제 시간으로 차서 슬로 동안 이득이다. 쏜 뒤에도 우클릭을 누르고 있으면 0.28초 뒤 다시 겨눈다.
 - **속박**: 손이 다른 일을 하면 줄기가 풀린다. 다시 누르면 1단계에서는 놓는다(2단계: 당기기). 재사용 2.5초.
 - **피격**: 진행 중인 행동은 끊기지 않는다. 쉬는 중일 때만 `hurt`가 나오고 그것도 0틱에 끊긴다.
