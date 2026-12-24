@@ -7,7 +7,7 @@ import { V, Q, RAD, clamp, smooth, spring, expQ } from './math.js';
 const S1 = (x = 0) => ({ x, v: 0 });
 /** One soft swell between 0 and 1. */
 const bell = (u) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
-const REST = 2.6, EVERY = [3.4, 6.2];                     // s of standing still before the hands get restless, s between two of these
+const REST = 2.6, EVERY = [2.6, 4.8];                     // s of standing still before the hands get restless, s between two of these
 
 export function createBase(ctx, duel, lib) {
   const still = (P) => { const c = bakeClip({ dur: 0, R: [{ t: 0, ...P.R }], L: [{ t: 0, ...P.L }] }, lib), o = new PoseV(); return sampleClip(c, 0, o); };
@@ -51,20 +51,20 @@ export function createBase(ctx, duel, lib) {
   // ---- small habits of waiting hands, added to the guard: [seconds, (pose, u 0..1)]
   const habits = [
     // the last fingers lift one after another and seat the grip again; the blade nods
-    [1.05, (o, u) => {
+    [1.2, (o, u) => {
       for (let i = 0; i < 4; i++) { const k = bell((u - 0.06 - i * 0.09) / 0.5) * (0.5 + 0.25 * i); o.x[CH.Rf + i * 4] -= 0.14 * k; o.x[CH.Rf + i * 4 + 1] -= 0.2 * k; o.x[CH.Rf + i * 4 + 2] -= 0.12 * k; }
-      turn(o.qR, -2.6 * bell(u) * RAD, 0, 4 * bell(u * 0.9) * RAD);
+      turn(o.qR, -6.5 * bell(u) * RAD, 0, 8 * bell(u * 0.9) * RAD); o.x[CH.Rp + 1] -= 0.006 * bell(u * 0.95);
     }],
-    // the wrist rolls the steel over and back: light runs along the blade
-    [1.7, (o, u) => {
-      const k = bell(u), l = bell((u - 0.12) / 0.88);
-      o.qR.multiply(_q.setFromAxisAngle(_w.set(0, 0, 1), 26 * k * RAD));
-      turn(o.qR, -3.2 * l * RAD, 2.4 * k * RAD, 0); o.x[CH.Rp + 1] += 0.007 * l; o.x[CH.Rp] -= 0.004 * k;
+    // the wrist rolls the steel over and back while the point draws one small loop: light runs along the blade
+    [1.9, (o, u) => {
+      const k = bell(u), l = bell((u - 0.1) / 0.9), a = 2 * Math.PI * u;
+      o.qR.multiply(_q.setFromAxisAngle(_w.set(0, 0, 1), 44 * l * RAD));
+      turn(o.qR, (-2.5 * l - 5 * Math.sin(a) * k) * RAD, 5.5 * Math.cos(a) * k * RAD, 0); o.x[CH.Rp + 1] += 0.009 * l; o.x[CH.Rp] -= 0.005 * k;
     }],
     // the open hand turns over, fans its fingers and settles
-    [1.45, (o, u) => {
+    [1.7, (o, u) => {
       const k = bell(u);
-      turn(o.qL, 7 * k * RAD, 0, -24 * k * RAD); o.x[CH.Lp + 1] += 0.014 * bell(u * 0.92); o.x[CH.Lp] += 0.006 * k;
+      turn(o.qL, 12 * k * RAD, 0, -52 * k * RAD); o.x[CH.Lp + 1] += 0.032 * bell(u * 0.92); o.x[CH.Lp] += 0.014 * k;
       for (let i = 0; i < 4; i++) { const f = bell((u - 0.08 - i * 0.06) / 0.62); o.x[CH.Lf + i * 4] -= 0.3 * f; o.x[CH.Lf + i * 4 + 1] -= 0.26 * f; o.x[CH.Lf + i * 4 + 3] += (0.09 - 0.06 * i) * f; }
     }],
   ];

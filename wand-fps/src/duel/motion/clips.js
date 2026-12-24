@@ -27,7 +27,7 @@ export default [
     script(t, s, ctx) {
       if (t === 61) s.tap('d_tether');
       const e = (phase) => ctx.events.emit(DEV.TETHER, { phase, position: ctx.duel.foe.enemy.position.clone() });
-      if (t === 90) e('latch'); if (t === 110) e('taut'); if (t === 240) e('release');
+      if (t === 84) e('latch'); if (t === 126) e('taut'); if (t === 240) e('release');
     } },
   { name: 'm_hurt', desc: '맞음', dist: 2.6, ms: 600, script(t, s, ctx) { if (t === 61) blow(ctx); } },
   { name: 'm_run', desc: '멈춘 자세에서 질주', foe: false, ms: 1500, script(t, s) { s.hold('forward', t >= 61); } },
