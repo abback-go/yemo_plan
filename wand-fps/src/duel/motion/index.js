@@ -16,6 +16,7 @@ import { createBase } from './base.js';
 import { createLayers } from './layers.js';
 import { createCameraReaction } from './camera.js';
 import { createLinks } from './links.js';
+import { PALM, GRIP } from '../arms/index.js';
 
 const files = import.meta.glob('./clips/*.js', { eager: true });
 
@@ -23,6 +24,9 @@ const files = import.meta.glob('./clips/*.js', { eager: true });
 const HOME = { t: 0.2, snap: 0.12, flow: 1, carry: 1 };
 const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
 const FLEX = { k: (Math.PI * 2 * 8.5) ** 2, z: 0.34, gain: 0.075, max: 0.12 };   // blade lag: 8.5 Hz, at most 7 degrees
+
+/** Distance from the grip to the middle of the blade's outer third (what combat's sweep and the trails follow). */
+export const outerThird = (B) => B.gripToTip - (B.gripToTip + B.guardZ) / 6;
 
 export function createMotion(ctx, duel) {
   const { arms, act } = duel;
@@ -47,7 +51,7 @@ export function createMotion(ctx, duel) {
     if (!p) throw new Error(`duel/motion: unknown finger pose "${f}"`);
     return fingersToArray(p);
   }
-  const lib = { resolve, guard: GUARD, poles: DEFAULT_POLE, BLADE: arms.BLADE };
+  const lib = { resolve, guard: GUARD, poles: DEFAULT_POLE, BLADE: arms.BLADE, AIM: arms.AIM, outer: outerThird(arms.BLADE) };
   const clips = new Map();
   for (const path in files) {
     const d = files[path].default, list = typeof d === 'function' ? d(lib) : d;
@@ -309,9 +313,12 @@ export function createMotion(ctx, duel) {
     pose.vmFov = 56 - 4 * aim;
     // ---- elbows
     if (HS.ok) {
-      _qh.copy(pose.R.q);
-      if (pose.R.flip) _qh.multiply(_q.setFromAxisAngle(_v.set(0, 1, 0), Math.PI * pose.R.flip));
-      _w.copy(HS.p).applyQuaternion(_qh).add(pose.R.p); _qh.multiply(HS.q);
+      _w.copy(HS.p); _qh.copy(HS.q);
+      if (pose.R.flip) {                                       // the hand turns end for end on the handle (arms/index.js apply)
+        _q.setFromAxisAngle(_v.set(1, 0, 0), Math.PI * pose.R.flip); _qh.premultiply(_q);
+        _w.z -= GRIP.flipAt; _w.applyQuaternion(_q); _w.z += GRIP.flipAt;
+      }
+      _w.applyQuaternion(pose.R.q).add(pose.R.p); _qh.premultiply(pose.R.q);
       api.wristR = solveElbow('R', _w, _qh, _u.set(x[CH.Re], x[CH.Re + 1], x[CH.Re + 2]), pose.R.elbow, wrist.R, dt);
     }
     _w.copy(PALM).applyQuaternion(pose.L.q).negate().add(pose.L.p);
@@ -319,4 +326,3 @@ export function createMotion(ctx, duel) {
   }
   return api;
 }
-const PALM = V(0, -0.025, -0.06);             // palm centre in the hand frame (arms/index.js)

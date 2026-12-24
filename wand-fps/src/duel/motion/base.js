@@ -87,7 +87,7 @@ export function createBase(ctx, duel, lib) {
   }
 
   return {
-    pose, w, poses,
+    pose, w, poses, still,
     get t() { return t; },
     reset() { t = 0; for (const k in w) { w[k].x = 0; w[k].v = 0; } pose.copy(poses.guard); Object.assign(idle, { still: 0, next: 0, i: -1, u: 0, last: undefined }); },
     tick(dt) {

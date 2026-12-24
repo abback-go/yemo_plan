@@ -54,6 +54,19 @@ export function swordDir(tip, edge, out = Q()) {
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y.crossVectors(_z, _x), _z));
 }
 
+/**
+ * Yaw and pitch of a sword held at p whose point `reach` metres up the blade appears in the world picture
+ * az degrees right and el degrees above the crosshair. widen = tan(half world fov) / tan(half viewmodel fov).
+ */
+export function yawPitchTo(p, az, el, reach, widen) {
+  const a = az * RAD, e = el * RAD, c = Math.cos(e);
+  _v.set((c * Math.sin(a)) / widen, Math.sin(e) / widen, -c * Math.cos(a)).normalize();
+  _x.fromArray(p);
+  const b = _v.dot(_x), D = b * b - _x.lengthSq() + reach * reach;
+  _v.multiplyScalar(b + Math.sqrt(Math.max(0, D))).sub(_x).normalize();
+  return [Math.atan2(_v.x, -_v.z) / RAD, Math.asin(clamp(_v.y, -1, 1)) / RAD];
+}
+
 // ------------------------------------------------------------------ rotation vectors
 /** Rotation vector (axis * angle, |angle| <= pi) of a unit quaternion. */
 export function logQ(q, out) {

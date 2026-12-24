@@ -22,6 +22,8 @@
 //   key = { t,                      s
 //           p: [x, y, z],           R: centre of the grip, L: centre of the palm, S: grip of the free sword (view space, m)
 //           d: [yaw, pitch, roll],  degrees, see math.js swordAt / handAt.  Or  q: Quaternion  or  dir: [tip, edge]
+//           to: [az, el, roll],     instead of d (R only): degrees right / up of the crosshair at which the outer third
+//                                   of the blade is SEEN. Same measure as moves.js sweepAt(): cuts are written with it.
 //           f: finger pose,         name in arms.POSES or poses.js, or [name, name, weight], or a pose literal.
 //                                   Only where it changes; R defaults to 'grip'.
 //           e: [x, y, z],           where the elbow would like to be (optional)
@@ -31,7 +33,7 @@
 //
 // Rules: the pose at t = 0 is where the hand has ALREADY set off from; the first 17 ms must move the
 // tip >= 8 px. Neighbouring keys turn the sword by less than 170 degrees. Runs through all keys are C1.
-import { V, Q, swordAt, handAt, swordDir, deltaQ, rotSegment, rotSpline } from './math.js';
+import { V, Q, RAD, swordAt, handAt, swordDir, yawPitchTo, deltaQ, rotSegment, rotSpline } from './math.js';
 
 // ------------------------------------------------------------------ pose vector
 /** Scalar channels of a pose; attitudes are kept apart as quaternions. */
@@ -130,10 +132,13 @@ export function rotAt(T, t, out) {
   return rotSpline(g.s, (t - g.t) / g.h, out);
 }
 
-const attitude = (k, side) => (k.q ? k.q.clone() : k.dir ? swordDir(k.dir[0], k.dir[1]) : (side === 'L' ? handAt : swordAt)(k.d));
+/** Seen size of the hands' picture against the world's at rest: vertical fov 72 and 56 degrees. */
+export const WIDEN = Math.tan(36 * RAD) / Math.tan(28 * RAD);
+const attitude = (k, side, outer) => (k.q ? k.q.clone() : k.dir ? swordDir(k.dir[0], k.dir[1])
+  : k.to ? swordAt([...yawPitchTo(k.p, k.to[0], k.to[1], outer, WIDEN), k.to[2]]) : (side === 'L' ? handAt : swordAt)(k.d));
 
 /** resolve(f) → finger array. guard: base key used for whatever a clip leaves out. */
-export function bakeClip(def, { resolve, guard, poles }) {
+export function bakeClip(def, { resolve, guard, poles, outer }) {
   const c = { ...def, in: { t: 0.07, snap: 0.3, flow: 0, carry: 1, ...def.in }, lag: def.lag ?? 0.008, tracks: {} };
   c.out = def.out || [def.dur, def.dur + 0.001];
   c.end = Math.max(def.dur, def.out ? c.out[1] : 0);
@@ -141,7 +146,7 @@ export function bakeClip(def, { resolve, guard, poles }) {
     const keys = def[side] || (side === 'S' ? null : [{ t: 0, ...guard[side] }]);
     if (!keys) continue;
     const P = bakeTrack(keys.map((k) => ({ t: k.t, x: [...k.p], k: k.kp ?? k.k })));
-    const Rr = bakeRot(keys.map((k) => ({ t: k.t, q: attitude(k, side), k: k.kq ?? k.k })));
+    const Rr = bakeRot(keys.map((k) => ({ t: k.t, q: attitude(k, side, outer), k: k.kq ?? k.k })));
     const T = { P, Q: Rr };
     if (side !== 'S') {
       const fk = keys.filter((k) => k.f !== undefined);
