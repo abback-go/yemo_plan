@@ -3,6 +3,7 @@
 //   ?mode=capture&shot=<name>     deterministic capture (driven by tools/capture.mjs)
 //   ?mode=capture&clips=1         parked clip runner (driven by tools/strip.mjs, tools/record.mjs)
 //   ?mode=playtest&scenario=<n>   headless scripted playtest (tools/playtest.mjs)
+//   ?mode=playtest&shared=1&duel=1  parked: several duel scenarios on one page (debug/shared.js)
 //   ?mode=audio&sound=<name>      offline audio render (tools/audio.mjs)
 //   ?mode=list                    only lists shots/scenarios
 // All non-play modes are deterministic: engine clock + seeded RNG only.
@@ -10,6 +11,7 @@
 import { Game } from './engine/game.js';
 import { runShot, runScenario, listShots, listScenarios } from './debug/runner.js';
 import { ClipRunner, listClips, trackStreams } from './debug/clips.js';
+import { SharedScenarios } from './debug/shared.js';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') || 'play';
@@ -40,7 +42,7 @@ async function main() {
   if (mode === 'list') { W.status = 'done'; return; }
   const game = new Game({ mode, seed, params });
   W.game = game;
-  if (mode === 'capture' && params.has('clips')) trackStreams(game, seed);
+  if ((mode === 'capture' && params.has('clips')) || (mode === 'playtest' && params.has('shared'))) trackStreams(game, seed);
   const ctx = await game.boot();
   W.ctx = ctx;
 
@@ -59,6 +61,9 @@ async function main() {
     });
     W.metrics = res.metrics;
     W.status = 'done';
+  } else if (mode === 'playtest' && params.has('shared')) {
+    W.shared = new SharedScenarios(game);    // the tool names one scenario after another
+    W.status = 'shared';
   } else if (mode === 'playtest') {
     W.result = await runScenario(game, params.get('scenario'));
     W.status = 'done';
