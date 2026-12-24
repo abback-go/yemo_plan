@@ -74,7 +74,7 @@ export class Feet {
           if (psi < duty) o.done = false;
           // the leg is spent before its turn, or the body has turned over it: go now
           const twist = Math.abs(wrapA(o.yaw - B.yaw));
-          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || o.over > 0.2 || (twist > 1.1 && other.planted) || twist > 1.9;
+          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || (o.over > 0 && o.over + B.pace * dt * 1.5 > 0.2) || (twist > 1.1 && other.planted) || twist > 1.9;
           if ((psi >= duty && psi < 0.97 && !o.done) || late) this.lift(i, Math.max(0.12, (1 - Math.max(psi, duty)) * T), lerp(0.13, 0.2, run) + 0.1 * smoothstep(8, 14, speed), null, lerp(0.15, 0.95, run), true), o.psi = psi;
         } else if (!B.script || o.over > 0.1) {
           const h = B.home[i];

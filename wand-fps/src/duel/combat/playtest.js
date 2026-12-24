@@ -4,6 +4,7 @@
 // so `event.tick - ctx.time.tick at the tap` is the latency (0 = the same tick).
 import * as THREE from 'three';
 import { DEV } from '../events.js';
+import { FOE } from '../foe/tuning.js';
 import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO } from '../moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -340,7 +341,7 @@ export default [
     out.push(
       ok('3연격·돌진·파편: 정확 0.11 s, 보통 0.20 s, 늦으면 피격', ['combo', 'dash', 'shards'].every(w) && !bad.length, JSON.stringify(res) + bad.join(' ')),
       ok('3연격을 타마다 막으면 피해 없음', string.join() === 'parry,parry,parry' && lost === 0, `${string.join(' ')}, 피해 ${lost}, 닿는 틱 ${lands.join(' ')}`),
-      ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= 65, `체간 ${poise.toFixed(0)}`),
+      ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= FOE.poise - MOVES.parry.perfectPoise + 5, `체간 ${poise.toFixed(0)} / ${FOE.poise}`),
       ok('파편 묶음은 한 번 눌러 모두 되돌린다', volley.join() === 'perfect,perfect,perfect' && back === 3, `${volley.join(' ')}, 되돌려 맞힘 ${back}`),
 ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄다', melee.length > 20 && [...melee, ...steel].every((m) => m.own <= 0.01) && melee.every((m) => m.src !== 'melee' || m.gap <= m.best + 0.01), ['combo', 'dash'].map((id) => `${id}: 두 날의 축 사이 ${f2(Math.min(...melee.filter((m) => m.attack === id).map((m) => m.gap)))}~${f2(Math.max(...melee.filter((m) => m.attack === id).map((m) => m.gap)))} m`).join(', ')),
       ok('광선은 쳐내지 못한다', beam.length >= 4 && beam.every((r) => r === 'hit'), beam.join(' ')),

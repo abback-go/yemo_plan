@@ -22,9 +22,9 @@ export class Strand {
   }
   reset() { for (let n = 0; n < MODES; n++) { this.a[n].set(0, 0, 0); this.v[n].set(0, 0, 0); } this.bow.set(0, 0, 0); this.sway.set(0, 0, 0); this.fresh = true; }
   /**
-   * One tick. A, B: ends. hz: pitch of the first mode. damp: 1/s. inertia 0..1.
+   * One tick. A, B: ends. hz: pitch of the first mode. damp: 1/s. inertia 0..1. vmax: m/s left for its own swing.
    */
-  step(dt, A, B, hz, damp, inertia) {
+  step(dt, A, B, hz, damp, inertia, vmax = VMAX) {
     if (dt <= 0) return;
     const dir = this._d.subVectors(B, A), len = dir.length(); if (len > 1e-4) dir.multiplyScalar(1 / len);
     if (this.fresh) { this.la.copy(A); this.lb.copy(B); this.va.set(0, 0, 0); this.vb.set(0, 0, 0); this.fresh = false; }
@@ -44,7 +44,7 @@ export class Strand {
       const cap = 0.36 / n; if (a.lengthSq() > cap * cap) a.setLength(cap);
     }
     let sum = 0; for (let n = 0; n < MODES; n++) sum += this.v[n].length();
-    if (sum > VMAX) for (let n = 0; n < MODES; n++) this.v[n].multiplyScalar(VMAX / sum);
+    if (sum > vmax) for (let n = 0; n < MODES; n++) this.v[n].multiplyScalar(vmax / sum);
   }
   /** End P moved: what it does across the string leaves the string behind. even: sign of its share in the even modes. */
   _drag(dt, P, last, vel, dir, inertia, even) {

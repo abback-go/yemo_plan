@@ -92,8 +92,8 @@ function* states(ctx) {
   const turn = hits.length > 1 ? Math.abs((((hits[0].mark.rot - hits[1].mark.rot) % 360) + 540) % 360 - 180) : 0;
   check('되베기의 획은 첫 베기와 반대쪽으로 달린다', turn > 120, `${turn.toFixed(0)}도`);
   check('적중 표시는 적중 뒤 두 틱 안에 화면에 있다', hits.every((h) => h.mark && st().now - h.mark.t < 5), '');
-  const F0 = st().foe;
-  check('석상 체력 막대: 맞은 만큼 줄고 잔상은 뒤따라 줄어든다', F0.hp < 0.95 && F0.ghost > F0.hp + 0.01, `체력 ${F0.hp.toFixed(3)}, 잔상 ${F0.ghost.toFixed(3)}`);
+  const F0 = st().foe, lost = d.tally.damage / d.foe.enemy.maxHealth;
+  check('석상 체력 막대: 맞은 만큼 줄고 잔상은 뒤따라 줄어든다', lost > 0.015 && Math.abs(1 - F0.hp - lost) < 0.002 && F0.ghost > F0.hp + 0.5 * lost, `준 피해 ${(lost * 100).toFixed(1)}%, 체력 ${F0.hp.toFixed(3)}, 잔상 ${F0.ghost.toFixed(3)}`);
   yield* wait(200);
   check('잔상은 1.7초 안에 체력까지 내려온다', Math.abs(st().foe.ghost - st().foe.hp) < 0.004, `${st().foe.ghost.toFixed(3)}`);
   check('기록: 적중 3, 연격 3', U.record().hits === 3 && U.record().combo === 3, JSON.stringify(U.record()));

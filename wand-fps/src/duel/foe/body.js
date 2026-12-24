@@ -29,7 +29,7 @@ export function createBody(ctx, e, skin) {
   const lean = new Spring3(130, 17), dip = new Spring(260, 19), jolt = new Spring3(420, 26), shake = new Spring3(900, 30);
   const flinches = [];
   const vel = V(), want = V(), disp = V(), was = V(), acc = V(), lastVel = V(), look = V();
-  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, bindT: 0 };
+  const S = { t: 0, act: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, loose: 0 };
   const P = { x: 0, z: 0, yaw: 0 };
 
   function displacement(t, out) {
@@ -81,7 +81,7 @@ export function createBody(ctx, e, skin) {
     get act() { return S.act; },
     get speed() { return Math.hypot(vel.x, vel.z); },
     reset() {
-      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = 0; S.turn = FOE.turn; S.accel = FOE.accel;
+      S.act = null; S.moves.length = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = S.loose = 0; S.turn = FOE.turn; S.accel = FOE.accel;
       vel.set(0, 0, 0); want.set(0, 0, 0); lastVel.set(0, 0, 0); flinches.length = 0;
       for (const s of [lean, jolt, shake]) s.reset(); dip.reset();
       feet.reset(e.position.x, e.position.y, e.position.z, e.yaw, HOME.guard); blend.snap(); sk.reset();
@@ -92,7 +92,7 @@ export function createBody(ctx, e, skin) {
     run(spec) {
       S.moves.length = 0;
       S.act = { ...spec, t: 0, cue: 0, step: 0 };
-      blend.cut(spec.blend || 0.09, spec.keep === undefined ? 1 : spec.keep);
+      blend.cut((spec.blend || 0.09) * (1 + 0.8 * S.bind), spec.keep === undefined ? 1 : spec.keep);        // wound up he starts everything heavily
       if (spec.home) S.home = spec.home; else S.home = null;
       return S.act;
     },
@@ -171,9 +171,10 @@ export function createBody(ctx, e, skin) {
       if (S.tremble > 0) { const q = S.tremble; add.ch.x += 0.012 * q * Math.sin(S.t * 71); add.ch.z += 0.01 * q * Math.sin(S.t * 83 + 1); add.armR.y += 0.012 * q * Math.sin(S.t * 97); add.armL.y += 0.016 * q * Math.sin(S.t * 89 + 2); add.hd.y += 0.02 * q * Math.sin(S.t * 67); }
       // wound up in the streams: the arms are dragged in and toward the pull, the trunk hangs back against it, everything shakes
       S.bind += clamp((e.dying ? 0 : S.bound) - S.bind, -dt / 0.12, dt / 0.16);
+      S.loose += clamp((act && act.id !== 'ward' && !act.coast ? 1 : 0) - S.loose, -dt / 0.16, dt / 0.16);        // an attack of his own takes most of the slack out of it
       if (S.bind > 0.01) {
         const q = S.bind, tight = smoothstep(0.5, 0.8, q), P0 = ctx.player.position, hx = P0.x - e.position.x, hz = P0.z - e.position.z, hl = Math.hypot(hx, hz) || 1, shk = (f, ph) => Math.sin(S.t * f + ph) * tight;
-        const free = act && act.id !== 'ward' && !act.coast ? 0.35 : 1;
+        const free = 1 - 0.65 * smoothstep(0, 1, S.loose);
         add.ch.x -= 0.2 * q * free; add.sp.x -= 0.1 * q * free; add.hipR.x -= 0.05 * tight; add.hip.y -= 0.05 * q + 0.03 * tight; add.hd.x += 0.24 * q * free;
         add.ch.y += 0.05 * shk(23, 0) * free; add.ch.z += 0.045 * shk(17, 1.3); add.hd.z += 0.05 * shk(29, 0.4);
         const c2 = Math.cos(e.yaw), s2 = Math.sin(e.yaw), pull = (0.1 * q + 0.1 * tight) * free, inn = (0.1 * q + 0.08 * tight) * free;
