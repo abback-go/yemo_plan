@@ -18,7 +18,13 @@ export default function createRender(ctx) {
   });
   const scaleParam = parseFloat(ctx.params.get('scale') || '1');
   const renderScale = capture ? 1 : THREE.MathUtils.clamp(Number.isFinite(scaleParam) ? scaleParam : 1, 0.25, 2);
-  renderer.setPixelRatio(capture ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  // quality (duel boots change it through setQuality; otherwise it stays as set here)
+  const Q = { scale: renderScale, maxPixels: Infinity, fxaa: 0 };
+  function pixelRatio() {
+    const d = capture ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    return Math.min(d, Math.sqrt(Q.maxPixels / Math.max(1, window.innerWidth * window.innerHeight)));
+  }
+  renderer.setPixelRatio(pixelRatio());
   // scene passes render linear HDR into our targets; the composite encodes for display itself
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -70,6 +76,7 @@ export default function createRender(ctx) {
       fx, time: ctx.time.t, frame: ctx.time.frame,
       exposure: exposureNow(),
       ao: api.enabled.ao, bloom: api.enabled.bloom, softDepth: api.enabled.softDepth,
+      fxaa: Q.fxaa,
     };
   }
 
@@ -107,19 +114,36 @@ export default function createRender(ctx) {
     /** Debug output of the composite: 0 off, 1 AO, 2 bloom, 3 view depth bands. */
     debugView: 0,
     pipeline: pipe,
+    /** Functions run at the start of every prewarm (scene complete, nothing compiled yet). */
+    beforePrewarm: [],
     stats: { samples: pipe.samples, lutSize: LUT_SIZE, bloomLevels: BLOOM_LEVELS, maxDistortions: MAX_DISTORTIONS, passCalls: 0 },
 
     resize() {
       const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
       api.cssWidth = w; api.cssHeight = h;
+      const pr = pixelRatio();
+      if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
       renderer.getDrawingBufferSize(_size);
-      const W = Math.max(1, Math.round(_size.x * renderScale)), H = Math.max(1, Math.round(_size.y * renderScale));
+      const W = Math.max(1, Math.round(_size.x * Q.scale)), H = Math.max(1, Math.round(_size.y * Q.scale));
       api.width = W; api.height = H;
       sceneDepth.width = W; sceneDepth.height = H;
       pipe.setSize(W, H);
       camera.aspect = w / h; camera.updateProjectionMatrix();
       vmCamera.aspect = w / h; vmCamera.updateProjectionMatrix();
+    },
+
+    /**
+     * Change resolution and antialiasing at runtime (duel quality settings). Reallocates render
+     * targets, never compiles: scale (of the canvas pixels), samples (MSAA, 0 = off), maxPixels
+     * (upper bound of the canvas itself on dense screens), fxaa 0..1 (only the duel composite has it).
+     */
+    setQuality(q) {
+      if (q.samples !== undefined && pipe.setSamples(q.samples)) api.stats.samples = pipe.samples;
+      if (q.fxaa !== undefined) Q.fxaa = q.fxaa;
+      let size = false;
+      for (const k of ['scale', 'maxPixels']) if (q[k] !== undefined && q[k] !== Q[k]) { Q[k] = q[k]; size = true; }
+      if (size) { api.renderScale = Q.scale; api.resize(); }
     },
 
     render() {
@@ -137,6 +161,7 @@ export default function createRender(ctx) {
      * full pipeline frame (shadow-depth programs, AO, bloom, composite, viewmodel phase).
      */
     async prewarm() {
+      for (const f of api.beforePrewarm) await f();
       const shim = linearizeDisplayReferred(scene);
       if (shim.length) api.stats.linearized = (api.stats.linearized || []).concat(shim);
       const prev = renderer.getRenderTarget();

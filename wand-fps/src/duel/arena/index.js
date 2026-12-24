@@ -1,15 +1,18 @@
-// OWNER: duel/arena (stub by core). The fighting floor: invisible walls that stop
-// bodies and nothing else (collider.moveOnly: rays, sphere casts and line of sight pass
-// through them), and small helpers about the play space.
+// OWNER: duel/arena. The fighting floor: invisible walls that stop bodies and nothing else
+// (collider.moveOnly: rays, sphere casts and line of sight pass through them), small helpers about
+// the play space, and what makes the hall fast (optimize.js) and adjustable (quality.js).
 import * as THREE from 'three';
 import { ARENA } from './boot.js';
+import { createOptimizer } from './optimize.js';
+import { createQuality } from './quality.js';
+import { stage } from './loading.js';
 
-const R = 0.34;                     // player capsule radius: the limits in ARENA are for the body's axis
+const BODY = 0.34;                  // player capsule radius: the limits in ARENA are for the body's axis
 
 export function createArena(ctx) {
   const P = ctx.physics;
   const y0 = ARENA.floorY - 0.5, y1 = ARENA.floorY + 16, T = 1.2;
-  const x0 = ARENA.minX - R, x1 = ARENA.maxX + R, z0 = ARENA.minZ - R, z1 = ARENA.maxZ + R;
+  const x0 = ARENA.minX - BODY, x1 = ARENA.maxX + BODY, z0 = ARENA.minZ - BODY, z1 = ARENA.maxZ + BODY;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const walls = [
     P.addBox(V(x0 - T, y0, z0 - T), V(x0, y1, z1 + T), 'stone'),      // west arcade
@@ -19,9 +22,33 @@ export function createArena(ctx) {
   ];
   for (const w of walls) { w.moveOnly = true; w.userData.duelWall = true; }
 
+  const R = ctx.render;
+  const optimizer = createOptimizer(ctx), quality = createQuality(ctx, optimizer);
+  // the wands and old hands are switched off for good in this boot: without them in the scene their
+  // shaders are never compiled. stop() puts them back.
+  const shelved = [];
+  function shelve() {
+    const W = ctx.weapons, vm = R.viewmodel.scene;
+    const out = [...W.viewmodel.rig.children, ...vm.children.filter((o) => o.name === 'vm:sprites'), ...R.scene.children.filter((o) => o.name === 'weapons:ward')];
+    for (const o of out) if (!o.visible && !o.isLight) { shelved.push([o.parent, o]); o.parent.remove(o); }
+  }
+  R.beforePrewarm.push(async () => {
+    shelve();
+    optimizer.build();
+    quality.start();
+    await stage('shaders');
+  });
+  const draw = R.render;
+  R.render = () => {
+    optimizer.before(); quality.beginFrame();
+    draw();
+    quality.endFrame(); optimizer.after();
+  };
+
   return {
     ...ARENA,
-    walls,
+    walls, optimizer, quality,
+    stop() { for (const [p, o] of shelved.splice(0)) p.add(o); },
     /** Keep a point inside the play space (margin: extra distance from the edge). */
     clamp(p, margin = 0) {
       p.x = Math.min(ARENA.maxX - margin, Math.max(ARENA.minX + margin, p.x));
