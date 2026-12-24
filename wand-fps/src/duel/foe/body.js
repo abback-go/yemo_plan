@@ -107,7 +107,9 @@ export function createBody(ctx, e, skin) {
       const c = Math.cos(e.yaw), s = Math.sin(e.yaw), rx = at.x - e.position.x, rz = at.z - e.position.z;
       const px = rx * c - rz * s, pz = rx * s + rz * c, dx = dir.x * c - dir.z * s, dz = dir.x * s + dir.z * c;
       if (flinches.length > 5) flinches.shift();
-      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: 0.45 + 0.75 * strength, dx, dz, tw: clamp((pz * dx - px * dz) * 2.4, -1, 1), h: at.y - e.position.y, side: px < 0 ? -1 : 1, part, tag });
+      // seen from the front a push straight back barely shows: a blow always turns him a little as well
+      const side = px < 0 ? -1 : 1, lever = clamp((pz * dx - px * dz) * 2.4, -1, 1), tw = Math.abs(lever) < 0.4 ? 0.4 * (Math.abs(dz) > 0.5 ? side * -Math.sign(dz) : Math.sign(lever) || 1) : lever;
+      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: 0.45 + 0.75 * strength, dx, dz, tw, h: at.y - e.position.y, side, part, tag });
     },
     /** Impulse through the sword arm (steel met stone). */
     clank(k) { jolt.v.x += -k * 9; jolt.v.z += k * 7; shake.v.set(k * 3, k * 2, -k * 3); },

@@ -79,7 +79,8 @@ export function createBrain(ctx, duel, B) {
     tick(dt) {
       const e = B.e, p = P(), dx = p.position.x - e.position.x, dz = p.position.z - e.position.z, d = Math.hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d;
       body.state.face = Math.atan2(-dx, -dz);
-      if (!duel.foeAwake || !p.alive) { body.drive(0, 0); return; }
+      // start({ foe: 'idle' }): a sparring post. He keeps his guard and takes blows, but wants nothing
+      if (!duel.foeAwake || !p.alive || (duel.lastOpts && duel.lastOpts.foe === 'idle')) { body.drive(0, 0); return; }
       S.dirT -= dt; S.hop -= dt; S.hopT += dt;
       S.crowd = d < 1.9 ? S.crowd + dt : Math.max(0, S.crowd - dt * 2);
 

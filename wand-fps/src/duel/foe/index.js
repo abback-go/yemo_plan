@@ -54,6 +54,20 @@ export function createFoe(ctx, duel) {
     const f = p.forward(V()).setY(0).normalize(), d = V().subVectors(pos, p.position).setY(0).normalize();
     const bearing = Math.atan2(d.x * -f.z + d.z * f.x, d.dot(f));
     ctx.events.emit(DEV.FOE, { attack: null, duration: 0, level: 0, ...extra, phase, position: pos.clone ? pos.clone() : pos, bearing, offscreen: Math.abs(bearing) > 0.78 });
+    stoneOnStone(phase, pos, extra.level || 0, extra.normal);
+  }
+  /** Paving gives way under him: chips and dust from the shared effect pools (blows on the player and on him belong to fx). */
+  const UP = V(0, 1, 0);
+  function stoneOnStone(phase, pos, k, normal) {
+    const X = ctx.vfx;
+    if (!X || !X.spawn || !api.enemy) return;
+    const at = V(pos.x, api.enemy.position.y + 0.02, pos.z);
+    if (phase === 'impact' && normal) X.spawn('debris', { position: pos.clone(), normal, surface: 'stone', count: 7, speed: 5 });       // a thrown stone bursts
+    else if (phase === 'impact') {
+      X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: Math.round(6 + 9 * k), speed: 2.5 + 3.5 * k, hot: 0.35 });
+      X.spawn('decal', { position: at, normal: UP, kind: 'cracks', surface: 'stone', size: 0.35 + 0.3 * k, life: 9, glow: [1.3, 0.42, 0.09] });
+    } else if (phase === 'grab') X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: 9, speed: 3 });
+    else if (phase === 'footfall' && k > 0.7) X.spawn('dust', { position: at, normal: UP, count: 2, speed: 0.7, size: 0.5, albedo: [0.3, 0.28, 0.26] });
   }
 
   /** One blow for combat to judge. Returns 'perfect' | 'parry' | 'dodge' | 'hit' | 'none'. */

@@ -18,7 +18,7 @@ export function createShards(ctx, duel, offer, report) {
     i, state: 'out', t: 0, position: V(), prev: V(), vel: V(), from: V(), spin: V(1, 0, 0), rate: 0, ang: 0, returned: false, spent: false, passed: false, start: V(),
   }));
   const hide = (s) => { s.state = 'out'; s.returned = s.spent = false; };
-  const shatter = (s, surface, at = s.position) => { report({ phase: 'impact', attack: 'shards', position: at.clone(), direction: s.vel.clone().normalize(), index: s.i, surface, level: 0.5 }); hide(s); };
+  const shatter = (s, surface, at = s.position, normal = null) => { const direction = s.vel.clone().normalize(); report({ phase: 'impact', attack: 'shards', position: at.clone(), direction, normal: normal ? normal.clone() : direction.clone().negate(), index: s.i, surface, level: 0.5 }); hide(s); };
 
   const api = {
     list,
@@ -79,7 +79,7 @@ export function createShards(ctx, duel, offer, report) {
             if (r === 'perfect') { if (!s.returned) { s.state = 'back'; s.t = 0; s.start.copy(s.position); s.spent = false; } else s.state = 'theirs'; }
             else if (r === 'dodge' || r === 'none') s.position.addScaledVector(dir, step - hit), s.passed = true;
             else shatter(s, r === 'parry' ? 'steel' : 'flesh');
-          } else if (wall) { s.position.copy(wall.point); shatter(s, wall.surface || 'stone'); } else s.position.addScaledVector(dir, step);
+          } else if (wall) { s.position.copy(wall.point); shatter(s, wall.surface || 'stone', s.position, wall.normal); } else s.position.addScaledVector(dir, step);
           if (s.t > 2) hide(s);
         } else if (s.state === 'theirs') {
           // combat flies it now (combat/shots.js): same stone, other owner

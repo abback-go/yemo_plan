@@ -235,7 +235,7 @@ export default [
         const A = F.anchors, cur = [A.blade.clone(), A.tip.clone()], o = r.offers[r.offers.length - 1];
         if (o && o.tick === ctx.time.tick && r.id !== 'shards' && R.prev) {
           // distance of the reported contact from the stone at this tick or the one before (and the patch between them)
-          let best = 9; for (let u = 0; u <= 1; u += 0.1) for (let k = 0; k <= 1; k += 0.02) best = Math.min(best, V().lerpVectors(R.prev[0], cur[0], u).lerp(V().lerpVectors(R.prev[1], cur[1], u), k).distanceTo(o.position));
+          let best = 9; for (let u = 0; u <= 1.0001; u += 0.01) for (let k = 0; k <= 1.0001; k += 0.02) best = Math.min(best, V().lerpVectors(R.prev[0], cur[0], u).lerp(V().lerpVectors(R.prev[1], cur[1], u), k).distanceTo(o.position));
           const p = ctx.player, dy = Math.max(p.position.y + p.radius - o.position.y, 0, o.position.y - (p.position.y + p.height - p.radius)), dxz = Math.hypot(o.position.x - p.position.x, o.position.z - p.position.z);
           R.dist.push({ name: r.name, stone: best, body: Math.hypot(dxz, dy) - p.radius });
         }

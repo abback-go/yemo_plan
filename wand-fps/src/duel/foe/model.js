@@ -130,7 +130,7 @@ const stone = (k) => (p) => { const v = grain(p, 0.6 * k); return [v * 0.97, v *
 /** Blade: dark slate body, pale where flakes were struck off along the edge. */
 const slate = (p) => {
   const b = WR.y - p.y, edge = outlineAt(b)[1], c = WR.z - p.z, e = Math.min(1, Math.max(0, (c - edge * 0.45) / (edge * 0.5)));
-  const v = grain(p, 0.34 + 0.95 * e * e, 9);
+  const v = grain(p, 0.32 + 0.62 * e * e, 9);
   return [v * 0.95, v * 0.97, v * 1.04];
 };
 const DARK = [0.1, 0.082, 0.075];
@@ -147,7 +147,7 @@ function dress(names) {
 
   // ---- blade: three segments that only part when the statue does
   const bl = (p) => [armRoute(p), WR.z - p.z - 0.012, 1, 1];
-  for (const [bone, b0, b1] of [['blade0', -0.1, 0.52], ['blade1', 0.52, 1.02], ['blade2', 1.02, 1.46]]) add(bladeSegment(b0, b1, bone === 'blade0', bone === 'blade2'), bone, slate, [0.42, 0, 1.2, 1], bl);
+  for (const [bone, b0, b1] of [['blade0', -0.1, 0.52], ['blade1', 0.52, 1.02], ['blade2', 1.02, 1.46]]) add(bladeSegment(b0, b1, bone === 'blade0', bone === 'blade2'), bone, slate, [0.55, 0, 1.2, 1], bl);
   // ---- shale that climbed over the blade's root and back up the forearm: a stepped, broken ridge
   const S = [
     // from (b, back), to (b, back), width, thickness, side offset, bone

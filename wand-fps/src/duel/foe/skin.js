@@ -91,7 +91,7 @@ float foeVein = 0.0;
     hit(p, strength) {
       const i = next; next = (next + 1) % HITS;
       const s = spots[i];
-      s.w = 0.9 + 1.9 * strength; s.r = 0.095 + 0.12 * strength; s.age = 0; s.life = 0.4 + 0.8 * strength;
+      s.w = 1.0 + 1.8 * strength; s.r = 0.075 + 0.07 * strength; s.age = 0; s.life = 0.35 + 0.45 * strength;
       u.foeHit.value[i].set(p.x, p.y, p.z, s.w); u.foeHitR.value.setComponent(i, s.r);
     },
     tick(dt) {
@@ -99,9 +99,9 @@ float foeVein = 0.0;
         const s = spots[i];
         s.age += dt;
         // a white-hot instant, then an ember that takes its time
-        const k = s.age >= s.life ? 0 : 0.72 * Math.exp(-s.age * 13) + 0.28 * (1 - s.age / s.life);
+        const k = s.age >= s.life ? 0 : 0.8 * Math.exp(-s.age * 15) + 0.2 * (1 - s.age / s.life);
         u.foeHit.value[i].w = s.w * k;
-        u.foeHitR.value.setComponent(i, s.r * (0.82 + 0.5 * Math.min(1, s.age * 9)));
+        u.foeHitR.value.setComponent(i, s.r * (0.9 + 0.25 * Math.min(1, s.age * 9)));
       }
     },
     /** Strongest live hit spot (tests). */
