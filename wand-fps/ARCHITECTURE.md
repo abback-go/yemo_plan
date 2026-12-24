@@ -82,6 +82,7 @@ Game.frame()  : 렌더 프레임. 각 시스템 preRender(frameDt) → render.re
 | `src/hud/` | **hud** | 조준선, 히트마커, 킬피드, 미니맵, 나침반, 피격 방향, 마나·체력, 목표, 메뉴 |
 | `src/audio/` | **audio** | WebAudio 절차 합성, 공간 음향, 잔향, 음악 |
 | `src/mission/` | **mission** | 임무 스크립트(잠입→방어→탈출), 웨이브, 대사, 체크포인트, 자동 플레이 봇 |
+| `src/duel/` | **duel** | 전투 시연(마법 레이피어 1:1 결투). 계약서는 `docs/DUEL.md` |
 
 ⟂ = **결합된 시각 시스템**. 한 번에 한 소유자만 작업한다(순차). 나머지는 병렬.
 
