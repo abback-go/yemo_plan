@@ -4,13 +4,18 @@
 //
 //   node tools/capture.mjs [--shots a,b] [--items lighting,post] [--out DIR]
 //                          [--jobs N] [--seed 1] [--timeout 600000] [--list]
+//                          [--fast] [--size WxH]
+//
+// --fast: tools-only quick look (no anisotropy, no MSAA, 640x360 unless --size).
+// Never compare --fast images with normal ones, and never judge jaggies or floor
+// sharpness from them.
 //
 // Writes DIR/<shot>.png (or <shot>__fNNN.png + <shot>__sheet.png for multi-
 // frame shots), DIR/metrics.json and DIR/log.json. Exit code 1 on any error.
 import path from 'node:path';
 import fs from 'node:fs';
 import { buildAndServe } from './lib/server.mjs';
-import { launch, openPage, waitStatus } from './lib/browser.mjs';
+import { launch, openPage, waitStatus, parseSize } from './lib/browser.mjs';
 import { readPng, writePng, contactSheet } from './lib/png.mjs';
 import { parseArgs, list, mkdirp, PROJECT_DIR } from './lib/env.mjs';
 
@@ -26,9 +31,9 @@ export function selectShots(all, { shots, items }) {
   return all.filter((s) => (!shots || shots.includes(s.name)) && (!items || s.items.some((i) => items.includes(i))));
 }
 
-async function captureOne(browser, url, shot, outDir, seed, timeout) {
+async function captureOne(browser, url, shot, outDir, seed, timeout, pageOpts) {
   const t0 = Date.now();
-  const p = await openPage(browser, `${url}?mode=capture&shot=${encodeURIComponent(shot.name)}&seed=${seed}`);
+  const p = await openPage(browser, `${url}?mode=capture&shot=${encodeURIComponent(shot.name)}&seed=${seed}`, pageOpts);
   const files = [];
   let error = null;
   let metrics = [];
@@ -59,7 +64,7 @@ async function captureOne(browser, url, shot, outDir, seed, timeout) {
   return { name: shot.name, items: shot.items, files, metrics, error, warnings: log.warnings.slice(0, 20), seconds: (Date.now() - t0) / 1000 };
 }
 
-export async function captureShots({ shots = null, items = null, out, jobs = 1, seed = 1, timeout = 600000, server = null, quiet = false } = {}) {
+export async function captureShots({ shots = null, items = null, out, jobs = 1, seed = 1, timeout = 600000, server = null, quiet = false, fast = false, viewport = null } = {}) {
   mkdirp(out);
   const srv = server || await buildAndServe();
   const browser = await launch();
@@ -70,7 +75,7 @@ export async function captureShots({ shots = null, items = null, out, jobs = 1, 
     if (!sel.length) throw new Error(`no shots matched (shots=${shots} items=${items}); available: ${all.map((s) => s.name).join(', ')}`);
     let idx = 0;
     const one = async (br, s) => {
-      const r = await captureOne(br, srv.url, s, out, seed, timeout);
+      const r = await captureOne(br, srv.url, s, out, seed, timeout, { fast, viewport });
       results.push(r);
       if (!quiet) {
         const m = r.metrics[r.metrics.length - 1] || {};
@@ -104,7 +109,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(0);
   }
   const out = path.resolve(a.out || path.join(PROJECT_DIR, 'shots', 'adhoc'));
-  const res = await captureShots({ shots: list(a.shots), items: list(a.items), out, jobs: +(a.jobs || 1), seed: +(a.seed || 1), timeout: +(a.timeout || 600000) });
+  const res = await captureShots({ shots: list(a.shots), items: list(a.items), out, jobs: +(a.jobs || 1), seed: +(a.seed || 1), timeout: +(a.timeout || 600000), fast: !!a.fast, viewport: parseSize(a.size) });
   const bad = res.filter((r) => r.error);
   console.log(`\n${res.length - bad.length}/${res.length} shots OK -> ${out}`);
   process.exit(bad.length ? 1 : 0);

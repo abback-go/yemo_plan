@@ -12,10 +12,10 @@ import { snapshotMetrics } from '../engine/metrics.js';
 const shotModules = import.meta.glob('/src/*/shots.js', { eager: true });
 const playtestModules = import.meta.glob('/src/*/playtest.js', { eager: true });
 
-function collect(mods, kind) {
+export function collect(mods, kind, ownerAt = 2) {
   const out = new Map();
   for (const [path, mod] of Object.entries(mods)) {
-    const owner = path.split('/')[2];
+    const owner = path.split('/')[ownerAt];
     const list = mod.default || [];
     for (const def of list) {
       if (!def || !def.name) continue;
