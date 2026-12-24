@@ -7,13 +7,13 @@
 //   await stage('world')          next stage: its text and its start fraction appear
 //   step('textures', 0.4)         progress inside the current stage (no yield)
 const STAGES = {
-  // id: [text, [start, end] in a duel, [start, end] otherwise]  (measured shares of the boot; a duel
+  // id: [text, [start, end] in a duel, [start, end] otherwise, seconds it blocks the page]  (measured shares of the boot; a duel
   // paints its textures behind the other stages and only waits for the rest of them)
-  textures: ['돌과 나무의 결을 새기는 중', [0.42, 0.56], [0.02, 0.42]],
-  world: ['대도서관을 세우는 중', [0.02, 0.1], [0.42, 0.48]],
-  props: ['책장과 촛불을 놓는 중', [0.1, 0.42], [0.48, 0.58]],
-  light: ['달빛과 불빛을 드리우는 중', [0.56, 0.62], [0.58, 0.66]],
-  shaders: ['마법의 빛을 벼리는 중', [0.62, 1], [0.66, 1]],
+  textures: ['돌과 나무의 결을 새기는 중', [0.5, 0.54], [0.02, 0.42]],
+  world: ['대도서관을 세우는 중', [0.02, 0.1], [0.42, 0.48], 2],
+  props: ['책장과 촛불을 놓는 중', [0.1, 0.5], [0.48, 0.58], 6],
+  light: ['달빛과 불빛을 드리우는 중', [0.54, 0.6], [0.58, 0.66], 2],
+  shaders: ['마법의 빛을 벼리는 중', [0.6, 1], [0.66, 1]],
 };
 let current = null, share = 2;
 
@@ -31,7 +31,8 @@ export async function stage(id, duel) {
   if (!s) return;
   current = id;
   if (duel !== undefined) share = duel ? 1 : 2;
-  show(s[0], s[share][0], duel);
+  const [from, to] = s[share];
+  show(s[0], from, duel, s[3] ? [from + (to - from) * 0.85, s[3]] : undefined);
   await nextPaint();
 }
 
