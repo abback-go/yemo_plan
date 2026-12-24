@@ -42,7 +42,7 @@ export const MELEE = Object.freeze({
   bodies: 1.3,                    // m: the two bodies never get closer than this
   slashFanDeg: 38, thrustFanDeg: 14,
   lungeTime: 0.085,               // s: the step in has arrived when the blade does
-  tip: [0.95, 1.65],              // m from the eye: how far the point of a thrust is, coiled / run out
+  tip: [1.4, 1.65],              // m from the eye: how far the point of a thrust is, coiled / run out
   blade: 1.55,                    // m from the eye: longest visible reach (blade against stone)
   tiltDeg: 16,                    // the sweep may tip this much up or down to stay on the target's body
 });
@@ -98,7 +98,7 @@ export const MOVES = {
   },
   thrust: {                       // the third beat: straight through
     id: 'thrust', windup: 0.065, active: [0.07, 0.15], next: 0.3, total: 0.55,
-    stab: [0.07, 0.1],
+    stab: [0.056, 0.088],
     dmg: 78, poise: 28, stop: 0.055, heavy: 0.85,
     reach: MELEE.reach, fanDeg: MELEE.thrustFanDeg, lunge: 1.6,
     recoil: [0.35, 0, 0], fov: -2, tint: TINT.steel, chain: 'slash1',
