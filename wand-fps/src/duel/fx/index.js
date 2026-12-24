@@ -34,12 +34,12 @@ const EMBER = [1.0, 0.30, 0.05];
 
 /** Way of the edge on screen (view x right, y up) when the measured path is not usable. */
 const CUT = { slash1: [-0.86, -0.5], slash2: [0.86, 0.5], thrust: [0.25, 0.97], parry: [-0.6, 0.8] };
-/** The body of the foe is about this thick: a thrust comes out this far behind the entry. */
+/** Depth of the foe's body when the blow does not say where it came out. */
 const THICK = 0.72;
 
 /** Spell colours as drawn: a breath deeper than the runes, or bloom bleaches them all to the same white. */
-const DRAWN = { steel: [0.60, 0.82, 1.0], lance: [0.30, 0.60, 1.0], parry: [1.0, 0.78, 0.36], dash: [0.62, 0.46, 1.0] };
-const tintOf = (id) => (id === 'dash' ? DRAWN.dash : /^lance/.test(id) ? DRAWN.lance : /^parry/.test(id) ? DRAWN.parry : DRAWN.steel);
+const DRAWN = { steel: [0.60, 0.82, 1.0], lance: [0.30, 0.60, 1.0], parry: [1.0, 0.78, 0.36], dash: [0.62, 0.46, 1.0], gold: [1.0, 0.62, 0.16] };
+const tintOf = (id) => (id === 'dash' ? DRAWN.dash : /^lance/.test(id) ? DRAWN.lance : /^parry|^shard/.test(id) ? DRAWN.parry : id === 'tether' ? DRAWN.gold : DRAWN.steel);
 
 export function createFx(ctx, duel) {
   const R = ctx.render.fx;
@@ -106,12 +106,14 @@ export function createFx(ctx, duel) {
   // ------------------------------------------------------------------ blows on the foe
   function hit(e) {
     readCam();
-    const id = e.id, s = clamp(e.strength ?? 0.4, 0.05, 1), charge = id === 'lance_fire' ? clamp((s - 0.6) / 0.4, 0, 1) : 0;
+    const id = e.id, s = clamp(e.strength ?? 0.4, 0.05, 1), charge = id === 'lance_fire' ? clamp(e.charge ?? (s - 0.6) / 0.4, 0, 1) : 0, thrown = id === 'shard_return';
     const tint = tintOf(id);
     const through = id === 'thrust' || id === 'lance_fire';
-    const P = e.position, N = e.normal.clone().normalize(), D = e.direction.clone().normalize();
+    const P = e.position, N = e.normal.clone().normalize(), D = through ? e.direction.clone().normalize() : V().subVectors(P, eye).normalize();
     if (N.dot(D) > -0.1) N.copy(D).negate();
-    const C = cutDir(id, D), t = ctx.time.t;
+    // a cut carries its own way (direction of the blow, seen in the plane across our line of sight)
+    const C = V().copy(e.direction).addScaledVector(D, -e.direction.dot(D)), t = ctx.time.t;
+    if (through || C.lengthSq() < 0.09) C.copy(cutDir(id, D)); C.normalize();
     const front = towardEye(P, 0.2);
     const st = last.hit = { tick: ctx.time.tick, id, strength: s, sparks: 0, stones: 0, flash: 0, light: 0, mark: false };
     const spark = (at, dir, n, o) => { sparks.spawn(at, dir, n, { floor: floorY, ...o }); st.sparks += n; };
@@ -121,21 +123,21 @@ export function createFx(ctx, duel) {
     if (!through) {
       // ---- a cut: everything leaves along the edge
       const size = 0.42 + 0.75 * s;
-      star(front, C, size, mul(hot, 3.2), 1, 0.055 + 0.03 * s, 0, C.clone().multiplyScalar(0.12)); st.flash++;
+      star(front, C, size, mul(hot, 3.2), 1, 0.055 + 0.03 * s, thrown ? 0.8 : 0, thrown ? null : C.clone().multiplyScalar(0.12)); st.flash++;
       const out = V().copy(C).multiplyScalar(0.95).addScaledVector(N, 0.42).normalize();
       spark(front, out, Math.round(9 + 16 * s), { cone: 0.5, flat: 0.55, plane: N, speed: [3.5, 9 + 9 * s], life: [0.12, 0.34 + 0.12 * s], width: 0.0045 + 0.003 * s, color: mul(hot, 7), end: mul(tint, 2), pre: 0.02 });
       spark(front, V().copy(N).multiplyScalar(0.7).addScaledVector(C, 0.5).normalize(), Math.round(3 + 6 * s), { cone: 1.1, speed: [2, 6], life: [0.25, 0.6], width: 0.004, color: ember, end: mul(EMBER, 2), pre: 0.015, drag: 1.4 });
-      stone(P.clone().addScaledVector(N, 0.05), V().copy(C).multiplyScalar(0.8).addScaledVector(N, 0.62).addScaledVector(UP, 0.22).normalize(), Math.round(4 + 11 * s), { size: [0.007, 0.026 + 0.075 * s], speed: [1.6, 4 + 4 * s], cone: 0.55, spread: 0.05 + 0.1 * s, hot: 0.12, life: 1.1 });
+      stone(P.clone().addScaledVector(N, 0.05), V().copy(C).multiplyScalar(0.8).addScaledVector(N, 0.62).addScaledVector(UP, 0.22).normalize(), Math.round((4 + 11 * s) * (thrown ? 2 : 1)), { size: [0.007, 0.026 + 0.075 * s], speed: [1.6, 4 + 4 * s], cone: 0.55, spread: 0.05 + 0.1 * s, hot: 0.12, life: 1.1 });
       dust(P.clone().addScaledVector(N, 0.08).addScaledVector(C, 0.14), Math.round(1 + 2.4 * s), V().copy(C).multiplyScalar(0.9).addScaledVector(N, 0.5).normalize(), { speed: [0.8, 2.2], size0: [0.04, 0.07], size1: [0.2, 0.26 + 0.2 * s], alpha: 0.26 + 0.14 * s });
-      marks.add({ kind: MARK.CUT, at: P, normal: N, along: C, half: 0.17 + 0.3 * s, wide: 0.045 + 0.05 * s, tint: hot, t, seed: rng.next(), actor: e.target, part: e.part, cover: 0.9 }); st.mark = true;
+      marks.add({ kind: thrown ? MARK.CRATER : MARK.CUT, at: P, normal: N, along: C, half: 0.17 + (thrown ? 0 : 0.3 * s), wide: thrown ? 0.17 : 0.045 + 0.05 * s, tint: hot, t, seed: rng.next(), actor: e.target, part: e.part, cover: 0.9 }); st.mark = true;
       const i = (0.4 + 3.2 * s * s) * flash();
       lights.flash(V().copy(P).addScaledVector(N, 0.55).addScaledVector(C, 0.42).addScaledVector(UP, 0.1), mixc(tint, WHITE, 0.1), i, 3.5 + 5 * s, 0.01, 0.022 + 0.03 * s); st.light = i;
     } else {
       // ---- driven through: a round wound in front, the burst leaves on the far side
       const k = id === 'thrust' ? 0.55 + 0.25 * s : 0.8 + 0.9 * charge;
-      const out = P.clone().addScaledVector(D, THICK);
+      const out = e.exit ? e.exit.clone() : P.clone().addScaledVector(D, THICK), deep = out.distanceTo(P);
       star(front, C, 0.7 * k + 0.12, mul(hot, 2.4), 1, 0.055 + 0.03 * charge, 1); st.flash++;
-      glow(P.clone().addScaledVector(D, THICK + 0.35), 2.3 * k, mul(tint, 2.4), 1, 0.12);
+      glow(P.clone().addScaledVector(D, deep + 0.35), 2.3 * k, mul(tint, 2.4), 1, 0.12);
       pop(0.075, (u) => { const w = 0.03 * k * (1 - u), a = V().copy(P).addScaledVector(D, -0.5), b = V().copy(out).addScaledVector(D, 1.9 * k); world.seg(a, out, w * 0.4, w, KIND.BEAM, mul(hot, 6), 0, flash(), 0, 0.5, 0.35); world.seg(out, b, w, w * 0.2, KIND.BEAM, mul(hot, 6), flash() * (1 - u), 0, 0.5, 1, 0.35); });
       // thrown back at the entry: a flat crown around the wound
       spark(front, N, Math.round(7 + 8 * k), { cone: 1.3, speed: [2.5, 8 + 4 * k], life: [0.12, 0.34], width: 0.0045, color: mul(hot, 5), end: mul(tint, 2), pre: 0.02 });
@@ -163,8 +165,8 @@ export function createFx(ctx, duel) {
     if (!e.normal) return;
     readCam();
     const id = e.id, P = e.position, N = e.normal.clone().normalize(), tint = tintOf(id), hot = mixc(tint, WHITE, 0.2);
-    const D = V().subVectors(P, eye).normalize(), b = bolts.find((x) => x.dead && x.id === id && x.pos.distanceTo(P) < 3);
-    const C = b ? b.cut.clone() : cutDir(id), t = ctx.time.t, lance = id === 'lance_fire', c = lance ? act.charge : 0, thrust = id === 'thrust';
+    const D = V().subVectors(P, eye).normalize(), b = e.ranged && bolts.find((x) => x.src.serial === e.serial);
+    const C = b ? b.cut.clone() : cutDir(id), t = ctx.time.t, lance = id === 'lance_fire', c = lance ? clamp(e.charge ?? act.charge, 0, 1) : 0, thrust = id === 'thrust';
     C.addScaledVector(N, -C.dot(N)); if (C.lengthSq() < 0.02) C.set(N.y, N.z, N.x); C.normalize();
     const k = lance ? 0.8 + 0.8 * c : thrust ? 0.7 : 0.42, plane = { n: N, d: -N.dot(P) };
     const at = P.clone().addScaledVector(N, 0.03);
@@ -183,14 +185,14 @@ export function createFx(ctx, duel) {
   // ------------------------------------------------------------------ parry
   /** The sight ring while aiming: on the view axis, z ahead of the eye, inner radius r. */
   const ring = () => ({ z: (arms.AIM && arms.AIM.eyeToRing) || 0.44, r: (arms.BLADE && arms.BLADE.scopeRadius) || 0.034 });
-  const CROSS = 0.27;
+  const CROSS = 0.3;
   const viewPoint = (v, out) => out.copy(v).applyMatrix4(vmCam.matrixWorld);
   const crossV = V(), crossW = V();
   /** Where the two blades met, a good half up our own (view space). */
   const crossing = () => { const a = arms.anchorsView; return crossV.copy(a.base).lerp(a.tip, CROSS); };
   function parry(e) {
     readCam();
-    const perfect = !!e.perfect, tint = DRAWN.parry, hot = mixc(tint, WHITE, 0.4), k = perfect ? 1 : 0.5;
+    const perfect = !!e.perfect, tint = DRAWN.parry, hot = mixc(tint, WHITE, 0.12), k = (perfect ? 1 : 0.5) * (e.chain ? 0.6 : 1);
     const a = arms.anchors, at = V().copy(a.base).lerp(a.tip, CROSS), along = V().subVectors(a.tip, a.base).normalize();
     const pin = crossing().clone(), atV = () => viewPoint(pin, crossW);      // the flash stays where steel met steel
     const fwd = V().copy(camB).negate(), ax = along.clone();
@@ -198,9 +200,9 @@ export function createFx(ctx, duel) {
     glow(atV, perfect ? 0.10 : 0.06, mul(tint, 1.2), 1, 0.06, 'vm');
     // the other blade slides off along ours and away: the spray shows where the blow went
     const spray = V().copy(along).addScaledVector(fwd, -along.dot(fwd) + 0.22).normalize();
-    sparks.spawn(at, spray, Math.round(16 + 26 * k), { cone: 0.62, flat: 0.35, plane: V().crossVectors(spray, fwd).normalize(), speed: [2, 9 + 7 * k], life: [0.14, 0.36 + 0.22 * k], width: 0.0035 + 0.0015 * k, color: mul(hot, 7), end: mul(tint, 2.4), floor: floorY, pre: 0.045, drag: 3.2 });
+    sparks.spawn(at, spray, Math.round(16 + 26 * k), { cone: 0.62, flat: 0.35, plane: V().crossVectors(spray, fwd).normalize(), speed: [2, 9 + 7 * k], life: [0.14, 0.36 + 0.22 * k], width: 0.0035 + 0.0015 * k, color: mul(hot, 5.5), end: mul([1, 0.55, 0.14], 2.6), floor: floorY, pre: 0.045, drag: 3.2 });
     sparks.spawn(at, V().copy(fwd).multiplyScalar(0.7).addScaledVector(UP, 0.4).normalize(), Math.round(6 + 14 * k), { cone: 1.2, speed: [1.5, 6], life: [0.3, 0.8], width: 0.003, color: mul(tint, 7), end: [2.4, 0.9, 0.2], floor: floorY, pre: 0.02, drag: 1.3 });
-    if (perfect) {
+    if (perfect && !e.chain) {
       const seed = rng.next() * 9;
       pop(0.15, (u) => { const r = 0.045 + 0.12 * (1 - (1 - u) * (1 - u) * (1 - u)); vm.bill(atV(), r, r, 0, KIND.RING, mul(hot, 2.6), (1 - u) * flash(), u, seed); }, { vm: true });
       pop(0.16, () => {}, { screen: (u) => { R.exposureBias += 0.42 * (1 - u) * (1 - u) * flash(); } });
@@ -258,17 +260,20 @@ export function createFx(ctx, duel) {
     const X = V().crossVectors(D, UP).normalize(), Y = V().crossVectors(X, D), tint = DRAWN.lance, hot = mixc(tint, WHITE, 0.18), seed = rng.next() * 40;
     const w = 0.028 + 0.05 * c, steps = clamp(Math.ceil(L / 2.2), 3, 18), pts = [];
     for (let i = 0; i <= steps; i++) { const u = i / steps; pts.push(V().lerpVectors(A, B, u * u * 0.6 + u * 0.4)); }
-    // ---- the spear itself: two frames of full light, then it thins out
-    pop(0.12 + 0.05 * c, (u) => {
+    // ---- the spear itself: it is as long as the shot has flown, two frames of full light, then it thins out
+    const shot = duel.combat.shots && duel.combat.shots.find((x) => x.kind === 'lance' && x.serial === e.serial), beam = pts.map((p) => p.clone());
+    pop(0.13 + 0.05 * c, (u) => {
+      const run = shot && shot.alive ? clamp(shot.travelled / L, 0.05, 1) : 1;
+      for (let i = 0; i <= steps; i++) beam[i].lerpVectors(A, pts[i], run);
       const f = (u < 0.2 ? 1 : 1 - (u - 0.2) / 0.8), k = f * f * flash();
-      world.ribbon(pts, pts.length, { kind: KIND.BEAM, width: (i) => w * 4.5 * (0.35 + 0.65 * f), color: mul(hot, 5 + 5 * c), strength: (i) => k * smooth(0.5, 2.5, pts[i].distanceTo(eye) + 0.35), p: 0.2, soft: 0.02 });
+      world.ribbon(beam, beam.length, { kind: KIND.BEAM, width: (i) => w * 4.5 * (0.35 + 0.65 * f), color: mul(hot, 5 + 5 * c), strength: (i) => k * smooth(0.5, 2.5, beam[i].distanceTo(eye) + 0.35), p: 0.2, soft: 0.02 });
     }, { clock: 'mix' });
     // ---- rings it punches in the air: seen from behind they open around the aim point, never on it
     const rings = c > 0.3 ? 7 : 4;
     for (let i = 0; i < rings; i++) {
       const d = 1.9 + Math.pow(i, 1.5) * 1.9; if (d > L - 0.5) break;
       const at = V().copy(A).addScaledVector(D, d), t0 = d / 420, r1 = 0.42 + 0.55 * c + i * 0.09, s = rng.next() * 20;
-      pop(0.24 + t0, (u, age) => { const x = clamp((age - t0) / 0.24, 0, 1); if (age < t0) return; const g = 1 - (1 - x) * (1 - x) * (1 - x), r = 0.16 + r1 * g; world.flat(at, X, Y, r, KIND.RING, mul(tint, 2.1 + 1.0 * c), (1 - x) * flash(), x, s, 0.05); });
+      pop(0.2 + t0, (u, age) => { const x = clamp((age - t0) / 0.2, 0, 1); if (age < t0) return; const g = 1 - (1 - x) * (1 - x) * (1 - x), r = 0.16 + r1 * g; world.flat(at, X, Y, r, KIND.RING, mul(tint, 2.1 + 1.0 * c), (1 - x) * flash(), x, s, 0.05); });
     }
     // ---- muzzle: light through the sight ring
     const ringAt = () => crossW.set(0, 0, -ring().z).applyMatrix4(vmCam.matrixWorld);
@@ -318,22 +323,28 @@ export function createFx(ctx, duel) {
 
   // ------------------------------------------------------------------ sword-light in flight
   const mover = { lance: null };
+  const SHOWN = { crescent: 1, bolt: 1, shard: 1 };           // the lance is drawn whole from its own event
   function trackBolts() {
-    for (const l of duel.combat.lights) {
-      if (bolts.some((b) => b.src === l)) continue;
+    for (const l of duel.combat.shots) {
+      if (!SHOWN[l.kind] || bolts.some((b) => b.src === l)) continue;
       readCam();
-      const dir = l.direction.clone().normalize(), cut = cutDir(l.id, dir);
+      const dir = l.direction.clone().normalize(), cut = l.right.clone().addScaledVector(dir, -l.right.dot(dir)).normalize();
       // the arc bows away from the hand that threw it (lower right)
       const bow = V().crossVectors(dir, cut); if (bow.dot(camU) - 0.35 * bow.dot(camR) < 0) bow.negate();
-      bolts.push({ src: l, id: l.id, dir, cut, bow, pos: l.position.clone(), off: V().subVectors(l.from, l.origin).addScaledVector(dir, -V().subVectors(l.from, l.origin).dot(dir)), dead: false, deadT: 0, seed: rng.next() * 50, roll: rng.float(0, 6.28) });
+      bolts.push({ src: l, id: l.id, dir, cut, bow, pos: l.visual.clone(), path: [l.visual.clone()], dead: false, deadT: 0, seed: rng.next() * 50, roll: rng.float(0, 6.28) });
     }
-    for (const b of bolts) if (!b.dead) { b.pos.copy(b.src.position); if (!b.src.alive) { b.dead = true; b.deadT = 0; } }
+    for (const b of bolts) {
+      if (b.dead) continue;
+      b.pos.copy(b.src.visual); b.dir.copy(b.src.direction);
+      if (b.src.kind === 'shard') { b.path.push(b.pos.clone()); if (b.path.length > 9) b.path.shift(); }
+      if (!b.src.alive) { b.dead = true; b.deadT = 0; }
+    }
   }
   const tmp = { a: V(), b: V(), c: V(), d: V(), e: V(), f: V(), o: V() };
-  const N_ARC = 14;
+  const N_ARC = 14, HALF = 1.02, CHORD = 2 * 1.12 * Math.sin(HALF);
   function drawCrescent(b, at, scale, k) {
     // an arc in the plane across the flight, horns swept back: from the player's eye a bow of light, from the side a blade
-    const { a, b: q, c, d } = tmp, R0 = 1.12 * scale, half = 1.02, W = 0.2 * scale, col = mul(DRAWN.steel, 4.6), wake = mul(DRAWN.steel, 1.0);
+    const { a, b: q, c, d } = tmp, R0 = 1.12 * scale, half = HALF, W = 0.2 * scale, col = mul(DRAWN.steel, 4.6), wake = mul(DRAWN.steel, 1.0);
     const put = (th, r, back, out) => out.copy(at).addScaledVector(b.cut, Math.sin(th) * r).addScaledVector(b.bow, Math.cos(th) * r - R0 * 0.72).addScaledVector(b.dir, -back);
     for (let i = 0; i < N_ARC; i++) {
       const u0 = i / N_ARC, u1 = (i + 1) / N_ARC, t0 = (u0 * 2 - 1) * half, t1 = (u1 * 2 - 1) * half;
@@ -361,31 +372,24 @@ export function createFx(ctx, duel) {
     }
     world.bill(at, 0.16 * scale, 0.16 * scale, spin, KIND.STAR, col, 0.55 * k, 1, b.seed, 0.05);
   }
+  /** A stone sent home: gold thread along the way it came, the stone itself is the foe's (or a point of light). */
+  function drawReturned(b, at, k) {
+    const n = b.path.length, W = (i) => 0.012 + 0.07 * (i / n);
+    if (n > 1) world.ribbon(b.path, n, { kind: KIND.BEAM, width: W, color: mul(DRAWN.parry, 5), strength: (i) => k * Math.pow((i + 1) / n, 1.2), p: 0.4, soft: 0.03 });
+    const h = Math.min(0.26, 0.035 + 0.05 * at.distanceTo(eye));
+    world.bill(at, h, h, b.roll + b.src.age * 9, KIND.STAR, mul(DRAWN.parry, 3), 0.8 * k, 1, b.seed, 0.05);
+  }
   function drawBolts(alpha) {
     let lead = null;
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i], l = b.src, fade = b.dead ? 1 - b.deadT / 0.05 : 1;
       if (fade <= 0) { bolts.splice(i, 1); continue; }
-      const at = tmp.o.copy(b.pos), back = b.dead ? 0 : l.speed * ctx.time.dt * (1 - alpha);
-      at.addScaledVector(b.dir, -back).addScaledVector(b.off, 1 - smooth(0, 5, l.travelled));
-      const s = (l.id === 'thrust' ? 1.15 : 1) * (0.42 + 0.58 * smooth(0, 9, l.travelled)), end = 1 - smooth(l.def ? 26 : 26, 34, l.travelled);
-      const k = fade * (0.35 + 0.65 * end) * flash();
-      if (l.id === 'thrust') drawBolt(b, at, s, k); else drawCrescent(b, at, s, k);
-      if (!lead) lead = { p: at.clone().addScaledVector(b.dir, -0.3), i: (l.id === 'thrust' ? 5 : 3) * k, c: DRAWN.steel, d: 7.5 };
-    }
-    return lead;
-  }
-  /** Shards the player sent back: a gold thread behind the stone. */
-  function drawReturned() {
-    const list = ctx.spells && ctx.spells.projectiles;
-    if (!list) return null;
-    let lead = null;
-    for (const p of list) {
-      if (p.team !== 'player' || p.kind !== 'sentinel_shard' || !p.velocity) continue;
-      const at = p.renderPosition || p.position, v = tmp.e.copy(p.velocity).normalize(), a = tmp.a.copy(at).addScaledVector(v, -Math.min(2.2, 0.2 + (p.traveled || 0)));
-      world.seg(a, at, 0.006, 0.05, KIND.SPARK, mul(DRAWN.parry, 5), 0.1 * flash(), 0.9 * flash());
-      world.bill(at, 0.2, 0.2, 0, KIND.STAR, mul(DRAWN.parry, 4), 0.6 * flash(), 1, 0, 0.05);
-      if (!lead) lead = { p: at.clone(), i: 3 * flash(), c: DRAWN.parry, d: 7 };
+      const at = tmp.o.copy(b.pos).addScaledVector(b.dir, b.dead ? 0 : -l.speed * ctx.time.dt * (1 - alpha));
+      const end = l.kind === 'shard' ? 1 : 1 - smooth(l.range * 0.6, l.range, l.travelled), k = fade * end * flash(), open = clamp(0.45 + l.travelled / 5, 0, 1);
+      if (l.kind === 'shard') drawReturned(b, at, k);
+      else if (l.kind === 'bolt') drawBolt(b, at, 0.55 + 0.6 * open, k);
+      else drawCrescent(b, at, (l.width * 1.2 / CHORD) * open, k);
+      if (!lead) lead = { p: at.clone().addScaledVector(b.dir, -0.3), i: (l.kind === 'bolt' ? 14 : 8) * k, c: l.kind === 'shard' ? DRAWN.parry : DRAWN.steel, d: 9 };
     }
     return lead;
   }
@@ -467,7 +471,7 @@ export function createFx(ctx, duel) {
       // ---- everything else
       mover.lance = null;
       for (const p of pops) { const u = clamp(p.age / p.dur, 0, 1); p.draw(u, p.age); if (p.screen) p.screen(u); }
-      const lead = drawBolts(alpha), back = drawReturned();
+      const lead = drawBolts(alpha);
       drawSpears(t); drawCharge(ctx.time.tick / 120);
       sparks.draw(world, eye, F);
       // ---- light on the hall and on the hands
@@ -479,7 +483,7 @@ export function createFx(ctx, duel) {
       arms.glow('blade', tintNow, (0.03 + 0.05 * lit + 0.06 * swing + 0.2 * charge) * F);
       lights.set('palm', a.palmL, palm.c, palm.i * F, 5);
       arms.glow('left', _c.setRGB(palm.c[0], palm.c[1], palm.c[2]), palm.i * 0.16 * F);
-      const m = mover.lance || lead || back;
+      const m = mover.lance || lead;
       if (m) lights.set('mover', m.p, m.c, m.i, m.d); else lights.set('mover', null, null, 0);
       lights.frame();
       // ---- screen: charging closes the edges in, slow motion drains a little colour

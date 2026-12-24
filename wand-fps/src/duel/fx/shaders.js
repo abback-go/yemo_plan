@@ -120,19 +120,19 @@ void main() {
     white = f * 0.25 * (1.0 - p);
   } else if (vKind == 6) {
     float r2 = u * u + v * v;
-    float main = ray(u, v, 1.0, 0.055) * 1.5;
-    float cross_ = ray(v, u, mix(0.30, 0.92, p), 0.045) * mix(0.55, 1.35, p);
+    float main = ray(u, v, 1.0, mix(0.055, 0.034, p)) * 1.6;
+    float cross_ = ray(v, u, mix(0.30, 0.92, p), mix(0.045, 0.03, p)) * mix(0.55, 1.35, p);
     vec2 q = vec2(u + v, u - v) * 0.7071;
     float diag = (ray(q.x, q.y, 0.52, 0.035) + ray(q.y, q.x, 0.46, 0.035)) * p * 0.8;
-    float core = exp(-r2 * 70.0) * 1.2;
+    float core = exp(-r2 * mix(70.0, 130.0, p)) * 1.2;
     I = (main + cross_ + diag + core + exp(-r2 * 7.0) * 0.07) * smoothstep(1.0, 0.8, r2);
     white = clamp(core + main * 0.7 + cross_ * 0.5, 0.0, 1.0);
   } else if (vKind == 7) {
     float r = max(1e-3, sqrt(u * u + v * v)), w = mix(0.045, 0.007, sqrt(p));
     vec2 e = vec2(u, v) / r;
     float n = noise2(e * 2.6 + seed) * 0.6 + noise2(e * 9.0 - seed) * 0.4;
-    r += (n - 0.5) * 0.10 * p;                                 // it frays outward, never a compass circle
-    float torn = smoothstep(p * 0.72 - 0.10, p * 0.72 + 0.14, n);
+    r += (n - 0.5) * 0.05 * p;                                 // it frays outward, never a compass circle
+    float torn = smoothstep(p * 0.85 - 0.12, p * 0.85 + 0.12, n);
     I = exp(-sq((r - 0.88) / w)) * (0.4 + 0.9 * n) * torn + exp(-max(0.88 - r, 0.0) * 9.0) * step(r, 0.88) * 0.12 * (1.0 - p);
     white = exp(-sq((r - 0.88) / (w * 0.5))) * 0.35 * torn;
   } else if (vKind == 8) {
