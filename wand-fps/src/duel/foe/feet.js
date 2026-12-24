@@ -20,19 +20,20 @@ export function gaitAt(v) {
 
 export class Feet {
   constructor() {
-    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0 }));
+    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0 }));
     this.phase = 0; this.moving = false; this.landed = []; this.steps = 0;
   }
   /** home: [{ r, f, yaw }, ...] ball positions in the body frame. */
   reset(x, y, z, yaw, home) {
-    this.moving = false; this.phase = 0; this.landed.length = 0; this.bx = x; this.bz = z;
+    this.moving = false; this.phase = 0; this.landed.length = 0; this.bx = x; this.by = y; this.bz = z;
     this.f.forEach((o, i) => { const h = home[i]; o.x = x + Math.cos(yaw) * h.r - Math.sin(yaw) * h.f; o.z = z - Math.sin(yaw) * h.r - Math.cos(yaw) * h.f; o.y = y; o.yaw = yaw + h.yaw; o.pitch = 0; o.planted = true; o.goal = null; o.since = 9; o.over = 0; });
   }
   lift(i, dur, lift, goal, kick = 0, gait = false) {
     const o = this.f[i];
-    if (o.planted) { o.rx = o.x - this.bx; o.rz = o.z - this.bz; }
-    if (!o.planted) { o.goal = goal; o.dur = Math.max(dur, o.u * o.dur + 0.05); return; }
-    Object.assign(o, { planted: false, u: 0, dur, lift, kick, goal, gait, fx: o.x, fz: o.z, fyaw: o.yaw, fp: o.pitch, tx: o.x, tz: o.z, tyaw: o.yaw });
+    o.rx = o.x - this.bx; o.rz = o.z - this.bz;
+    const h = o.planted ? 0 : o.y - this.by;                     // already in the air: a new swing from where it is
+    if (h > 0.02) lift *= 0.6;
+    Object.assign(o, { planted: false, u: 0, dur, lift, h0: h, kick, goal, gait, fx: o.x, fz: o.z, fyaw: o.yaw, fp: o.pitch, tx: o.x, tz: o.z, tyaw: o.yaw });
     this.steps++;
   }
   /**
@@ -47,7 +48,7 @@ export class Feet {
   update(dt, B) {
     const { f } = this, speed = Math.hypot(B.vx, B.vz), cy = Math.cos(B.yaw), sy = Math.sin(B.yaw);
     const run = smoothstep(2.6, 5.2, speed), P = this._p || (this._p = { x: 0, z: 0, yaw: 0 });
-    this.landed.length = 0; this.bx = B.x; this.bz = B.z;
+    this.landed.length = 0; this.bx = B.x; this.by = B.y; this.bz = B.z;
     // sideways the legs can span less before they cross
     const side = speed > 0.05 ? Math.abs((B.vx * cy - B.vz * sy) / speed) : 0;
     let [T, duty] = gaitAt(speed); T *= 1 - 0.3 * side * (1 - run);
@@ -104,7 +105,7 @@ export class Feet {
         const w = smoothstep(3, 8, B.pace), wx = o.fx + (o.tx - o.fx) * k, wz = o.fz + (o.tz - o.fz) * k, kb = u * u * (3 - 2 * u) * 0.75 + u * 0.25;
         o.x = lerp(wx, B.x + lerp(o.rx, o.tx - P.x, kb), w); o.z = lerp(wz, B.z + lerp(o.rz, o.tz - P.z, kb), w);
         o.yaw = o.fyaw + wrapA(o.tyaw - o.fyaw) * k;
-        o.y = B.y + o.lift * Math.sin(Math.PI * Math.pow(u, 1.12));
+        o.y = B.y + o.lift * Math.sin(Math.PI * Math.pow(u, 1.12)) + o.h0 * (1 - k);
         // toes trail off the floor, the heel kicks up behind, the sole comes down flat and hard
         o.pitch = o.fp * (1 - u) * (1 - u) + o.kick * Math.sin(Math.PI * Math.min(1, u * 1.35)) * (u < 0.741 ? 1 : 0) - 0.16 * smoothstep(0.55, 0.8, u) * (1 - smoothstep(0.86, 1, u));
         if (o.u >= 1) {

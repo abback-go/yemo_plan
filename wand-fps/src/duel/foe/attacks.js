@@ -23,6 +23,9 @@ export function createAttacks(B) {
   const dist = () => Math.hypot(P().position.x - B.e.position.x, P().position.z - B.e.position.z);
   const heading = () => V(-Math.sin(B.e.yaw), 0, -Math.cos(B.e.yaw));
 
+  /** He has the player before him (footwork toward someone behind his back would carry him the wrong way). */
+  const facing = () => { const h = heading(), p = P().position, e = B.e.position; return (p.x - e.x) * h.x + (p.z - e.z) * h.z > 0.4 * dist(); };
+
   // ------------------------------------------------------------------ the light that travels up the blade
   function light(pos, k) {
     const L = ctx.lighting;
@@ -71,7 +74,7 @@ export function createAttacks(B) {
 
   /** Step toward the player so that the blow lands at `ideal` metres. */
   function close(t0, t1, ideal, max, kind = 'lunge') {
-    const h = heading(), d = clamp(dist() - ideal, -0.5, max);      // too close: he gives the ground the blade needs
+    const h = heading(), d = facing() ? clamp(dist() - ideal, -0.5, max) : 0;      // too close: he gives the ground the blade needs
     body.push(t0, t1, h.x * d, h.z * d, kind);
     return d;
   }
@@ -87,12 +90,12 @@ export function createAttacks(B) {
       });
       const h = heading(); body.push(0.04, 0.3, -h.x * 0.16, -h.z * 0.16);
       // from far away the last instant of the tell already throws him forward
-      const far = 1.25 * smoothstep(8.5, 13, dist()); if (far > 0.05) body.push(A.tell - 0.12, A.tell, h.x * far, h.z * far, 'launch');
+      const far = 1.25 * smoothstep(8.5, 13, dist()); if (far > 0.05) { body.push(A.tell - 0.12, A.tell, h.x * far, h.z * far, 'launch'); body.act.steps.push({ t: A.tell - 0.07, foot: 1, dur: 0.16, at: { r: 0.18, f: 0.3, yaw: -0.2 }, lift: 0.16 }); }
     },
     combo() {
       const A = ATTACKS.combo, T = A.tell;
       tell('combo', T);
-      const d = dist(), creep = clamp(d - 3.4, -0.55, 0.7) * (d < 2.4 || d > 3.4 ? 1 : 0), h = heading();
+      const d = dist(), creep = facing() ? clamp(d - 3.4, -0.55, 0.7) * (d < 2.4 || d > 3.4 ? 1 : 0) : 0, h = heading();
       body.run({
         id: 'combo', clip: STRING, dur: STRING.dur, blend: 0.1, free: 1.95, turn: 3.2,
         steps: [
@@ -105,13 +108,13 @@ export function createAttacks(B) {
           { t: T + 0.95, foot: 1, dur: 0.16, at: { r: 0.36, f: -0.16, yaw: -0.5 }, lift: 0.08 },
         ],
         cues: [
-          [T - 0.2, () => { body.act.turn = 2; close(T - 0.2, T + 0.02, 2.15, 1.7); }],
+          [T - 0.2, () => { body.act.turn = 2; const m = close(T - 0.2, T + 0.02, 2.15, 1.7); body.act.steps[2].t = T + 0.01 - 0.14 * smoothstep(0.45, 1.1, m); }],
           [T, () => swing(0, A.amount[0], A.window, 'left')],
           [T + 0.17, () => { body.act.turn = 4; }],
-          [T + 0.21, () => { body.act.turn = 2; close(T + 0.21, T + 0.42, 2.15, 1.3); }],
+          [T + 0.21, () => { body.act.turn = 2; if (close(T + 0.21, T + 0.42, 2.15, 1.3) > 0.5) body.act.steps[4].t = T + 0.3; }],
           [T + A.at[1], () => swing(1, A.amount[1], A.window, 'right')],
           [T + 0.55, () => { body.act.turn = 4; }],
-          [T + 0.7, () => { body.act.turn = 2; close(T + 0.7, T + 0.93, 2.4, 1.3); }],
+          [T + 0.7, () => { body.act.turn = 2; if (close(T + 0.7, T + 0.93, 2.4, 1.3) > 0.6) body.act.steps[6].t = T + 0.86; }],
           [T + A.at[2], () => swing(2, A.amount[2], A.window, 'down')],
           [T + A.at[2] + 0.045, () => { body.plant(1.8); body.thud(1.1); body.clank(1.2); emit('impact', { attack: 'combo', position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 1, index: 2, direction: V(0, -1, 0) }); }],
           [T + A.at[2] + A.window + 0.01, () => { over(false, STRING.dur - 1.45); B.opening(0.7); }],

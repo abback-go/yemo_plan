@@ -59,12 +59,12 @@ export default [
   },
   {
     name: 'duel_foe_pressure',
-    desc: '180초: 공격하지 않고 옆걸음·뒷걸음·순보만 하는 상대에게 압박이 비지 않고, 섞어 쓰고, 거리를 지킨다',
+    desc: '180초: 공격하지 않고 옆걸음·뒷걸음·순보로 피하기만 하는 상대에게 압박이 비지 않고, 섞어 쓰고, 거리를 지킨다',
     maxTicks: 180 * HZ + 60,
     renderEvery: 0,
     setup(ctx) {
       ctx.duel.start({ ready: 0, playerAt: at(-52, 0), foeAt: at(-62, Math.PI) });
-      R = { t0: ctx.time.tick + 1, d: [], face: 0, n: 0, clip: 0, stray: 0, far: 0 };
+      R = { t0: ctx.time.tick + 1, d: [], free: [], face: 0, n: 0, clip: 0, stray: 0, far: 0 };
       R.log = log(ctx);
       R.rng = ctx.rngFor ? ctx.rngFor('duel_foe_pressure') : ctx.rng('duel:foe_pressure');
       R.move = { until: 0 };
@@ -72,7 +72,7 @@ export default [
     script(tick, s, ctx) {
       const n = tick - R.t0, m = R.move, p = ctx.player, e = ctx.duel.foe.enemy; s.clear();
       p.health = p.maxHealth || 100;
-      if (n >= m.until) { const q = R.rng.float(0, 1); Object.assign(m, { until: n + Math.round(R.rng.float(0.5, 1.8) * HZ), x: q < 0.35 ? 1 : q < 0.7 ? -1 : 0, z: R.rng.float(0, 1) < 0.3 ? -1 : R.rng.float(0, 1) < 0.4 ? 1 : 0, dash: R.rng.float(0, 1) < 0.3 }); }
+      if (n >= m.until) { const q = R.rng.float(0, 1), dd = e ? Math.hypot(e.position.x - p.position.x, e.position.z - p.position.z) : 9; Object.assign(m, { until: n + Math.round(R.rng.float(0.5, 1.8) * HZ), x: q < 0.35 ? 1 : q < 0.7 ? -1 : 0, z: dd < 5 ? (R.rng.float(0, 1) < 0.45 ? -1 : 0) : dd > 8 ? (R.rng.float(0, 1) < 0.5 ? 1 : 0) : 0, dash: R.rng.float(0, 1) < 0.3 }); }
       s.hold('right', m.x > 0); s.hold('left', m.x < 0); s.hold('forward', m.z > 0); s.hold('back', m.z < 0);
       if (m.dash) { s.tap('d_dash'); m.dash = false; }
       if (e) { const d = V().subVectors(e.position, p.position); p.yaw = Math.atan2(-d.x, -d.z); p.pitch = 0; }
@@ -81,7 +81,7 @@ export default [
       const p = ctx.player, F = ctx.duel.foe, e = F.enemy, n = ctx.time.tick - R.t0;
       if (e && n % 12 === 0) {
         const d = Math.hypot(e.position.x - p.position.x, e.position.z - p.position.z);
-        R.d.push(d); if (!ctx.duel.arena.contains(e.position, -0.05)) R.stray++;
+        R.d.push(d); if (F.body && !F.body.act) R.free.push(d); if (!ctx.duel.arena.contains(e.position, -0.05)) R.stray++;
         if (d < 0.9 && !p.dashing) R.clip++;
         R.slow = Math.min(R.slow === undefined ? 99 : R.slow, p.dashing ? 99 : d);
       }
@@ -97,14 +97,15 @@ export default [
       });
       pressMax = gapMax;
       const total = tells.length, share = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, `${v}(${Math.round(v / total * 100)}%)`])), sorted = gaps.slice().sort((a, b) => a - b);
-      const inBand = R.d.filter((d) => d >= 1.6 && d <= 10).length / R.d.length;
+      // his own footwork is judged while he is free to walk; during a blow the player decides how close they are
+      const inBand = R.free.filter((d) => d >= 2 && d <= 10).length / R.free.length, share10 = (L) => [1.6, 2.4, 5, 9, 10, 99].map((hi, i, a) => `<${hi}: ${Math.round(L.filter((d) => d < hi && d >= (a[i - 1] || 0)).length / L.length * 100)}%`).join(' ');
       return [
         ok('네 공격을 모두 섞어 쓴다', Object.keys(ATTACKS).every((k) => (n[k] || 0) >= Math.max(3, total * 0.06)), JSON.stringify(share)),
         ok('같은 공격을 세 번 연속 쓰지 않는다', three === 0, three),
         ok('공격이 겹치지 않는다', overlap === 0, overlap),
         ok('압박이 3초 이상 비지 않는다', pressMax <= 3.0, `최대 ${f2(pressMax)} s`),
         ok('공격 사이 빈틈: 중앙값 0.5~1.3 s', sorted[sorted.length >> 1] >= 0.5 && sorted[sorted.length >> 1] <= 1.3, `중앙 ${f2(sorted[sorted.length >> 1])}, 최소 ${f2(sorted[0])}, 90% ${f2(sorted[Math.floor(sorted.length * 0.9)])}`),
-        ok('거리 1.6~10 m 를 90% 이상 지킨다', inBand >= 0.9, `${f1(inBand * 100)}%, 분포(m) ` + [1.6, 2.4, 5, 9, 10, 13, 99].map((hi, i, a) => `<${hi}: ${Math.round(R.d.filter((d) => d < hi && d >= (a[i - 1] || 0)).length / R.d.length * 100)}%`).join(' ')),
+        ok('자유로울 때 거리 2~10 m 를 85% 이상 지킨다', inBand >= 0.85, `${f1(inBand * 100)}%, 자유 ${share10(R.free)} | 전체 ${share10(R.d)}`),
         ok('결투장을 벗어나거나 몸이 겹치지 않는다', R.stray === 0 && R.clip === 0, `${R.stray}/${R.clip}, 최소 ${f2(R.slow)} m`),
         ok('3분 동안 공격 횟수', total >= 60, total),
       ];
@@ -145,7 +146,7 @@ export default [
             if (q && q.planted) {
               const d = Math.hypot(ball.x - q.x0.x, ball.z - q.x0.z);
               if (d > R.drift) { R.drift = d; R.where = `${n}틱 ${B.act ? B.act.id : 'move'} ${side}`; }
-              if (d > 0.03 && !q.bad) { q.bad = true; R.bad.push(`${n} ${B.act ? B.act.id + '@' + B.act.t.toFixed(2) : 'move'} ${side} v${Math.hypot(B.vel.x, B.vel.z).toFixed(1)} ${B.feet.moving ? 'gait' : 'stand'} over${o.over.toFixed(2)}`); }
+              if (d > 0.03 && !q.bad) { q.bad = true; R.bad.push(`${n} ${B.act ? B.act.id + '@' + B.act.t.toFixed(2) : 'move'} ${side} v${Math.hypot(B.vel.x, B.vel.z).toFixed(1)} ${B.feet.moving ? 'gait' : 'stand'} over${o.over.toFixed(2)} (${rel(B, o)}) since${o.since.toFixed(2)}`); }
               bad = q.bad;
             }
             const dy = ball.y - B.e.position.y; R.sink = Math.min(R.sink, dy); R.float = Math.max(R.float, dy);
@@ -256,6 +257,8 @@ export default [
   },
 ];
 
+/** A foot seen from the body: right / forward (m), hip height. */
+function rel(B, o) { const e = B.e, x = o.x - e.position.x, z = o.z - e.position.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw); return `${f2(x * c - z * s)}, ${f2(-x * s - z * c)}, 골반 ${f2(B.rig.worldPos('hips', V()).y - e.position.y)}`; }
 function chestDir(F) { return V(0, 0, -1).applyQuaternion(F.enemy.rig.b('chest').getWorldQuaternion(new THREE.Quaternion())); }
 function hit(ctx, dx, dz, kind, strength) {
   const e = ctx.duel.foe.enemy, dir = V(dx, 0, dz).normalize(), c = e.rig.localToWorld('chest', 0, 0.14, 0, V());

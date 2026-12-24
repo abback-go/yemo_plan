@@ -36,7 +36,7 @@ export default [
       if (n === 162) strikeAt(ctx, { dir: [0.2, -1], h: 1.2, x: -0.1, z: 0.3 });
     },
   },
-  { name: 'foe_reel', desc: '찌르기에 밀려남: 두 걸음 물러섬', dist: 2.4, foe: 'idle', ms: 900, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0, 1], h: 1.6, x: 0.05, kind: 'thrust', strength: 0.8 }); } },
+  { name: 'foe_reel', desc: '찌르기에 밀려남: 두 걸음 물러섬', dist: 2.4, foe: 'fight', ms: 900, pre: 50, track, script(t, s, ctx) { const b = foe(ctx).brain; b.state.rest = 99; b.state.since = 0; b.state.want = 2.6; if (t === PRESS) strikeAt(ctx, { dir: [0, 1], h: 1.6, x: 0.05, kind: 'thrust', strength: 0.8 }); } },
   { name: 'foe_stagger', desc: '체간 붕괴 1.4초', dist: 2.6, foe: 'idle', ms: 1700, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.3, 1], h: 1.8, x: 0.1, kind: 'slash2', strength: 0.8, poise: 120 }); } },
   { name: 'foe_death', desc: '마지막 일격: 무너지며 산산조각', dist: 3, foe: 'idle', ms: 2200, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.5, 1], h: 1.75, x: 0.2, kind: 'slash2', strength: 0.6, amount: 9999 }); } },
   ...[0, 1, 2].map((i) => ({
