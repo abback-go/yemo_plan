@@ -158,7 +158,7 @@ export function createTether(ctx, duel) {
       b.subVectors(s.from, s.touch).normalize();
       duel.fx.sparks.spawn(s.touch, b, 10, SPARK.bite[s.i]);
     }
-    tug(0.45, 0);
+    tug(duel.foe.attack ? 0.1 : 0.45, 0);                      // in the middle of a blow his whole weight is already on its way
     lastC.copy(mid); velC.set(0, 0, 0);
     emit('latch', mid);
   }

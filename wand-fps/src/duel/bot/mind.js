@@ -167,8 +167,10 @@ export function createMind(ctx, duel, rng, note) {
     },
     /** Straight through him while the blade falls, turn, and the light finds his back. */
     *through(th) {
+      // he lets a leap come to him (walking into it would bring the blow forward), and goes under it at the last moment
+      if (th.id === 'dash') { legs('orbit', dist()); yield* until(() => due(th) <= 0.13 || M.threat !== th, 1.4); }
       legs('close');
-      yield* until(() => due(th) <= 0.05 || M.threat !== th, 1.4);
+      yield* until(() => due(th) <= 0.08 || M.threat !== th, 1.4);
       if (!ready('dash')) { yield* answer.perfect(th); return; }
       keys.tap('d_dash');
       yield* wait(0.17);
@@ -190,10 +192,10 @@ export function createMind(ctx, duel, rng, note) {
     *run(th) {
       const e = foe(); if (!e) return;
       roomy();
-      legs('orbit', 4.5); M.legs.flip = 3;
+      legs('orbit', th.id === 'beam' ? 4.5 : dist()); M.legs.flip = 3;
       yield* until(() => due(th) <= 0.1 || M.threat !== th, 1.4);
       if (th.id === 'beam' && ready('dash')) keys.tap('d_dash');
-      yield* wait(0.24);
+      yield* wait(th.id === 'beam' ? 0.24 : 0.46);                  // a blow roots the feet: not before the third stone is past
       yield* strikes(3);
       yield* until(() => M.threat !== th, 0.7);
     },
