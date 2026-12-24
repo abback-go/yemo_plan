@@ -38,11 +38,13 @@ export default async function createMaterials(ctx) {
   const maxAniso = ctx.render?.renderer?.capabilities?.getMaxAnisotropy?.() || 8;
   const aniso = Math.min(8, maxAniso);
   // sets with authored mip chains (stained glass) also get the hardware maximum anisotropy
-  await stage('textures', ctx.duelBoot);
+  // (a duel builds the hall while the workers paint the textures, and waits for them in start())
+  await stage(ctx.duelBoot ? 'world' : 'textures', ctx.duelBoot);
+  let painted = 0;
   const tex = await buildTextures(ctx, setNames, {
     aniso, anisoMax: Math.max(aniso, Math.min(16, maxAniso)),
-    onProgress: (n, of) => step('textures', n / of),
-    ...(ctx.duelBoot ? { qualityOf: duelSetQuality } : {}),
+    onProgress: (n, of) => { painted = n / of; step('textures', painted); },
+    ...(ctx.duelBoot ? { qualityOf: duelSetQuality, deferred: true } : {}),
   });
 
   const uTime = { value: 0 };
@@ -193,10 +195,11 @@ export default async function createMaterials(ctx) {
     },
     bookTints: BOOK_TINTS.map((c) => new THREE.Color(...c)),
     programFamilies: { ...FAMILY_KEY },
-    stats: { q: tex.q, workers: tex.workers, sets: tex.sets.size, families: Object.keys(FAMILY_KEY).length, grime: grime.stats },
+    stats: { q: tex.q, get workers() { return tex.workers; }, sets: tex.sets.size, families: Object.keys(FAMILY_KEY).length, grime: grime.stats },
     /** World grime map (floor height, exposure, soot, traffic, wall proximity). */
     grime: { get texture() { return grime.texture; }, stats: grime.stats, fillShowcase: (spec) => grime.fillShowcase(spec) },
-    start() {
+    async start() {
+      if (tex.ready) { await stage('textures'); step('textures', painted); await tex.ready; }
       grime.build(ctx, { lawn: [get('grass'), get('moss')] });
       const famSeen = new Set();
       for (const n of names) {

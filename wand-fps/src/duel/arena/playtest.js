@@ -229,6 +229,7 @@ export default [
       out.push(ok('프레임마다 0.1초가 넘는 기계도 알아챈다', crawl.scale === 0.55 && crawl.starved > 0, `${crawl.scale} 알림 ${crawl.starved}`));
       const weak = simulate({ seconds: 20, gpu: card(70) });
       out.push(ok('가장 작은 단계로도 모자라면 화질 단계를 내리라고 알린다', weak.scale === 0.55 && weak.starved >= 1, `${weak.scale} 알림 ${weak.starved}`));
+      out.push(ok('느린 기계일수록 빨리: 2.5초 안에 첫 조절', [weak, crawl].every((r) => parseFloat(r.log) <= 2.5), `70 ms ${weak.log} | 150 ms ${crawl.log}`));
       return out;
     },
   },
