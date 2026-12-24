@@ -1,0 +1,315 @@
+// OWNER: duel/foe. The four attacks and the reactions as timelines on body.js: which clip, which
+// steps, when the heat runs up the blade, when a blow can land. Every blow is swept with the very
+// segment of stone that is on screen and offered to combat once (index.js: offer).
+//
+// Announcements (DEV.FOE): 'tell' on the first tick, 'strike' (index i) on the tick a blow can first
+// land, 'end' when the last one is over or the attack was broken off (cut: true).
+import * as THREE from 'three';
+import { clamp, lerp, smoothstep, wrapA } from '../../ai/kit/rig.js';
+import { ATTACKS, FOE } from './tuning.js';
+import { DASH_TELL, DASH_SLASH, STRING, SHARDS, BEAM, RECOIL, REEL, STAGGER, COLLAPSE, chargePose } from './anims.js';
+import { sweepCapsule } from './shards.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const GUARD_L = { r: -0.27, f: 0.42, yaw: 0.06 }, GUARD_R = { r: 0.31, f: -0.1, yaw: -0.6 };
+const WIDE = [{ r: -0.42, f: 0.2, yaw: 0.35 }, { r: 0.46, f: -0.04, yaw: -0.6 }];
+const HEAT = new THREE.Color(1, 0.4, 0.1);
+
+/** B: { ctx, duel, e, body, skin, beam, shards, blade: {a,b,pa,pb}, sockets, emit, offer, rng } */
+export function createAttacks(B) {
+  const { ctx, body, skin, beam, shards, emit } = B;
+  const P = () => ctx.player;
+  const S = { id: null, t: 0, i: 0, offered: [], open: -1, swing: null, light: null, aimYaw: 0, aimPitch: 0, packet: 0, burnt: 0, glow: 0, coolT: 9, coolFrom: 0, contact: null };
+  const dist = () => Math.hypot(P().position.x - B.e.position.x, P().position.z - B.e.position.z);
+  const heading = () => V(-Math.sin(B.e.yaw), 0, -Math.cos(B.e.yaw));
+
+  /** He has the player before him (footwork toward someone behind his back would carry him the wrong way). */
+  const facing = () => { const h = heading(), p = P().position, e = B.e.position; return (p.x - e.x) * h.x + (p.z - e.z) * h.z > 0.4 * dist(); };
+
+  // ------------------------------------------------------------------ the light that travels up the blade
+  function light(pos, k) {
+    const L = ctx.lighting;
+    if (!L || !L.flash) return;
+    if (k <= 0) { if (S.light) { S.light.userData.ttl = 0.12; S.light.userData.life = 0.12; S.light.userData.age = 0; S.light = null; } return; }
+    if (!S.light) S.light = L.flash(pos, HEAT, k, 7, 1e9);
+    S.light.position.copy(pos); S.light.userData.peak = k;
+  }
+  /** Heat front on the sword arm: s 0 shoulder .. 1 tip. */
+  const front = (s, gain) => skin.front(0, s, gain);
+
+  function tell(id, ms) { S.id = id; S.t = 0; S.i = 0; S.open = -1; S.offered.length = 0; S.contact = null; S.coolT = 9; emit('tell', { attack: id, duration: ms, level: 1 }); }
+  function strike(i, dur, amount, extra) { S.i = i; emit('strike', { attack: S.id, duration: dur, level: clamp(amount / 26, 0.3, 1), index: i, position: B.blade.b.clone(), ...extra }); }
+  /** The threat is over: the rest is recovery. */
+  function over(cut = false, rest = 0) {
+    if (!S.id) return;
+    const id = S.id;
+    S.id = null; S.open = -1; S.swing = null;
+    S.coolT = 0; S.coolFrom = S.glow;
+    beam.stop(); shards.drop(); light(null, 0);
+    emit('end', { attack: id, duration: rest, level: 0, cut });
+    if (!cut) B.brain.onAttackEnd();
+  }
+
+  // ------------------------------------------------------------------ melee: a window during which the stone itself can hit
+  function swing(i, amount, window, tangential) { S.open = 0; S.swing = { i, amount, window, tan: tangential, done: false }; strike(i, window, amount); }
+  function sweep(dt) {
+    const w = S.swing;
+    if (!w || w.done) return;
+    const p = P(), b = B.blade, N = 6;
+    S.open += dt;
+    let best = null;
+    for (let k = 1; k <= N && !best; k++) {
+      const u = k / N, a = V().lerpVectors(b.pa, b.a, u), t = V().lerpVectors(b.pb, b.b, u), d = t.clone().sub(a), len = d.length(); d.multiplyScalar(1 / len);
+      const at = sweepCapsule(a, d, len, p.position, p.radius, p.position.y + p.height - p.radius, 0.09);
+      if (at >= 0) best = a.addScaledVector(d, at);
+    }
+    if (best) {
+      w.done = true; S.contact = best.clone();
+      const to = V().subVectors(p.position, B.e.position).setY(0).normalize(), vel = V().subVectors(b.b, b.pb).normalize();
+      const dir = to.multiplyScalar(0.85).addScaledVector(vel, 0.45).normalize();
+      B.offer({ attack: S.id, index: w.i, source: 'melee', amount: w.amount, position: best, direction: dir, attacker: B.e });
+    }
+    if (S.open >= w.window) S.swing = null;
+  }
+
+  /** Step toward the player so that the blow lands at `ideal` metres. */
+  function close(t0, t1, ideal, max, kind = 'lunge') {
+    const h = heading(), d = facing() ? clamp(dist() - ideal, -0.5, max) : 0;      // too close: he gives the ground the blade needs
+    body.push(t0, t1, h.x * d, h.z * d, kind);
+    return d;
+  }
+
+  // ------------------------------------------------------------------ attacks
+  const start = {
+    dash() {
+      const A = ATTACKS.dash;
+      tell('dash', A.tell);
+      body.run({
+        id: 'dash_tell', clip: DASH_TELL, dur: A.tell, turn: 6, blend: 0.1, onEnd: travel,
+        steps: [{ t: 0.03, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.52, yaw: -0.85 }, lift: 0.1 }, { t: 0.2, foot: 0, dur: 0.15, at: { r: -0.24, f: 0.5, yaw: 0 }, lift: 0.07 }],
+      });
+      const h = heading(); body.push(0.04, 0.3, -h.x * 0.16, -h.z * 0.16);
+      // from far away the last instant of the tell already throws him forward
+      const far = 1.25 * smoothstep(8.5, 13, dist()); if (far > 0.05) { body.push(A.tell - 0.12, A.tell, h.x * far, h.z * far, 'launch'); body.act.steps.push({ t: A.tell - 0.07, foot: 1, dur: 0.16, at: { r: 0.18, f: 0.3, yaw: -0.2 }, lift: 0.16 }); }
+    },
+    combo() {
+      const A = ATTACKS.combo, T = A.tell;
+      tell('combo', T);
+      const d = dist(), creep = facing() ? clamp(d - 3.4, -0.55, 0.7) * (d < 2.4 || d > 3.4 ? 1 : 0) : 0, h = heading();
+      body.run({
+        id: 'combo', clip: STRING, dur: STRING.dur, blend: 0.1, free: 1.95, turn: 3.2,
+        steps: [
+          { t: 0.03, foot: 1, dur: 0.18, at: { r: 0.34, f: -0.36, yaw: -0.8 }, lift: 0.1 },
+          { t: T - 0.19, foot: 0, dur: 0.19, at: { r: -0.26, f: 0.56, yaw: 0.08 }, lift: 0.16 },
+          { t: T + 0.01, foot: 1, dur: 0.17, at: { r: 0.34, f: -0.3, yaw: -0.6 }, lift: 0.07 },       // the rear leg follows the weight
+          { t: T + 0.22, foot: 1, dur: 0.18, at: { r: 0.3, f: 0.5, yaw: -0.12 }, lift: 0.13 },         // and steps through for the second
+          { t: T + 0.45, foot: 0, dur: 0.16, at: { r: -0.3, f: -0.22, yaw: 0.45 }, lift: 0.07 },
+          { t: T + 0.7, foot: 0, dur: 0.215, at: { r: -0.3, f: 0.56, yaw: 0.1 }, lift: 0.26 },         // the stamp under the late third
+          { t: T + 0.95, foot: 1, dur: 0.16, at: { r: 0.36, f: -0.16, yaw: -0.5 }, lift: 0.08 },
+        ],
+        cues: [
+          [T - 0.2, () => { body.act.turn = 2; const m = close(T - 0.2, T + 0.02, 2.15, 1.7); body.act.steps[2].t = T + 0.01 - 0.14 * smoothstep(0.45, 1.1, m); }],
+          [T, () => swing(0, A.amount[0], A.window, 'left')],
+          [T + 0.17, () => { body.act.turn = 4; }],
+          [T + 0.21, () => { body.act.turn = 2; if (close(T + 0.21, T + 0.42, 2.15, 1.3) > 0.5) body.act.steps[4].t = T + 0.3; }],
+          [T + A.at[1], () => swing(1, A.amount[1], A.window, 'right')],
+          [T + 0.55, () => { body.act.turn = 4; }],
+          [T + 0.7, () => { body.act.turn = 2; if (close(T + 0.7, T + 0.93, 2.4, 1.3) > 0.6) body.act.steps[6].t = T + 0.86; }],
+          [T + A.at[2], () => swing(2, A.amount[2], A.window, 'down')],
+          [T + A.at[2] + 0.045, () => { body.plant(1.8); body.thud(1.1); body.clank(1.2); emit('impact', { attack: 'combo', position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 1, index: 2, direction: V(0, -1, 0) }); }],
+          [T + A.at[2] + A.window + 0.01, () => { over(false, STRING.dur - 1.45); B.opening(0.7); }],
+        ],
+      });
+      if (creep) body.push(0.05, 0.24, h.x * creep, h.z * creep);
+    },
+    shards() {
+      const A = ATTACKS.shards, T = A.tell;
+      tell('shards', T);
+      body.run({
+        id: 'shards', clip: SHARDS, dur: SHARDS.dur, blend: 0.1, free: 1.1, turn: 5,
+        steps: [
+          { t: 0.02, foot: 0, dur: 0.14, at: { r: -0.44, f: 0.34, yaw: 0.3 }, lift: 0.08 }, { t: 0.1, foot: 1, dur: 0.12, at: { r: 0.36, f: -0.26, yaw: -0.7 }, lift: 0.06 },
+          { t: 0.36, foot: 0, dur: 0.17, at: { r: -0.3, f: 0.4, yaw: 0.1 }, lift: 0.09 },
+        ],
+        cues: [
+          [0.165, () => { const at = B.sockets.handL.clone(); emit('grab', { attack: 'shards', position: at.setY(B.e.position.y), surface: 'stone', level: 0.8 }); body.thud(0.7); }],
+          [0.25, () => shards.rip(B.sockets.handL, B.e.position.y, B.rng)],
+          ...A.at.map((dt, i) => [T + dt, () => {
+            const p = P(), s = shards.list[i], to = p.getAimPoint(V());
+            const fly = to.distanceTo(s.position) / A.speed, lead = [0, 0.55, 1][i];
+            to.x += p.velocity.x * fly * lead; to.z += p.velocity.z * fly * lead; to.y += [0.12, 0.0, -0.12][i];
+            if (shards.launch(i, to)) strike(i, 0.05, A.amount[i], { position: s.position.clone(), direction: s.vel.clone().normalize() });
+          }]),
+          [T + A.at[2] + 0.06, () => over(false, SHARDS.dur - T - 0.38)],
+        ],
+      });
+    },
+    beam() {
+      const A = ATTACKS.beam, T = A.tell;
+      tell('beam', T);
+      S.packet = 0; S.burnt = 0;
+      const to = aimPoint(), o = B.sockets.eyes;
+      S.aimYaw = Math.atan2(-(to.x - o.x), -(to.z - o.z)); S.aimDist = Math.hypot(to.x - o.x, to.z - o.z);
+      body.run({
+        id: 'beam', clip: BEAM, dur: BEAM.dur, blend: 0.12, free: 0.45, turn: 3, home: WIDE,
+        steps: [{ t: 0.03, foot: 1, dur: 0.16, at: WIDE[1], lift: 0.1 }, { t: 0.18, foot: 0, dur: 0.15, at: WIDE[0], lift: 0.09 }],
+        cues: [
+          [0.25, () => { body.plant(2.84); body.thud(0.6); body.clank(0.7); emit('impact', { attack: 'beam', position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 0.7, index: -1, direction: V(0, -1, 0) }); }],
+          [T, () => { body.act.turn = 1.2; body.state.tremble = 1; body.clank(0.8); strike(0, A.hold, 26, { position: B.sockets.eyes.clone() }); }],
+          [T + A.hold, () => { body.state.tremble = 0; over(false, BEAM.dur - T - A.hold); B.opening(0.55); }],
+        ],
+      });
+    },
+  };
+
+  /** Second part of the dash: the ground between them, then the cut. */
+  function travel() {
+    const A = ATTACKS.dash, brake = 0.27, stop = 1.9, slide = 2.1, d = dist();
+    // fast enough to be there within `reach`, never slower than the dash speed
+    const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead), A.speed, A.top);
+    let done = false;
+    const cap = A.reach - lead - 0.01;
+    body.run({
+      id: 'dash_run', pose: (t, out) => chargePose(body.feet.phase, t, out), dur: 1, coast: true, haste: 0.6, accel: 260, blend: 0.08, turn: 2, onEnd: () => cut(v),
+      every(act) {
+        const h = heading(); body.drive(h.x * v, h.z * v);
+        if (!done && (dist() <= stop + Math.min(slide, v * brake * 0.5) || act.t >= cap)) { done = true; cut(v); }
+      },
+    });
+    const h = heading(); const v0 = v * lerp(0.55, 0.8, smoothstep(8.5, 13, d)); body.vel.set(h.x * v0, 0, h.z * v0); body.drive(h.x * v, h.z * v);
+    function cut(speed) {
+      const c = heading(), D = Math.min(slide, speed * brake * 0.5, Math.max(0.3, dist() - 1.85));
+      body.run({
+        id: 'dash_slash', clip: DASH_SLASH, dur: DASH_SLASH.dur, blend: 0.07, free: 0.62, turn: 2,
+        steps: [{ t: 0, foot: 0, dur: 0.145, at: { r: -0.3, f: 0.64, yaw: 0.05 }, lift: 0.12 }, { t: 0.05, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.12, yaw: -0.75 }, lift: 0.12 }, { t: 0.32, foot: 0, dur: 0.16, at: { r: -0.4, f: 0.4, yaw: 0.2 }, lift: 0.08 }],
+        cues: [
+          [lead, () => { swing(0, A.amount[0], A.window + 0.02, 'left'); body.thud(0.8); }],
+          [lead + A.window + 0.03, () => { over(false, DASH_SLASH.dur - 0.22); B.opening(0.65); }],
+        ],
+      });
+      body.vel.set(0, 0, 0); body.drive(0, 0);
+      body.push(0, brake, c.x * D, c.z * D, 'brake');
+    }
+  }
+
+  // ------------------------------------------------------------------ reactions
+  /** dir: world direction he is thrown. */
+  function stepBack(metres, t0, t1, dir) { body.push(t0, t1, dir.x * metres, dir.z * metres, 'lunge'); }
+  const back2 = (t = 0.02) => [{ t, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.42, yaw: -0.65 }, lift: 0.1 }, { t: t + 0.17, foot: 0, dur: 0.17, at: { r: -0.28, f: 0.3, yaw: 0.05 }, lift: 0.09 }];
+  const react = {
+    /** Perfect parry: which way the blade was going decides which way it flies. */
+    recoil(dir) {
+      const id = S.id, i = S.i, way = id === 'combo' ? ['right', 'left', 'up'][i] : 'right';
+      over(true, 0.95);
+      body.halt(); body.run({ id: 'recoil', clip: RECOIL[way], dur: 0.95, blend: 0.05, keep: 0, free: 0.5, steps: back2(0.03), turn: 1.5 });
+      body.clank(1.3); stepBack(0.6, 0.02, 0.36, dir);
+    },
+    reel(dir) {
+      over(true, 0.62);
+      body.halt(); body.run({ id: 'reel', clip: REEL, dur: 0.62, blend: 0.06, keep: 0.2, free: 0.42, steps: back2(0.01), turn: 3 });
+      stepBack(0.75, 0.0, 0.36, dir);
+    },
+    stagger(dir) {
+      over(true, FOE.stagger);
+      body.halt(); body.run({ id: 'stagger', clip: STAGGER, dur: FOE.stagger, blend: 0.06, keep: 0.1, free: 1.18, turn: 0.6, steps: [...back2(0.02), { t: 0.4, foot: 0, dur: 0.12, at: { r: -0.36, f: 0.12, yaw: 0.25 }, lift: 0.05 }],
+        cues: [[0.46, () => { body.plant(1.12); body.thud(1.2); emit('kneel', { duration: 0.6, level: 1, attack: null }); emit('impact', { attack: null, position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 0.8, index: -1, direction: V(0, -1, 0) }); }], [1.05, () => emit('rise', { duration: 0.35, level: 0.6, attack: null })]] });
+      body.clank(1); stepBack(0.65, 0.0, 0.4, dir);
+    },
+    collapse(dir, strength, done) {
+      over(true, 0);
+      const T = lerp(0.62, 0.3, smoothstep(0.7, 1, strength));
+      body.halt(); body.run({ id: 'collapse', clip: COLLAPSE, dur: 9, blend: 0.05, keep: 0, turn: 0, steps: [{ t: 0.02, foot: 1, dur: 0.16, at: { r: 0.42, f: -0.36, yaw: -0.8 }, lift: 0.07 }], cues: [[T, done]] });
+      stepBack(0.35 + 0.3 * strength, 0, 0.3, dir);
+    },
+  };
+
+  // ------------------------------------------------------------------ the beam's aim
+  function aimPoint() { const p = P(); return V(p.position.x, p.position.y + 0.55, p.position.z); }
+  const eye = V(), dirv = V(), hitp = V();
+  function runBeam(act, dt) {
+    const A = ATTACKS.beam, t = act.t, T = A.tell, p = P();
+    eye.copy(B.sockets.eyes);
+    const to = aimPoint(), wy = Math.atan2(-(to.x - eye.x), -(to.z - eye.z)), wd = clamp(Math.hypot(to.x - eye.x, to.z - eye.z), 2.5, 40);
+    const firing = t >= T && t < T + A.hold, rate = t < T - A.lock ? 5 : firing ? A.turn : 0;
+    S.aimYaw = wrapA(S.aimYaw + clamp(wrapA(wy - S.aimYaw), -rate * dt, rate * dt));
+    if (rate) S.aimDist += clamp(wd - S.aimDist, -9 * dt, 9 * dt);
+    dirv.set(-Math.sin(S.aimYaw) * S.aimDist, to.y - eye.y, -Math.cos(S.aimYaw) * S.aimDist).normalize();
+    body.state.face = S.aimYaw;
+    const wall = ctx.physics.raycast(eye, dirv, 60, { hitboxes: false }), D = wall ? wall.distance : 60;
+    hitp.copy(eye).addScaledVector(dirv, D);
+    B.lookAt = t > T - 0.1 && t < T + A.hold ? hitp : null;
+    if (t < T) {
+      const k = smoothstep(0.12, 0.5, t) * (0.55 + 0.45 * smoothstep(T - A.lock, T - 0.03, t));
+      beam.aim(V(B.e.position.x + dirv.x * 0.6, B.e.position.y, B.e.position.z + dirv.z * 0.6), hitp, k);
+    } else if (firing) {
+      const u = t - T, k = Math.min(1, 0.55 + u * 9) * (1 - 0.75 * smoothstep(A.hold - 0.12, A.hold, u)) * (1 + 0.35 * Math.exp(-u * 16));
+      beam.aim(B.e.position, hitp, 0);
+      beam.fire(eye, hitp, k, !!wall && wall.normal.y > 0.7, B.e.position.y);
+      light(V().copy(hitp).addScaledVector(dirv, -0.5).setY(hitp.y + 0.6), 26 * k);
+      // damage in packets for as long as he stands in it
+      S.packet -= dt;
+      const at = sweepCapsule(eye, dirv, D, p.position, p.radius, p.position.y + p.height - p.radius, 0.1);
+      if (at >= 0 && S.packet <= 0) { S.packet = A.packet; B.offer({ attack: 'beam', index: 0, source: 'beam', amount: A.dps * A.packet, position: eye.clone().addScaledVector(dirv, at), direction: dirv.clone(), attacker: B.e, parryable: false }); }
+      S.beamEnd = hitp;
+    }
+  }
+
+  // ------------------------------------------------------------------ heat in the stone
+  function heat(act, dt) {
+    const id = S.id;
+    skin.stones(shards.held ? 1.1 : shards.flying ? 1.5 : 0);
+    if (!id) {
+      // cools from the tip back, the vein last
+      S.coolT += dt;
+      const k = S.glow = S.coolFrom * Math.exp(-S.coolT * 4.5);
+      front(1.12, k); skin.front(1, 1.12, k * 0.5); skin.front(2, 1.12, k * 0.7); skin.base(0.36, 1 + k * 0.6);
+      return;
+    }
+    const t = act ? act.t : 0;
+    if (id === 'dash' || id === 'combo') {
+      const T = ATTACKS[id].tell, telling = act && (act.id === 'dash_tell' || (act.id === 'combo' && t < T));
+      const u = telling ? t / T : 1, s = lerp(-0.02, 1.1, Math.pow(clamp(u, 0, 1), 0.85));
+      // between the blows of the string the heat dips, and climbs again before the late one
+      let g = telling ? 0.5 + 0.9 * u : 1.25;
+      if (act && act.id === 'combo' && !telling) g = 1.0 + 0.5 * Math.max(Math.exp(-(((t - 0.44) / 0.09) ** 2)), Math.exp(-(((t - 0.83) / 0.09) ** 2)), 1.3 * smoothstep(0.98, 1.3, t));
+      S.glow = g; front(s, g); skin.front(1, -1, 0); skin.front(2, 0.45 * u, 0.5 * u); skin.base(0.42, 1 + 0.7 * u);
+      const q = clamp(s, 0, 1);
+      const L = V().copy(q < 0.4 ? B.sockets.elbowR : B.blade.a).lerp(B.blade.b, q < 0.4 ? 0 : (q - 0.4) / 0.6);
+      if (telling && u > 0.12) beam.spark(L, 0.16 + 0.3 * u * u, 0.35 + 0.9 * u * u); else beam.spark(null);
+      light(L, telling ? 1.5 + 3.5 * u : 1.8);              // in the blow it swings past the player's face: the vein is light enough
+    } else if (id === 'shards') {
+      const u = clamp(t / 0.3, 0, 1), rest = 1 - smoothstep(0.95, 1.1, t);
+      S.glow = 1.1 * rest; skin.front(1, lerp(0, 1.1, u), 1.2 * rest); front(-1, 0); skin.front(2, 0.4 * u, 0.4); skin.base(0.4, 0.9);
+      light(V().copy(B.handAbove).addScaledVector(heading(), 0.35).setY(Math.max(B.handAbove.y, B.e.position.y + 0.7)), (1 + 3 * u) * rest);
+    } else if (id === 'beam') {
+      const T = ATTACKS.beam.tell, u = clamp(t / T, 0, 1), on = t >= T;
+      S.glow = on ? 1.5 : 1.3 * u;
+      // everything he has drains inward: arms go dark, breast and visor fill
+      front(1.1 * (1 - u), 0.7 * (1 - u)); skin.front(1, 1.1 * (1 - u), 0.5 * (1 - u)); skin.front(2, 1.2 * smoothstep(0.1, 0.9, u), on ? 1.7 : 1.4 * u);
+      skin.base(0.42 * (1 - 0.6 * u), 1 - 0.6 * u);
+      B.visor = on ? 3.2 : 0.8 + 2.0 * u * u;
+      if (!on) light(V().copy(B.sockets.eyes).lerp(B.sockets.core, 0.4).addScaledVector(heading(), 0.35), 1 + 5 * u * u);
+    }
+  }
+
+  return {
+    state: S,
+    get id() { return S.id; },
+    /** Attack or recovery still running. */
+    get busy() { return !!S.id || !!body.act; },
+    start(id) { start[id](); },
+    react, over,
+    /** After the body moved: blows, beam, heat. */
+    tick(dt) {
+      const act = body.act;
+      B.visor = null; if (S.id !== 'beam') B.lookAt = null;
+      if (act && act.every) act.every(act);
+      if (S.id === 'beam' && act) runBeam(act, dt);
+      sweep(dt);
+      heat(body.act, dt);
+    },
+    reset() { S.id = null; S.open = -1; S.swing = null; S.glow = 0; S.coolFrom = 0; S.coolT = 9; S.light = null; beam.clear(); shards.clear(); },
+    drop() { light(null, 0); },
+  };
+}
+export { GUARD_L, GUARD_R };
