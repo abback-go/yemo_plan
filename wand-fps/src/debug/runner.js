@@ -37,8 +37,10 @@ export function listShots() {
 }
 
 export function listScenarios() {
-  return [...SCENARIOS.values()].map((s) => ({ name: s.name, owner: s.owner, desc: s.desc || '' }));
+  return [...SCENARIOS.values()].map((s) => ({ name: s.name, owner: s.owner, desc: s.desc || '', shareable: shareable(s) }));
 }
+/** Duel scenarios that draw nothing may share one booted page; `fresh: true` on a scenario opts out. */
+function shareable(s) { return s.owner === 'duel' && !s.renderEvery && !s.fresh && !/^duel_oldmode_/.test(s.name); }
 
 /**
  * Run a shot. hooks.capture(frameIndex, metrics) is awaited at every capture
