@@ -90,8 +90,9 @@ function finishTex(t, aniso) {
   return t;
 }
 
-function tex2D(data, w, h, srgb, aniso, name, mips = null) {
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+function tex2D(data, w, h, srgb, aniso, name, mips = null, into = null) {
+  const t = into || new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  if (into) t.image = { data, width: w, height: h };
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.name = name;
   finishTex(t, aniso);
@@ -106,18 +107,28 @@ function tex2D(data, w, h, srgb, aniso, name, mips = null) {
 /**
  * Generate every texture set + shared detail/macro textures.
  * qualityOf(name): extra factor on one set's size (duel boots shrink the sets nothing shows).
- * @returns {Promise<{sets: Map<string,{t0,t1,w,h}>, detail: Object<string,THREE.Texture>, macro: THREE.Data3DTexture, q:number, workers:number}>}
+ * deferred: return at once with empty textures; `ready` resolves when the workers have filled them.
+ * @returns {Promise<{sets: Map<string,{t0,t1,w,h}>, detail: Object<string,THREE.Texture>, macro: THREE.Data3DTexture, q:number, workers:number, ready: Promise|null}>}
  */
-export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso, qualityOf = () => 1, onProgress = null } = {}) {
+export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso, qualityOf = () => 1, onProgress = null, deferred = false } = {}) {
   const q = pickQuality(ctx);
   const names = setNames.filter((n) => GENERATORS[n]);
   const jobs = makeJobs(names, q, qualityOf);
   const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
   const forced = parseInt(ctx.params?.get('texworkers') ?? '', 10);
-  const nWorkers = Number.isFinite(forced) && forced > 0 ? Math.min(forced, jobs.length) : Math.max(1, Math.min(4, hw, jobs.length));
-  let out, usedWorkers = nWorkers;
+  const nWorkers = Number.isFinite(forced) && forced > 0 ? Math.min(forced, jobs.length) : Math.max(1, Math.min(4, deferred ? hw - 1 : hw, jobs.length));
+  const res = { sets: new Map(), detail: {}, macro: null, q, workers: nWorkers, ready: null };
+  if (!deferred) { await generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax); return res; }
+  for (const j of jobs) place(res, j, j.kind === 'macro' ? { data: null, size: 1 } : { alb: null, nrm: null, w: 1, h: 1 }, aniso, anisoMax);
+  res.ready = generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax);
+  res.ready.catch(() => {});                 // (whoever waits for `ready` gets the error)
+  return res;
+}
+
+async function generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax) {
+  let out;
   if (typeof Worker === 'undefined' || ctx.params?.get('texworkers') === '0') {
-    out = new Array(jobs.length); usedWorkers = 0;
+    out = new Array(jobs.length); res.workers = 0;
     await runOnMainThread(jobs, out);
   } else {
     try {
@@ -125,32 +136,31 @@ export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso
     } catch (err) {
       if (!err.workerBoot) throw err;
       // workers could not start (e.g. blocked): do the same work inline
-      out = new Array(jobs.length); usedWorkers = 0;
+      out = new Array(jobs.length); res.workers = 0;
       await runOnMainThread(jobs, out);
     }
   }
-  const sets = new Map();
-  const detail = {};
-  let macro = null;
-  for (const j of jobs) {
-    const r = out[j.id];
-    if (j.kind === 'set') {
-      const an = r.mips ? anisoMax : aniso;
-      sets.set(j.name, {
-        w: r.w, h: r.h,
-        t0: tex2D(r.alb, r.w, r.h, true, an, j.name + ':t0', r.mips && r.mips.map((m) => ({ data: m.alb, w: m.w, h: m.h }))),
-        t1: tex2D(r.nrm, r.w, r.h, false, an, j.name + ':t1', r.mips && r.mips.map((m) => ({ data: m.nrm, w: m.w, h: m.h }))),
-      });
-    } else if (j.kind === 'detail') {
-      detail[j.name] = tex2D(r.nrm, r.w, r.h, false, aniso, 'detail:' + j.name);
-    } else {
-      const t = new THREE.Data3DTexture(r.data, r.size, r.size, r.size);
-      t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
-      t.wrapR = THREE.RepeatWrapping;
-      t.name = 'macro3d';
-      finishTex(t, 1);
-      macro = t;
-    }
+  for (const j of jobs) place(res, j, out[j.id], aniso, anisoMax);
+}
+
+/** Job result -> texture(s) of `res`; textures that are already there are filled in place. */
+function place(res, j, r, aniso, anisoMax) {
+  if (j.kind === 'set') {
+    const an = r.mips ? anisoMax : aniso, old = res.sets.get(j.name) || {};
+    res.sets.set(j.name, Object.assign(old, {
+      w: r.w, h: r.h,
+      t0: tex2D(r.alb, r.w, r.h, true, an, j.name + ':t0', r.mips && r.mips.map((m) => ({ data: m.alb, w: m.w, h: m.h })), old.t0),
+      t1: tex2D(r.nrm, r.w, r.h, false, an, j.name + ':t1', r.mips && r.mips.map((m) => ({ data: m.nrm, w: m.w, h: m.h })), old.t1),
+    }));
+  } else if (j.kind === 'detail') {
+    res.detail[j.name] = tex2D(r.nrm, r.w, r.h, false, aniso, 'detail:' + j.name, null, res.detail[j.name]);
+  } else {
+    const t = res.macro || new THREE.Data3DTexture(r.data, r.size, r.size, r.size);
+    if (res.macro) t.image = { data: r.data, width: r.size, height: r.size, depth: r.size };
+    t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
+    t.wrapR = THREE.RepeatWrapping;
+    t.name = 'macro3d';
+    finishTex(t, 1);
+    res.macro = t;
   }
-  return { sets, detail, macro, q, workers: usedWorkers };
 }
