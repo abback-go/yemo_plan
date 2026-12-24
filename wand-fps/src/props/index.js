@@ -21,6 +21,7 @@ import { bookGeometries, buildBookMeshes } from './lib/books.js';
 import { CATALOGUE, castable } from './catalogue/index.js';
 import { grassTuft } from './catalogue/court.js';
 import { rngFor } from '../engine/rng.js';
+import { stage } from '../duel/arena/loading.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const IDENT = new THREE.Matrix4();
@@ -65,7 +66,8 @@ function tintedMeshes(tintGeo, mat, list, name, cast) {
   return out;
 }
 
-export default function createProps(ctx) {
+export default async function createProps(ctx) {
+  await stage('props');
   const scene = ctx.render.scene;
   const root = new THREE.Group(); root.name = 'props'; scene.add(root);
   const M = ctx.materials;

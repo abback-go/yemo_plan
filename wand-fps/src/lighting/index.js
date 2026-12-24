@@ -18,23 +18,21 @@
 //
 // Public API (beyond the contract): see NOTES.md.
 import * as THREE from 'three';
-import { LG, SharedData3DTexture, SharedDataTexture, installLightingChunks } from './chunk.js';
+import { LG, SharedData3DTexture, SharedDataTexture, installLightingChunks, installDuelChunks } from './chunk.js';
 import { Occupancy, makeGrid, bakeFixtures, bakeCoarse, diffuse, sampleVec, sampleScalar, insideGrid } from './bake.js';
 import { createEnvironment } from './env.js';
 import { buildGlassMap, buildShafts, noiseVolume, toHalf } from './glass.js';
 import { createHalos } from './halos.js';
 import { FIX, HERO_POINTS as ALL_POINTS, HERO_SPOTS as ALL_SPOTS, RITUAL, FLASH_POOL, MOODS, chandelierScale } from './fixtures.js';
-import { inDuelBoot } from '../duel/arena/boot.js';
+import { inDuelBoot, DUEL_GRID, DUEL_FILLS } from '../duel/arena/boot.js';
+import { stage } from '../duel/arena/loading.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 // grid domain (m): the whole castle incl. bridge; y covers floors to vault springing
-const GRID_MIN = [-34, -1, -104];
+const CASTLE_GRID = { min: [-34, -1, -104], fineN: [136, 28, 328], coarseN: [68, 14, 164], occMax: [34, 39, 60] };
 const FINE_CELL = [0.5, 1.0, 0.5];
-const FINE_N = [136, 28, 328];
-const COARSE_N = [68, 14, 164];
-const OCC_MAX = [34, 39, 60];
 const GLASS_SIZE = 2048;
 
 // look constants (tuned on the env_* shots; post may rebalance exposure)
@@ -55,6 +53,9 @@ function vnoise(x) {
 
 export default function createLighting(ctx) {
   installLightingChunks();
+  if (ctx.duelBoot) installDuelChunks();
+  // (a duel boot bakes the one hall that exists, on the same lattice)
+  const { min: GRID_MIN, fineN: FINE_N, coarseN: COARSE_N, occMax: OCC_MAX } = ctx.duelBoot ? DUEL_GRID : CASTLE_GRID;
   const { scene, renderer } = ctx.render;
   const gl = renderer.getContext();
   const max3D = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) || 256;
@@ -128,7 +129,7 @@ export default function createLighting(ctx) {
   const ritual = new THREE.PointLight(new THREE.Color().setRGB(...RITUAL.color), 0, RITUAL.range, 2);
   ritual.name = 'lighting:ritual';
   ritual.position.set(...RITUAL.near);
-  scene.add(ritual);
+  if (!ctx.duelBoot) scene.add(ritual);      // (always dark in a duel: not worth a light in every shader)
 
   const pool = [];
   for (let i = 0; i < FLASH_POOL; i++) {
@@ -289,6 +290,7 @@ export default function createLighting(ctx) {
       if (used.has(a)) continue;
       bake.push({ p: p.toArray(), c: def.color.map((c) => c * def.cd), range: def.range, skipEnd: a.normal ? 0.5 : 0.45 });
     }
+    if (ctx.duelBoot) bake.push(...DUEL_FILLS);
     // ritual glow over the dais (dark at night; the instance count never changes)
     items.push({ p: RITUAL.near.slice(), size: RITUAL.halo, color: RITUAL.color, cd: RITUAL.cd, flick: 0, rate: 0, phase: [0, 0], ritual: true });
     stats.bakedFixtures = bake.length;
@@ -604,7 +606,8 @@ export default function createLighting(ctx) {
       return t;
     },
 
-    start() {
+    async start() {
+      await stage('light');
       const t = setupFixtures();
       const occ = bakeGrid(t);
       setupGlass(occ);
@@ -648,7 +651,7 @@ export default function createLighting(ctx) {
         const f = flickerOf(h.base, h.phase, t, M.flick);
         h.light.intensity = h.base.cd * f * fg;
         h.light.color.setRGB(h.base.color[0] * M.fire[0], h.base.color[1] * M.fire[1], h.base.color[2] * M.fire[2]);
-        if (h.kind === 'spot') {
+        if (h.kind === 'spot' && !ctx.duelBoot) {     // (a duel keeps its lamp still: the shadows of the hall are drawn once)
           // flame wander: the cone origin drifts a centimetre or two
           h.light.position.set(h.pos.x + 0.015 * vnoise(t * 3.1 + h.phase[0]), h.pos.y + 0.01 * vnoise(t * 2.3 + h.phase[1]), h.pos.z + 0.015 * vnoise(t * 2.7 + h.phase[0] * 0.5));
         }
