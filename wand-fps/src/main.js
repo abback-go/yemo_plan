@@ -1,6 +1,7 @@
 // Entry point. URL modes:
 //   (none) / ?mode=play           live game
 //   ?mode=capture&shot=<name>     deterministic capture (driven by tools/capture.mjs)
+//   ?mode=capture&clips=1         parked clip runner (driven by tools/strip.mjs, tools/record.mjs)
 //   ?mode=playtest&scenario=<n>   headless scripted playtest (tools/playtest.mjs)
 //   ?mode=audio&sound=<name>      offline audio render (tools/audio.mjs)
 //   ?mode=list                    only lists shots/scenarios
@@ -8,6 +9,7 @@
 
 import { Game } from './engine/game.js';
 import { runShot, runScenario, listShots, listScenarios } from './debug/runner.js';
+import { ClipRunner, listClips, trackStreams } from './debug/clips.js';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') || 'play';
@@ -21,6 +23,7 @@ const W = (window.__wand = {
   pendingFrame: -1,
   listShots,
   listScenarios,
+  listClips,
   _resume: null,
   resume() { const r = this._resume; this._resume = null; if (r) r(); },
 });
@@ -37,10 +40,14 @@ async function main() {
   if (mode === 'list') { W.status = 'done'; return; }
   const game = new Game({ mode, seed, params });
   W.game = game;
+  if (mode === 'capture' && params.has('clips')) trackStreams(game, seed);
   const ctx = await game.boot();
   W.ctx = ctx;
 
-  if (mode === 'capture') {
+  if (mode === 'capture' && params.has('clips')) {
+    W.clips = new ClipRunner(game);          // the tool drives every tick and frame from here on
+    W.status = 'clips';
+  } else if (mode === 'capture') {
     const shot = params.get('shot');
     const res = await runShot(game, shot, {
       capture: (frame, m) => new Promise((resolve) => {
