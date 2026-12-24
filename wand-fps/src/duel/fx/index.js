@@ -405,7 +405,9 @@ export function createFx(ctx, duel) {
       const s = spears[i], u = (t - s.t0) / s.life;
       if (u >= 1) { spears.splice(i, 1); continue; }
       const x = clamp(u, 0, 1), k = (0.55 + 0.75 * s.c) * Math.pow(1 - x, 1.3) * flash();
-      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, width: (s.w * 2 + 0.16 * Math.sqrt(x)) * 1.6, color: mul(DRAWN.lance, 2.6), strength: (j) => k * smooth(0.6, 3.2, s.pts[j].distanceTo(eye)), p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
+      // a strip seen along its own length folds into a flat plate of light in front of the foe: fade it by the view angle
+      const off = _q.subVectors(eye, s.A).cross(s.D).length();
+      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, width: (s.w * 2 + 0.16 * Math.sqrt(x)) * 1.6, color: mul(DRAWN.lance, 2.6), strength: (j) => { const d = s.pts[j].distanceTo(eye); return k * smooth(0.6, 3.2, d) * smooth(0.05, 0.22, off / Math.max(d, 0.01)); }, p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
       // a charged shot leaves the air torn along its way: a few long wisps around the shaft, never on it.
       // From behind the shaft itself is only a point; these are what the shooter sees of it, and the foe stays clear.
       const open = 1 - (1 - x) * (1 - x);
