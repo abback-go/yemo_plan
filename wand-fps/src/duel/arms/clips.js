@@ -14,10 +14,11 @@ export function handQ(fingers, back) {
   y.addScaledVector(z, -y.dot(z)).normalize();
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 0).crossVectors(y, z), y, z));
 }
-/** A list of views, `hold` frames each: { eye, target, space, fov, up, R, L, scope, lit, color } */
+/** A list of views, `hold` frames each: { eye, target, space, fov, up, scope, lit, color, aim, at: [x, z, yaw, pitch] } */
 export function views(list, hold = 2) {
   return (ctx) => {
     const A = ctx.duel.arms, t0 = ctx.time.tick;
+    let stood = null;
     A.lookdev = (pose) => {
       const v = list[Math.min(list.length - 1, Math.max(0, Math.floor((ctx.time.tick - t0 - 1) / (2 * hold))))];
       const P = { ...pose, R: { ...pose.R }, L: { ...pose.L }, sword: { free: 0 }, scope01: v.scope ?? 0, vmFov: v.vmFov || 56 };
@@ -27,7 +28,9 @@ export function views(list, hold = 2) {
       P.L.p = V(...(v.Lp || [-0.2, -0.2, -0.42])); P.L.q = handQ(v.Lf || [0.3, 0.5, -0.8], v.Lb || [-0.8, 0.5, 0.1]);
       P.L.fingers = A.POSES[v.left || 'relaxed'];
       P.runes = { lit: v.lit ?? 0, color: new THREE.Color(...(v.color || [0.75, 0.88, 1])), power: v.power ?? 1 };
+      if (v.aim) { P.R.p.copy(A.AIM.p); P.R.q.copy(A.AIM.q); P.vmFov = v.vmFov || 52; }
       A.debugView = v.eye ? { eye: v.eye, target: v.target || [0, 0, 0], space: v.space, fov: v.fov, up: v.up } : null;
+      if (v.at && v.at !== stood) { stood = v.at; ctx.player.teleport(V(v.at[0], ctx.duel.arena.floorY, v.at[1]), v.at[2], v.at[3] || 0); }
       return P;
     };
   };
@@ -35,6 +38,7 @@ export function views(list, hold = 2) {
 const len = (list, hold = 2) => (list.length * hold * 1000) / 60 - 9;
 const clip = (name, desc, list, hold = 2) => ({ name, desc, pressTick: 1, pre: 0, ms: len(list, hold), setup: views(list, hold) });
 
+const AWAY = [-0.7, -0.9, 0.1];                // the left hand out of the picture
 const HILT = [
   { space: 'sword', eye: [-0.22, 0.2, 0.12], target: [0, 0, -0.06], fov: 34 },
   { space: 'sword', eye: [0.05, 0.3, -0.26], target: [0, 0, -0.07], fov: 34, up: [0, 0, -1] },
@@ -42,10 +46,26 @@ const HILT = [
   { space: 'sword', eye: [-0.3, 0.02, -0.12], target: [0, 0, -0.05], fov: 34 },
   { space: 'sword', eye: [-0.1, -0.22, -0.28], target: [0, -0.02, -0.07], fov: 34 },
   { space: 'sword', eye: [0, 0.12, -0.42], target: [0, -0.01, -0.08], fov: 28 },
-];
-const UNFOLD = Array.from({ length: 13 }, (_, i) => ({ space: 'sword', eye: [-0.2, 0.2, 0.22], target: [0, 0.035, -0.09], fov: 38, scope: i / 12, lit: 0.1, color: [0.45, 0.72, 1] }));
+].map((v) => ({ ...v, Lp: AWAY }));
+const UNFOLD = Array.from({ length: 13 }, (_, i) => ({ Lp: AWAY, space: 'sword', eye: [-0.2, 0.2, 0.22], target: [0, 0.035, -0.09], fov: 38, scope: i / 12, lit: 0.1, color: [0.45, 0.72, 1] }));
+
+// the left hand fills the picture: every pose from the back and from the thumb side
+const LEFT = ['relaxed', 'open', 'cast', 'point', 'guide', 'claw', 'compress', 'balance', 'clench', 'steady'].flatMap((left) => [
+  { left, space: 'handL', eye: [0.12, 0.3, 0.02], target: [0, -0.005, -0.075], fov: 28 },
+  { left, space: 'handL', eye: [0.3, -0.06, -0.16], target: [0.005, -0.01, -0.075], fov: 28 },
+]);
+// the blade across the picture, rolled a little further every frame: the highlight runs along the flats
+const ROLL = Array.from({ length: 12 }, (_, i) => { const a = -0.7 + (i / 11) * 1.4; return { Rp: [0.42, -0.12, -0.62], tip: [-0.94, 0.3, -0.12], knuckles: [-0.3 * Math.cos(a), -0.94 * Math.cos(a), Math.sin(a)], lit: i / 11, color: [0.45, 0.72, 1], vmFov: 60 }; });
+const AIM = [0.08, 0.3, 0.55, 0.8, 1].map((lit) => ({ aim: true, scope: 1, lit, color: [0.45, 0.72, 1], Lp: [-0.3, -0.27, -0.36] }));
+// the same three stances in the darkest bay, under a chandelier and at the doors looking up the nave
+const STANCE = [{}, { Rp: [0.06, -0.12, -0.44], tip: [-0.75, 0.55, -0.35], knuckles: [-0.5, -0.8, 0], Lp: [-0.13, -0.13, -0.4], Lf: [0.35, 0.8, -0.45], Lb: [-0.35, 0.2, 0.9], left: 'cast', lit: 0.4 }, { aim: true, scope: 1, lit: 0.6, Lp: [-0.3, -0.27, -0.36] }];
+const PLACES = [[-6.9, -57, 1.45, 0.05], [0, -64, 0, 0.12], [0, -46, 0, 0]].flatMap((at) => STANCE.map((v) => ({ ...v, at, color: [0.45, 0.72, 1] })));
 
 export default [
   clip('arms_hilt', '칼자루와 고리 가드 여섯 방향', HILT),
   clip('arms_unfold', '고리 조준경이 펼쳐지는 과정(비스듬히)', UNFOLD, 1),
+  clip('arms_left', '왼손 자세 열 가지, 등 쪽과 엄지 쪽', LEFT),
+  clip('arms_blade', '검을 조금씩 굴리며 룬이 차례로 켜진다', ROLL),
+  clip('arms_aim', '조준 시야: 룬이 차오르는 동안', AIM),
+  clip('arms_places', '어두운 서가 칸, 샹들리에 아래, 문 앞에서 세 자세', PLACES),
 ];
