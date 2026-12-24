@@ -67,11 +67,11 @@ export function createBody(ctx, e, skin) {
   }
   const M = { t: 0, run: 0, walk: 0, phase: 0, side: 0, back: 0 };
 
-  /** 0.6 at the very tick of the blow, 1 two frames later, through zero and home inside a quarter second. */
-  const ring = (t, dur) => {
+  /** 0.62 at the very tick of the blow (a heavy one less of its longer way: 0.2 m of the head is all an eye takes for a movement), 1 two frames later, through zero and home inside a quarter second. */
+  const ring = (t, dur, k0) => {
     if (t >= dur) return 0;
     const u = t / dur;
-    if (u < 0.13) return lerp(0.62, 1, Math.sin(u / 0.13 * Math.PI / 2));
+    if (u < 0.13) return lerp(clamp(0.5 / k0, 0.42, 0.62), 1, Math.sin(u / 0.13 * Math.PI / 2));
     const k = (u - 0.13) / 0.87;
     return Math.cos(k * Math.PI * 1.32) * (1 - k) * (1 - k);
   };
@@ -109,7 +109,7 @@ export function createBody(ctx, e, skin) {
       if (flinches.length > 5) flinches.shift();
       // seen from the front a push straight back barely shows: a blow always turns him a little as well
       const side = px < 0 ? -1 : 1, lever = clamp((pz * dx - px * dz) * 2.4, -1, 1), tw = Math.abs(lever) < 0.4 ? 0.4 * (Math.abs(dz) > 0.5 ? side * -Math.sign(dz) : Math.sign(lever) || 1) : lever;
-      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: 0.45 + 0.75 * strength, dx, dz, tw, h: at.y - e.position.y, side, part, tag });
+      flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: (0.45 + 0.75 * strength) / (1 + 0.6 * api.flinching), /* still rocking from the last blow: the next adds less, or a flurry throws his head about */ dx, dz, tw, h: at.y - e.position.y, side, part, tag });
     },
     /** Impulse through the sword arm (steel met stone). */
     clank(k) { jolt.v.x += -k * 9; jolt.v.z += k * 7; shake.v.set(k * 3, k * 2, -k * 3); },
@@ -186,7 +186,7 @@ export function createBody(ctx, e, skin) {
         add.armR.x += (hx / hl) * pull * 0.8 - c2 * inn * 0.6; add.armR.z += (hz / hl) * pull * 0.8 + s2 * inn * 0.6; add.armR.y += -0.05 * q + 0.03 * shk(37, 2.1);
       }
       for (let i = flinches.length - 1; i >= 0; i--) {
-        const f = flinches[i], g = ring(f.t, f.dur) * f.k;
+        const f = flinches[i], g = ring(f.t, f.dur, f.k) * f.k;
         f.t += dt;
         if (f.t >= f.dur) { flinches.splice(i, 1); continue; }
         const arm = f.part === 'limb' && f.h > 0.95, leg = f.h < 0.95, head = f.part === 'head' && f.h > 1.9, tk = arm ? 1.25 : leg ? 0.5 : 1;
@@ -211,7 +211,7 @@ export function createBody(ctx, e, skin) {
       if (skin) skin.tick(dt);
     },
     /** A blow's reaction as it stands right now (tests): sum of live flinch strengths. */
-    get flinching() { return flinches.reduce((m, f) => m + Math.abs(ring(f.t, f.dur) * f.k), 0); },
+    get flinching() { return flinches.reduce((m, f) => m + Math.abs(ring(f.t, f.dur, f.k) * f.k), 0); },
   };
   return api;
 }

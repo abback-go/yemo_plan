@@ -65,7 +65,7 @@ export function createLayers(ctx, duel) {
         R.y += 0.0014 * w; R.x += 0.001 * w;
       }
       if (stop) {
-        const n = ctx.time.tick, j = duel.opts.shake;
+        const n = ctx.time.tick - duel.tick0, j = duel.opts.shake;
         rR.x += ((n >> 1) & 1 ? 0.22 : -0.22) * RAD * j; rR.y += ((n >> 1) & 2 ? 0.16 : -0.16) * RAD * j;
         R.x += ((n >> 1) & 1 ? 0.0006 : -0.0006) * j;
       }

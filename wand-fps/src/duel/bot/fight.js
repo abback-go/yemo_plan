@@ -6,13 +6,13 @@ const HZ = 120;
 
 /** When a filmed or measured fight is over: the salute has been given (won) or he lies there (lost). */
 export const FIGHT_LIMIT = 150;                // s: give up
-export const over = (duel) => (duel.state === 'won' && duel.stateT > 5.4) || (duel.state === 'lost' && duel.stateT > 2);
+export const over = (duel) => (duel.state === 'won' && duel.stateT > 4.8) || (duel.state === 'lost' && duel.stateT > 2);
 
 export function watch(ctx) {
   const duel = ctx.duel, W = {
     t0: ctx.time.tick, n: 0, hits: {}, dmg: {}, shown: {}, tells: {}, parry: { perfect: 0, normal: 0, chain: 0 }, taken: {}, hurt: 0,
     quiet: 0, quietMax: 0, quietAt: 0, near: 99, dist: [], actions: {}, slow: 0, slows: 0, wraps: 0, returned: 0, passes: 0, charges: 0, flourishes: {}, salute: false,
-    speed: 0, slides: 0, low: 100, hp: [], wins: false, press: 0, blocked: 0,
+    speed: 0, slides: 0, jumps: 0, low: 100, hp: [], wins: false, press: 0, blocked: 0,
   };
   let last = ctx.time.tick, busy = null;
   const on = (type, fn) => ctx.events.on(type, (p) => { if (W.live) fn(p || {}); });
@@ -25,7 +25,7 @@ export function watch(ctx) {
   on(DEV.DASH, (p) => { if (p.mode === 'pass') W.passes++; else if (p.mode === 'charge') W.charges++; });
   on(DEV.FLOURISH, (p) => add(W.flourishes, (p.auto ? 'auto:' : '') + p.name));
   on(DEV.TETHER, (p) => { if (p.phase === 'taut') W.wraps++; });
-  on(DEV.SLOW, (p) => { if (p.on) add(W.shown, 'slow:' + p.reason); });
+  on(DEV.SLOW, (p) => { if (p.on) add(W.shown, 'slow:' + p.reason + (p.reason === 'lance' ? (ctx.player.grounded ? ':dash' : ':air') : '')); });
   on(DEV.FOE, (p) => {
     if (p.phase === 'tell') { add(W.tells, p.attack); busy = p.attack; }
     if (p.phase === 'block') W.blocked++;
@@ -37,10 +37,11 @@ export function watch(ctx) {
       W.n++;
       const P = ctx.player, e = duel.foe.enemy;
       if (e) { const d = Math.hypot(e.position.x - P.position.x, e.position.z - P.position.z); W.near = Math.min(W.near, d); if (W.n % 12 === 0) W.dist.push(d); if (W.n % 120 === 0) W.hp.push(Math.round(e.health)); }
-      if (busy) last = ctx.time.tick;
+      if (busy || (e && e.dying)) last = ctx.time.tick;          // struck down he owes no more pressure
       const q = (ctx.time.tick - last) / HZ; if (q > W.quietMax) { W.quietMax = q; W.quietAt = duel.fightT; }
       W.speed = Math.max(W.speed, P.dashing ? 0 : P.moveSpeed); W.low = Math.min(W.low, P.health);
       if (P.state === 'slide' && !W.sliding) W.slides++; W.sliding = P.state === 'slide';
+      if (W.floor && !P.grounded) W.jumps++; W.floor = P.grounded;
       if (ctx.time.slow < 0.999) W.slow++;
     }
     if (duel.act.id === 'salute') W.salute = true;
@@ -51,7 +52,7 @@ export function watch(ctx) {
     return {
       state: duel.state, seconds: +duel.fightT.toFixed(1), won: duel.state === 'won', tells: W.tells, attacksPerMin: +((sum(W.tells) / Math.max(1, duel.fightT)) * 60).toFixed(1),
       quiet: +W.quietMax.toFixed(2), quietAt: +W.quietAt.toFixed(1), parry: W.parry, returned: W.returned, hits: W.hits, dmg: Object.fromEntries(Object.entries(W.dmg).map(([k, v]) => [k, Math.round(v)])), hurt: Math.round(W.hurt), taken: W.taken, low: Math.round(W.low),
-      near: +W.near.toFixed(2), dist: [q(0.1), q(0.5), q(0.9)], passes: W.passes, charges: W.charges, slows: W.shown, slow: +(W.slow / HZ).toFixed(1), wraps: W.wraps, slides: W.slides, speed: +W.speed.toFixed(1),
+      near: +W.near.toFixed(2), dist: [q(0.1), q(0.5), q(0.9)], passes: W.passes, charges: W.charges, slows: W.shown, slow: +(W.slow / HZ).toFixed(1), wraps: W.wraps, slides: W.slides, jumps: W.jumps, speed: +W.speed.toFixed(1),
       flourishes: W.flourishes, salute: W.salute, staggers: duel.foe.stats ? duel.foe.stats.staggers : 0, reels: duel.foe.stats ? duel.foe.stats.reels : 0, blocked: W.blocked, hp: W.hp, actions: W.actions,
     };
   };

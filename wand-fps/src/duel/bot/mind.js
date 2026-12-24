@@ -26,7 +26,7 @@ export function createMind(ctx, duel, rng, note) {
   const M = {
     hand, keys, now: null, cur: null, name: '', count: {}, last: {}, t: 0,
     legs: { mode: 'orbit', want: 5, side: 1, flip: 1.5, x: 0, z: 0 }, gaze: 'foe', precise: 0, wander: V(), wanderT: 0,
-    threat: null, handled: -1, done: 0, open: 0, foeDown: 0,
+    threat: null, lanced: -9999, handled: -1, done: 0, open: 0, foeDown: 0,
   };
   const inbox = [];                             // events on their way to his mind
   const foe = () => (duel.foe.enemy && duel.foe.enemy.alive && !duel.foe.dying ? duel.foe.enemy : null);
@@ -95,12 +95,23 @@ export function createMind(ctx, duel, rng, note) {
     }
     void first;
   };
+  /** The sight goes up now and then, not after every step aside: a fight through a ring is a dull fight. */
+  const lanceOk = () => (M.t - (M.lanced ?? -9999)) / HZ > 6.5 && !last();
+  /** One more good blow and he falls: that one is struck with the blade, face to face. */
+  const last = () => { const e = foe(); return !!e && e.health < 520; };
   const charge = function* (want, max) {
+    if (!lanceOk()) {
+      const d = dist();
+      if (d > 3.6 && d < 8 && ready('dash')) { yield* plays.dashThrust.run(); return; }
+      if (d < 5.5) { legs('close'); yield* until(() => dist() < 3.2, 0.5); legs('orbit', 2.3); }
+      yield* strikes(rng.pick([3, 3, 4])); return;
+    }
+    M.lanced = M.t;
     M.precise = 1; keys.down('d_aim');
     yield* wait(rng.float(0.1, 0.16));
     keys.down('d_attack');
     yield* until(() => act.id === 'lance_aim' && act.charge >= want && facing() < 2.2, max);
-    yield* until(() => facing() < 2.6, 0.25);
+    yield* until(() => facing() < 1.5, 0.45);                   // the finger waits for the eye
     keys.up('d_attack');
     yield* wait(rng.float(0.08, 0.13));
     keys.up('d_aim');
@@ -111,7 +122,7 @@ export function createMind(ctx, duel, rng, note) {
   // ------------------------------------------------------------------ answers to a blow
   /** Seconds of action time until the blow of this threat lands (as he believes). */
   function due(th) {
-    const t = ctx.time.t - th.t0;
+    const t = duel.simT - th.t0;
     if (th.id === 'combo') return STRING_AT[th.hit] - t;
     if (th.id === 'dash') {
       if (t < DASH_TELL) th.d = seenDist();                         // where he will leap from: as far as he is now
@@ -122,8 +133,11 @@ export function createMind(ctx, duel, rng, note) {
     if (th.id === 'shards') return 0.6 + Math.max(0, dist() - 1.2) / 38 - t;
     return 0.9 - t;
   }
+  /** Badly hurt he stops fishing for the perfect moment: earlier, in the middle of the whole window. */
+  const hurt = () => P.health < 52;
   /** Press so that the blow comes `lead` seconds later. A practised hand: scatter 25 ms. */
   const parryAt = function* (th, lead) {
+    if (hurt()) lead = Math.max(lead, 0.1);
     const slip = clamp(rng.gauss() * 0.024, -0.05, 0.05);
     yield* until(() => due(th) <= lead + slip || M.threat !== th, 1.6);
     if (M.threat !== th) return 'gone';
@@ -164,19 +178,19 @@ export function createMind(ctx, duel, rng, note) {
     },
     /** Out of the way, sideways, and answer from there. */
     *aside(th) {
-      legs('orbit', 6); roomy();
+      legs('orbit', th.id === 'beam' ? 4.5 : 6); roomy();          // the beam turns slowly: close to him he outruns it
       yield* until(() => due(th) <= (th.id === 'beam' ? 0.02 : 0.06) || M.threat !== th, 1.6);
       keys.lean('forward', false);
       if (ready('dash')) keys.tap('d_dash');
       yield* wait(0.2);
-      if (th.id === 'beam') { M.legs.flip = 3; yield* until(() => M.threat !== th || duel.tally.hurt > (th.h0 || 0) + 1, 1.35); if (ready('dash') && dist() > 3.4) yield* plays.dashThrust.run(); return; }
+      if (th.id === 'beam') { M.legs.flip = 3; yield* until(() => M.threat !== th, 1.5); if (ready('dash') && dist() > 3.4) yield* plays.dashThrust.run(); return; }
       if (rng.chance(0.5) && dist() < 5) { legs('close'); keys.tap('d_attack'); yield* wait(0.36); legs('orbit', 2.4); yield* strikes(rng.pick([2, 3])); } else yield* charge(rng.float(0.45, 0.95), 1.1);
     },
     /** Run along the hall across his line, low, and never stop hitting. */
     *run(th) {
       const e = foe(); if (!e) return;
-      roomy(); th.h0 = duel.tally.hurt;
-      legs('orbit', 5); M.legs.flip = 3;
+      roomy();
+      legs('orbit', 4.5); M.legs.flip = 3;
       yield* until(() => due(th) <= 0.1 || M.threat !== th, 1.4);
       if (th.id === 'beam' && ready('dash')) keys.tap('d_dash');
       yield* wait(0.24);
@@ -203,17 +217,17 @@ export function createMind(ctx, duel, rng, note) {
   /** Which answers fit an attack: [name, weight]. */
   function choices(th) {
     const d = dist(), D = ready('dash');
-    if (th.id === 'combo') return [['perfect', 3], ['guard', 1.6], ['through', D ? 1.5 : 0], ['aside', D ? 0.9 : 0]];
+    if (th.id === 'combo') return [['perfect', 3], ['guard', 1.6], ['through', D && !hurt() ? 1.5 : 0], ['aside', D ? 0.9 : 0]];
     if (th.id === 'dash') return [['perfect', 3], ['aside', D ? 1.6 : 0], ['through', D ? 0.6 : 0]];
-    if (th.id === 'shards') return [['perfect', d > 4 ? 2.6 : 1], ['run', 1], ['over', 0.8]];
-    return [['aside', D ? 2 : 0], ['run', 1.6]];
+    if (th.id === 'shards') return [['perfect', d > 4 ? 2.6 : 1], ['run', hurt() ? 0 : 1], ['over', hurt() ? 0 : 0.8]];
+    return [['aside', D || hurt() ? 2 : 0], ['run', hurt() ? 0 : 1.6]];
   }
 
   // ------------------------------------------------------------------ what he starts himself
   const ready = (k) => duel.combat.cooldowns[k].left <= 0;
   const calm = () => !M.threat;
   const plays = {
-    ranged: { w: (d) => (d > 5.5 ? 1 : 0), *run() { legs('orbit', 7); yield* until(() => facing() < 4, 0.3); yield* strikes(3); yield* wait(0.35); } },
+    ranged: { w: (d) => (d > 5.5 && !last() ? 1 : 0), *run() { legs('orbit', 7); yield* until(() => facing() < 4, 0.3); yield* strikes(3); yield* wait(0.35); } },
     melee: {
       w: (d) => (d < 4.2 ? 3 : d < 7 ? 1.4 : 0.4),
       *run() { legs('close'); if (!(yield* until(() => dist() < 3.2, 1.0))) return; legs('orbit', 2.3); yield* strikes(rng.pick([3, 3, 5, 6])); legs('away'); yield* wait(0.42); },
@@ -233,18 +247,18 @@ export function createMind(ctx, duel, rng, note) {
       *run() { legs('close'); yield* wait(0.08); keys.tap('d_dash'); yield* wait(0.18); legs('away'); yield* charge(rng.float(0.55, 1), 1.15); },
     },
     dashLance: {
-      w: (d) => (ready('dash') && d > 3.5 ? 0.6 : 0),
+      w: (d) => (ready('dash') && d > 3.5 && lanceOk() ? 0.8 : 0),
       *run() { roomy(); legs('orbit', 8); yield* wait(0.1); keys.tap('d_dash'); yield* wait(0.2); yield* charge(rng.float(0.6, 1), 1.2); yield* wait(0.4); },
     },
     airLance: {
-      w: (d) => (d > 5 && P.grounded ? 0.5 : 0),
+      w: (d) => (d > 5 && P.grounded && lanceOk() ? 0.7 : 0),
       *run() { legs('orbit', 8); keys.tap('jump'); yield* wait(rng.float(0.1, 0.16)); yield* charge(rng.float(0.5, 0.85), 1.0); yield* wait(0.3); },
     },
     quickLance: {
-      w: (d) => (d > 5 ? 0.5 : 0),
-      *run() { legs('orbit', 8); M.precise = 1; keys.down('d_aim'); yield* wait(0.24); yield* until(() => facing() < 1.8, 0.35); keys.tap('d_attack'); yield* wait(0.16); if (rng.chance(0.45)) { yield* until(() => act.id === 'lance_aim' && act.aim01 > 0.8 && facing() < 1.8, 0.6); keys.tap('d_attack'); yield* wait(0.14); } keys.up('d_aim'); M.precise = 0; yield* wait(0.45); },
+      w: (d) => (d > 4.5 && (M.t - M.lanced) / HZ > 4 && !last() ? 1.1 : 0),
+      *run() { legs('orbit', 8); M.lanced = M.t; M.precise = 1; keys.down('d_aim'); yield* wait(0.24); yield* until(() => facing() < 1.8, 0.35); keys.tap('d_attack'); yield* wait(0.16); if (rng.chance(0.45)) { yield* until(() => act.id === 'lance_aim' && act.aim01 > 0.8 && facing() < 1.8, 0.6); keys.tap('d_attack'); yield* wait(0.14); } keys.up('d_aim'); M.precise = 0; yield* wait(0.45); },
     },
-    fullLance: { w: (d) => (d > 7 ? 0.4 : 0), *run() { legs('orbit', 9); yield* charge(1, 1.5); yield* wait(0.5); } },
+    fullLance: { w: (d) => (d > 7 && lanceOk() ? 0.5 : 0), *run() { legs('orbit', 9); yield* charge(1, 1.5); yield* wait(0.5); } },
     tether: {
       w: (d) => (ready('tether') && d > 3 && d < 13 ? 1.2 : 0),
       *run() {
@@ -260,18 +274,18 @@ export function createMind(ctx, duel, rng, note) {
       *run() { legs('close'); if (!(yield* until(() => P.sprinting && P.moveSpeed > 7.5, 0.7))) return; keys.tap('crouch'); yield* wait(0.12); yield* strikes(3); legs('orbit', 5); yield* wait(0.3); },
     },
     /** He is down on one knee within reach. */
-    barrage: { w: () => 0, *run() { legs('close'); yield* until(() => dist() < 2.9, 0.6); legs('orbit', 2.2); yield* strikes(6); legs('away'); yield* wait(0.35); } },
+    barrage: { w: () => 0, *run() { legs('close'); yield* until(() => dist() < 2.9, 0.6); legs('orbit', 2.6); yield* strikes(6); legs('away'); yield* wait(0.35); } },
     /** Badly hurt: ground between them, and only what comes is answered. */
     breathe: { w: () => 0, *run() { roomy(); legs('orbit', 10); yield* wait(rng.float(0.9, 1.4)); if (dist() > 6 && rng.chance(0.4)) yield* strikes(3); } },
     flourish: {
-      w: (d) => (d > 6.5 || M.foeDown > 0.6 ? 0.9 : 0),
+      w: (d) => (d > 5.5 || M.foeDown > 0.6 ? 1.3 : 0),
       *run() { legs('orbit', 8); keys.tap('d_flourish'); yield* wait(rng.float(0.55, 0.85)); },
     },
   };
   /** Weigh by the moment and by novelty, then draw. */
   function choose(list) {
     let sum = 0;
-    const w = list.map(([name, k]) => { const seen = M.count[name] || 0, ago = (M.t - (M.last[name] === undefined ? -9999 : M.last[name])) / HZ; const x = k <= 0 ? 0 : k * (seen === 0 ? 2.2 : 1 / (0.7 + 0.3 * seen)) * clamp(ago / 9, 0.12, 1); sum += x; return x; });
+    const w = list.map(([name, k]) => { const seen = M.count[name] || 0, ago = (M.t - (M.last[name] === undefined ? -9999 : M.last[name])) / HZ; const x = k <= 0 ? 0 : k * (seen === 0 ? 2.2 + M.t / HZ / 10 : /* what he has not shown yet itches more and more */ 1 / (0.7 + 0.3 * seen)) * clamp(ago / 9, 0.12, 1); sum += x; return x; });
     if (sum <= 0) return null;
     let r = rng.float(0, sum);
     for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return list[i][0]; }
@@ -298,9 +312,9 @@ export function createMind(ctx, duel, rng, note) {
       const d = dist();
       // guard broken, or on his last legs: the big one
       let pick;
-      if (M.foeDown > 0.7) pick = d > 2.6 && rng.chance(0.45) ? 'fullLance' : d < 3.4 ? 'barrage' : ready('dash') && d < 8 ? 'dashThrust' : 'fullLance';
-      else if (P.health < 45 && calm() && rng.chance(0.75)) pick = 'breathe';
-      else if (e.health < 230 && d > 4.5 && calm()) pick = ready('dash') ? 'dashLance' : 'fullLance';
+      if (last() && calm()) pick = d > 3.6 && d < 8 && ready('dash') ? 'dashThrust' : 'melee';
+      else if (M.foeDown > 0.7) pick = d > 2.6 && lanceOk() && rng.chance(0.6) ? 'fullLance' : d < 3.4 ? 'barrage' : ready('dash') && d < 8 ? 'dashThrust' : lanceOk() ? 'fullLance' : 'melee';
+      else if (hurt() && calm() && rng.chance(P.health < 35 ? 1 : 0.75)) pick = 'breathe';
       else pick = choose(Object.entries(plays).map(([n, p]) => [n, p.w(d)]));
       if (!pick) { legs('orbit', 4); yield* wait(0.1); continue; }
       mark(pick);
@@ -315,7 +329,7 @@ export function createMind(ctx, duel, rng, note) {
   // ------------------------------------------------------------------ he hears and feels
   ctx.events.on(DEV.FOE, (p) => {
     if (!M.on) return;
-    if (p.phase === 'tell') hear('tell', { attack: p.attack, t: ctx.time.t, d: dist() });
+    if (p.phase === 'tell') hear('tell', { attack: p.attack, t: duel.simT, d: dist() });
     else if (p.phase === 'end') hear('end', { attack: p.attack, cut: !!p.cut });
     else if (p.phase === 'stagger') hear('stagger', {});
   });
@@ -324,7 +338,7 @@ export function createMind(ctx, duel, rng, note) {
     on: false,
     reset() {
       hand.reset(); keys.reset(); inbox.length = 0; past.length = 0;
-      Object.assign(M, { cur: null, name: '', count: {}, last: {}, t: 0, gaze: 'foe', precise: 0, wanderT: 0, threat: null, handled: -1, done: 0, open: 0, foeDown: 0, legs: { mode: 'orbit', want: 5, side: rng.sign(), flip: 1.5, x: 0, z: 0 } });
+      Object.assign(M, { cur: null, name: '', count: {}, last: {}, t: 0, gaze: 'foe', precise: 0, wanderT: 0, threat: null, lanced: -9999, handled: -1, done: 0, open: 0, foeDown: 0, legs: { mode: 'orbit', want: 5, side: rng.sign(), flip: 1.5, x: 0, z: 0 } });
       M.wander.set(0, 0, 0);
       M.cur = life(); M.kind = 'life';
     },

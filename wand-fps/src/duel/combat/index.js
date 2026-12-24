@@ -191,6 +191,7 @@ export function createCombat(ctx, duel) {
         strength, weak: !!info.weak, killed: r.killed, ranged, charge, exit: exit ? exit.clone() : null, variant,
       });
     }
+    if (r.killed) clock.slow(SLOWMO.killK, SLOWMO.killTime, 'kill');
     return r;
   }
 
@@ -442,7 +443,7 @@ export function createCombat(ctx, duel) {
       const live = duel.canAct;
       if (!GUARD.has(act.id)) S.comboT += dtA;
       if (P.grounded) S.slowAir = false;
-      body.spacing = ATTACKS.has(act.id) || (act.id === 'dash' && S.dashMode === 'charge') ? MELEE.gap : 0;
+      body.spacing = ATTACKS.has(act.id) ? body.gap() : act.id === 'dash' && S.dashMode === 'charge' ? MELEE.gap : 0;
       body.separate();
       if (live) takeInput(); else if (!act.fatal && act.id !== 'idle' && act.id !== 'salute') idle();
       // the sight stays up while the shot leaves it, sinks with the recoil, and only half when the key is still held

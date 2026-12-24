@@ -205,24 +205,24 @@ export function createAttacks(B) {
     recoil(dir) {
       const id = S.id, i = S.i, way = id === 'combo' ? ['right', 'left', 'up'][i] : 'right';
       over(true, 0.95);
-      body.halt(); body.run({ id: 'recoil', clip: RECOIL[way], dur: 0.95, blend: 0.05, keep: 0, free: 0.5, steps: back2(0.03), turn: 1.5 });
+      body.halt(); body.run({ id: 'recoil', clip: RECOIL[way], dur: 0.95, blend: 0.1, keep: 0, free: 0.5, steps: back2(0.03), turn: 1.5 });
       body.clank(1.3); stepBack(0.6, 0.02, 0.36, dir);
     },
     reel(dir) {
       over(true, 0.62);
-      body.halt(); body.run({ id: 'reel', clip: REEL, dur: 0.62, blend: 0.06, keep: 0.2, free: 0.42, steps: back2(0.01), turn: 3 });
+      body.halt(); body.run({ id: 'reel', clip: REEL, dur: 0.62, blend: 0.11, keep: 0.2, free: 0.42, steps: back2(0.01), turn: 3 });
       stepBack(0.75, 0.0, 0.36, dir);
     },
     stagger(dir) {
       over(true, FOE.stagger);
-      body.halt(); body.run({ id: 'stagger', clip: STAGGER, dur: FOE.stagger, blend: 0.06, keep: 0.1, free: 1.18, turn: 0.6, steps: [...back2(0.02), { t: 0.4, foot: 0, dur: 0.12, at: { r: -0.36, f: 0.12, yaw: 0.25 }, lift: 0.05 }],
+      body.halt(); body.run({ id: 'stagger', clip: STAGGER, dur: FOE.stagger, blend: 0.15, keep: 0.1, free: 1.18, turn: 0.6, steps: [...back2(0.02), { t: 0.4, foot: 0, dur: 0.12, at: { r: -0.36, f: 0.12, yaw: 0.25 }, lift: 0.05 }],
         cues: [[0.46, () => { body.plant(1.12); body.thud(1.2); emit('kneel', { duration: 0.6, level: 1, attack: null }); emit('impact', { attack: null, position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 0.8, index: -1, direction: V(0, -1, 0) }); }], [1.05, () => emit('rise', { duration: 0.35, level: 0.6, attack: null })]] });
-      body.clank(1); stepBack(0.65, 0.0, 0.4, dir);
+      body.clank(1); stepBack(0.9, 0.0, 0.42, dir);
     },
     collapse(dir, strength, done) {
       over(true, 0);
       const T = lerp(0.62, 0.3, smoothstep(0.7, 1, strength));
-      body.halt(); body.run({ id: 'collapse', clip: COLLAPSE, dur: 9, blend: 0.05, keep: 0, turn: 0, steps: [{ t: 0.02, foot: 1, dur: 0.16, at: { r: 0.42, f: -0.36, yaw: -0.8 }, lift: 0.07 }], cues: [[T, done]] });
+      body.halt(); body.run({ id: 'collapse', clip: COLLAPSE, dur: 9, blend: 0.17, keep: 0, turn: 0, steps: [{ t: 0.02, foot: 1, dur: 0.16, at: { r: 0.42, f: -0.36, yaw: -0.8 }, lift: 0.07 }], cues: [[T, done]] });
       stepBack(0.35 + 0.3 * strength, 0, 0.3, dir);
     },
   };

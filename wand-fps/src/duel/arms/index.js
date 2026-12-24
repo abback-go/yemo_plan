@@ -105,7 +105,7 @@ export function createArms(ctx) {
     cam.updateMatrixWorld();
     cam.matrixWorld.decompose(camPos, camQ, _s);
     vmCam.position.copy(camPos); vmCam.quaternion.copy(camQ);
-    if (Math.abs(vmCam.fov - fov) > 1e-3) { vmCam.fov = fov; vmCam.updateProjectionMatrix(); }
+    if (vmCam.fov !== fov) { vmCam.fov = fov; vmCam.updateProjectionMatrix(); }
     vmCam.updateMatrixWorld();
     rig.position.copy(camPos); rig.quaternion.copy(camQ);
     old.rig.position.copy(camPos); old.rig.quaternion.copy(camQ);        // carries vm:tip

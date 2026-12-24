@@ -42,7 +42,7 @@ async function main() {
   if (mode === 'list') { W.status = 'done'; return; }
   const game = new Game({ mode, seed, params });
   W.game = game;
-  if ((mode === 'capture' && params.has('clips')) || (mode === 'playtest' && params.has('shared'))) trackStreams(game, seed);
+  if ((mode === 'capture' && params.has('clips')) || mode === 'playtest') trackStreams(game, seed);
   const ctx = await game.boot();
   W.ctx = ctx;
 

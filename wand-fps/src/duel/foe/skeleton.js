@@ -104,7 +104,7 @@ export function createSkeleton(e) {
     let need = 0;
     feet.f.forEach((o, i) => {
       const H = i === 0 ? hipL.setFromMatrixPosition(B('thigh_l').matrixWorld) : hipR.setFromMatrixPosition(B('thigh_r').matrixWorld);
-      if (!o.planted) { o.over = 0; return; }
+      if (!o.planted) { o.over = o.far = 0; return; }
       const sy = Math.sin(o.yaw), cy = Math.cos(o.yaw), hx = H.x - o.x, hz = H.z - o.z;
       const along = -(hx * sy + hz * cy), across2 = Math.max(0, hx * hx + hz * hz - along * along);   // hip ahead of the ball (+) along the foot
       const dist = (r) => { const s = Math.sin(r), k = Math.cos(r), ay = o.y + ANKLE * k + BALL * s, af = -BALL * k + ANKLE * s; return Math.sqrt((H.y - ay) ** 2 + (along - af) ** 2 + across2); };
@@ -116,6 +116,7 @@ export function createSkeleton(e) {
       const s = Math.sin(r), k = Math.cos(r), ay = o.y + ANKLE * k + BALL * s, af = -BALL * k + ANKLE * s, h2 = (along - af) ** 2 + across2;
       const low = ay + Math.sqrt(Math.max(0.09, REACH * REACH - h2)), n = H.y - low;
       o.over = Math.max(0, n) + (h2 > REACH * REACH * 0.82 ? 0.12 : 0);
+      o.far = Math.sqrt(h2) / REACH;                                    // 1: the hip is as far from the ankle along the floor as the leg is long. No crouch helps: the foot would be dragged
       need = Math.max(need, n);
     });
     S.drop = S.first ? need : Math.max(need, S.drop * Math.exp(-dt * 9));

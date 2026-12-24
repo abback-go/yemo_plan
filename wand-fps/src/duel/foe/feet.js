@@ -18,15 +18,17 @@ export function gaitAt(v) {
   return [lerp(A[1], B[1], u), lerp(A[2], B[2], u)];
 }
 
+const SPENT = 0.94;                                // share of the leg's length along the floor at which a planted foot can hold no longer
+
 export class Feet {
   constructor() {
-    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, h0: 0, rx: 0, rz: 0, psi: 0, w: 0, ex: 0, ez: 0, eu: 0, dyaw: 0, mode: 0 }));
+    this.f = [-1, 1].map((s) => ({ s, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, planted: true, u: 0, dur: 0.3, fx: 0, fz: 0, fyaw: 0, fp: 0, tx: 0, tz: 0, tyaw: 0, lift: 0.1, kick: 0, goal: null, gait: false, done: false, since: 9, over: 0, far: 0, h0: 0, rx: 0, rz: 0, psi: 0, w: 0, ex: 0, ez: 0, eu: 0, dyaw: 0, mode: 0 }));
     this.phase = 0; this.moving = false; this.landed = []; this.steps = 0;
   }
   /** home: [{ r, f, yaw }, ...] ball positions in the body frame. */
   reset(x, y, z, yaw, home) {
     this.moving = false; this.phase = 0; this.landed.length = 0; this.bx = x; this.by = y; this.bz = z;
-    this.f.forEach((o, i) => { const h = home[i]; o.x = x + Math.cos(yaw) * h.r - Math.sin(yaw) * h.f; o.z = z - Math.sin(yaw) * h.r - Math.cos(yaw) * h.f; o.y = y; o.yaw = yaw + h.yaw; o.pitch = 0; o.planted = true; o.goal = null; o.since = 9; o.over = 0; });
+    this.f.forEach((o, i) => { const h = home[i]; o.x = x + Math.cos(yaw) * h.r - Math.sin(yaw) * h.f; o.z = z - Math.sin(yaw) * h.r - Math.cos(yaw) * h.f; o.y = y; o.yaw = yaw + h.yaw; o.pitch = 0; o.planted = true; o.goal = null; o.since = 9; o.over = o.far = 0; });
   }
   lift(i, dur, lift, goal, kick = 0, gait = false) {
     const o = this.f[i];
@@ -74,9 +76,10 @@ export class Feet {
           if (psi < duty) o.done = false;
           // the leg is spent before its turn, or the body has turned over it: go now
           const twist = Math.abs(wrapA(o.yaw - B.yaw));
-          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || (o.over > 0 && o.over + B.pace * dt * 1.5 > 0.2) || (twist > 1.1 && other.planted) || twist > 1.9;
+          const late = (o.over > 0.05 && psi > duty * 0.5 && (other.planted || run > 0.08)) || (o.over > 0 && o.over + B.pace * dt * 1.5 > 0.2) || (twist > 1.1 && other.planted) || twist > 1.9 || o.far > SPENT;
           if ((psi >= duty && psi < 0.97 && !o.done) || late) this.lift(i, Math.max(0.12, (1 - Math.max(psi, duty)) * T), lerp(0.13, 0.2, run) + 0.1 * smoothstep(8, 14, speed), null, lerp(0.15, 0.95, run), true), o.psi = psi;
-        } else if (!B.script || o.over > 0.1) {
+        } else if (o.far > SPENT) this.lift(i, 0.2, 0.1, { home: true }, 0.1);           // thrown further than the leg is long: it goes at once, whatever the other one does
+        else if (!B.script || o.over > 0.1) {
           const h = B.home[i];
           B.predict(0.22, P);
           const hx = P.x + Math.cos(P.yaw) * h.r - Math.sin(P.yaw) * h.f, hz = P.z - Math.sin(P.yaw) * h.r - Math.cos(P.yaw) * h.f;

@@ -62,7 +62,7 @@ export function createFoe(ctx, duel) {
     ctx.events.emit(DEV.FOE, { attack: null, duration: 0, level: 0, ...extra, phase, position: pos.clone ? pos.clone() : pos, bearing, offscreen: Math.abs(bearing) > 0.78 });
     stoneOnStone(phase, pos, extra.level || 0, extra.normal, extra.surface);
   }
-  /** Paving gives way under him: chips and dust from the shared effect pools (blows on the player and on him belong to fx). */
+  /** Paving gives way under him (blows on the player and on him are fx's own business). */
   const UP = V(0, 1, 0);
   function stoneOnStone(phase, pos, k, normal, surface) {
     const X = ctx.vfx;
@@ -70,12 +70,12 @@ export function createFoe(ctx, duel) {
     const at = V(pos.x, api.enemy.position.y + 0.02, pos.z);
     // a stone that bursts on him or on his blade: no dust in the player's eyes, fx shows the blow itself
     if (phase === 'impact' && (surface === 'flesh' || surface === 'steel')) X.spawn('sparks', { position: pos.clone(), normal: normal || UP, count: 7, speed: 5, color: [2.4, 0.8, 0.2] });
-    else if (phase === 'impact' && normal) X.spawn('debris', { position: pos.clone(), normal, surface: 'stone', count: 7, speed: 5 });       // a thrown stone bursts
+    else if (phase === 'impact' && normal) duel.fx.rubble({ position: pos, normal, level: 0.4, hot: 0.5 });       // a thrown stone bursts
     else if (phase === 'impact') {
-      X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: Math.round(4 + 6 * k), speed: 2.5 + 3.5 * k, hot: 0.35 });
+      duel.fx.rubble({ position: at, level: k, hot: 0.6 });
       X.spawn('decal', { position: at, normal: UP, kind: 'cracks', surface: 'stone', size: 0.35 + 0.3 * k, life: 9, glow: [1.3, 0.42, 0.09] });
-    } else if (phase === 'grab') X.spawn('debris', { position: at, normal: UP, surface: 'stone', count: 4, speed: 3.4 });
-    else if (phase === 'footfall' && k > 0.7) X.spawn('dust', { position: at, normal: UP, count: 2, speed: 0.7, size: 0.5, albedo: [0.3, 0.28, 0.26] });
+    } else if (phase === 'grab') duel.fx.rubble({ position: at, level: 0.35, hot: 0.3 });
+    else if (phase === 'footfall' && k > 0.7) duel.fx.rubble({ position: at, level: 0, chips: 0 });
   }
 
   /** One blow for combat to judge. Returns 'perfect' | 'parry' | 'dodge' | 'hit' | 'none'. */
@@ -102,6 +102,8 @@ export function createFoe(ctx, duel) {
         B.bound = body.state.bound = bound;
         guard.tick(dt); brain.clock(dt);
         if (body.act && body.act.id === 'ward' && body.act.t > 0.16 && guard.since > 0.16) brain.answer();
+        // left without a blow for long: he does not finish getting up first, he rises into the next one
+        else if (body.act && body.act.free !== undefined && body.act.t > body.act.free && !attacks.id && brain.state.quiet > FOE.press.late) { body.act.turn = Math.max(body.act.turn || 0, FOE.turn); brain.strike(0.7); }
         if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') {
           // he strikes where the player will be: walking sideways is no way out of a dash
           const lead = attacks.lead; d.x += p.velocity.x * lead; d.z += p.velocity.z * lead;
@@ -125,7 +127,7 @@ export function createFoe(ctx, duel) {
       const { body, attacks } = B, part = info.part || 'body', strength = clamp(info.strength === undefined ? amount / 120 : info.strength, 0.1, 1);
       if (part === 'weak') info.weak = true;
       if (guard.takes(info)) return warded(amount, info);
-      const dmg = amount * (FOE.partMul[part] || 1), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
+      const dmg = amount * (FOE.partMul[part] || 1) * pace(), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
       e.health -= applied;
       strain(info.poise || 0);
       // tick 0: the stone opens where it was struck, the body gives way around that point
@@ -139,6 +141,13 @@ export function createFoe(ctx, duel) {
       return { applied, killed: false };
     },
   };
+
+  /** Where the bout is against where it should be by now. */
+  function pace() {
+    const P = FOE.pace, e = api.enemy;
+    if (!duel.foeAwake || (duel.lastOpts && duel.lastOpts.foe === 'idle')) return 1;
+    return clamp(1 + P.k * (duel.fightT / P.length - (1 - e.health / FOE.health)), P.min, P.max);
+  }
 
   /** The blade was in the way: it rings, he is pushed half a step, and what it cost him is poise. */
   function warded(amount, info) {

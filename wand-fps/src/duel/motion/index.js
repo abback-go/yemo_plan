@@ -14,6 +14,7 @@ import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
 import { solveElbow, DEFAULT_POLE } from './arm.js';
 import { createBase } from './base.js';
 import { createLayers } from './layers.js';
+import { createMeet } from './meet.js';
 import { createCameraReaction } from './camera.js';
 import { createLinks, BEAT } from './links.js';
 import { createFlourishLight } from './flourish-light.js';
@@ -71,7 +72,7 @@ export function createMotion(ctx, duel) {
   }
 
   const base = createBase(ctx, duel, lib);
-  const layers = createLayers(ctx, duel);
+  const layers = createLayers(ctx, duel), meet = createMeet(ctx, duel);
   const camera = createCameraReaction(ctx, duel);
   const links = createLinks(ctx, duel, clips);
   const light = createFlourishLight(ctx, duel);
@@ -357,7 +358,7 @@ export function createMotion(ctx, duel) {
 
   // ------------------------------------------------------------------ api
   Object.assign(api, {
-    pose, clips, camera, layers, base, light,
+    pose, clips, camera, layers, meet, base, light,
     /** Names the flourish key steps through (combat reads it). */
     FLOURISHES: links.names,
     /** Seconds each flourish and the salute hold their act (combat reads them): the length of the clip. */
@@ -374,7 +375,7 @@ export function createMotion(ctx, duel) {
     reset() {
       Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
       off.t = 9; flex.fresh = true; wrist.R.fresh = wrist.L.fresh = true;
-      base.reset(); layers.reset(); camera.reset(); links.reset(); light.reset();
+      base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset();
       Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
       tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);
       pose.runes.color.setRGB(...TINT.steel);
@@ -414,7 +415,7 @@ export function createMotion(ctx, duel) {
       if (a >= 1) view.copy(cur); else view.copy(cur0).mix(cur, a);
       const aim = smooth(lerp1(st.scope0 || 0, st.scope, a));
       const busy = st.clip ? 1 - ramp(st.clip.out[0], st.clip.out[1], st.t) : 0;
-      if (st.fallT < 0) layers.apply(view, dt, { busy, calm: aim, stop: ctx.time.stop < 0.5 });
+      if (st.fallT < 0) { layers.apply(view, dt, { busy, calm: aim, stop: ctx.time.stop < 0.5 }); meet.apply(view, dt); }
       sync(view, aim, dt);
     },
     stop() { ctx.player.fovScale = 1; camera.reset(); },

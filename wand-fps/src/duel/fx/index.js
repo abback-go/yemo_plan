@@ -86,8 +86,8 @@ export function createFx(ctx, duel) {
   // ------------------------------------------------------------------ building blocks
   function dust(at, n, dir, o) {
     lights.quiet(() => VF.smoke(at, n, {
-      albedo: [0.42, 0.4, 0.37], speed: o.speed, dir, cone: o.cone ?? 0.6, size0: o.size0, size1: o.size1, life: o.life ?? [0.35, 0.7],
-      alpha: o.alpha ?? 0.32, gravity: 0.15, drag: 3.6, curve: CURVES.dust, soft: { n: UP, d: -floorY }, softDist: 0.2,
+      albedo: o.albedo ?? [0.42, 0.4, 0.37], speed: o.speed, dir, cone: o.cone ?? 0.6, size0: o.size0, size1: o.size1, life: o.life ?? [0.35, 0.7],
+      alpha: o.alpha ?? 0.32, gravity: o.gravity ?? 0.15, drag: o.drag ?? 3.6, curve: CURVES.dust, soft: { n: UP, d: -floorY }, softDist: 0.2,
     }));
   }
   /** Directional flash: long ray along `ax`, gone in `dur` real seconds; full size on its very first frame. */
@@ -180,6 +180,23 @@ export function createFx(ctx, duel) {
       // the molten seam opened: unmistakably hotter, on top of whatever struck it
       star(front, null, 0.34 + 0.3 * s, [5.5, 2.3, 0.5], 1, 0.08, 0.8);
       spark(front, N, Math.round(12 + 14 * s), { cone: 0.95, speed: [2.5, 9], life: [0.3, 0.85], width: 0.007, color: mul(EMBER, 13), end: mul(EMBER, 3), pre: 0.02, drag: 1.2 });
+    }
+  }
+
+  // ------------------------------------------------------------------ stone on stone: his blade, his hand and his feet on the paving, a thrown block that bursts
+  /** { position, normal, level 0..1, hot 0..1 (molten grit), chips (0: dust only) }. The dust is low, dark and gone within a second: it must never hang between the two. */
+  function rubble(e) {
+    readCam();
+    const k = clamp(e.level ?? 0.5, 0, 1), N = (e.normal || UP).clone().normalize(), at = e.position.clone().addScaledVector(N, 0.03), hot = e.hot ?? 0, chips = e.chips ?? 1;
+    if (chips) {
+      lights.quiet(() => stones.spawn(at, N, Math.round((5 + 9 * k) * chips), { size: [0.01, 0.03 + 0.05 * k], speed: [1.4, 3 + 3 * k], cone: 1.05, floor: floorY, spread: 0.08 + 0.1 * k, hot: 0.12 + 0.3 * hot, life: 1.4 }));
+      sparks.spawn(at, N, Math.round(4 + 14 * k * (0.4 + hot)), { cone: 1.2, speed: [1.5, 4 + 4 * k], life: [0.2, 0.55], width: 0.004, color: mul(EMBER, 8), end: mul(EMBER, 1.8), floor: floorY, pre: 0.012, drag: 1.6 });
+    }
+    // it is pushed out along the floor, not up
+    const n = Math.round(2 + 4 * k), turn = rng.float(0, 6.283);
+    for (let i = 0; i < n; i++) {
+      const g = turn + i / n * 6.283, out = V(Math.cos(g), 0, Math.sin(g)); out.addScaledVector(N, -out.dot(N)).normalize().addScaledVector(N, 0.28);
+      dust(at.clone().addScaledVector(out, 0.1), 1, out.normalize(), { albedo: [0.3, 0.28, 0.26], speed: [0.8, 1.6 + 1.6 * k], cone: 0.35, size0: [0.05, 0.09], size1: [0.24, 0.32 + 0.26 * k], life: [0.4, 0.65 + 0.35 * k], alpha: 0.3 });
     }
   }
 
@@ -496,7 +513,9 @@ export function createFx(ctx, duel) {
   on(DEV.HIT, hit); on(DEV.WALL, wall); on(DEV.PARRY, parry); on(DEV.DASH, dash); on(DEV.LANCE, lance);
 
   const api = {
-    clear, KIND, MARK, cutDir, trail, lights, sparks, last,
+    clear, KIND, MARK, cutDir, trail, lights, sparks, last, rubble,
+    /** dust(at, count, direction, { speed, size0, size1, life, alpha, albedo, cone, gravity, drag }): lit by the hall, never by a flash beside it. */
+    dust: (...x) => { readCam(); dust(...x); },
     get batches() { return { world, vm }; }, get marks() { return marks; }, get stones() { return stones; }, pops, bolts, spears,
     boot() {
       core = ctx.vfx._debug.core; VF = ctx.vfx._debug.fx;

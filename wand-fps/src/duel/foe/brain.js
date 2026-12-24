@@ -72,8 +72,15 @@ export function createBrain(ctx, duel, B) {
     warded() { S.rest = Math.max(0.05, S.rest - FOE.ward.answer); if (S.rest < 0.4) S.next = S.hist[S.hist.length - 1] === 'combo' && S.hist[S.hist.length - 2] === 'combo' ? 'dash' : 'combo'; S.crowd = 0; },
     /** Behind his raised blade he has waited long enough: he answers out of the guard. */
     answer() {
-      if (S.rest > 0 || (duel.lastOpts && duel.lastOpts.foe === 'idle')) return false;
-      const p = P(), e = B.e, d = Math.hypot(p.position.x - e.position.x, p.position.z - e.position.z), N = S.next && ATTACKS[S.next];
+      if (S.rest > 0) return false;
+      return this.strike();
+    },
+    /** The next attack straight out of whatever pose he is in, if he faces the player. */
+    strike(turned = 9) {
+      if (S.rest > 30) return false;                 // told to stand still (tests, clips)
+      if (!duel.foeAwake || (duel.lastOpts && duel.lastOpts.foe === 'idle')) return false;
+      const p = P(), e = B.e, dx = p.position.x - e.position.x, dz = p.position.z - e.position.z, d = Math.hypot(dx, dz), N = S.next && ATTACKS[S.next];
+      if (!p.alive || Math.abs(wrapA(Math.atan2(-dx, -dz) - e.yaw)) > turned) return false;
       B.begin(N && d >= N.range[0] && d <= N.range[1] ? S.next : choose(d, false) || 'combo');
       return true;
     },
@@ -117,14 +124,17 @@ export function createBrain(ctx, duel, B) {
         else {
           const N = S.next && ATTACKS[S.next], fits = N && d >= N.range[0] && d <= N.range[1];
           // give himself a moment to reach the ground his plan needs; then take whatever fits
-          const id = fits || (S.rest > -0.35 && !late) ? (fits ? S.next : null) : choose(d, off);
+          const id = fits || (S.rest > -0.35 && !late) ? (fits ? S.next : null) : choose(d, off) || (late && d > 2.6 ? 'dash' : null);       // chased at arm's length with two strings behind him: a short dash, not one more spring back
           if (id) { B.begin(id); return; }
           // at arm's length with two strings behind him: break away, then come back with something else
-          if (S.rest < -0.35 && d < 5) leap(e, ux, uz);
+          if ((S.rest < -0.35 || late) && d < 5) leap(e, ux, uz);
         }
       }
       // the plan needs distance and there is ground behind him: one spring instead of a long retreat
       if (!late && S.hop <= 0 && S.next && S.next !== 'combo' && d < S.want - 2.5 && S.hopT > 1.6 && S.rest < 0.9 && faced && A.room(e.position, -ux, -uz) > 2.5) leap(e, ux, uz);
+      // two strings are spent and the player stays on him: he makes his distance now, not when the wait is over
+      const spent = S.hist.length > 1 && S.hist[S.hist.length - 1] === 'combo' && S.hist[S.hist.length - 2] === 'combo';
+      if (spent && S.hop <= 0 && d < 4.6 && S.hopT > 1.2 && S.quiet > 0.7) leap(e, ux, uz);
       // crowded: no room for the blade. He does not shuffle, he springs back and comes again
       if (!late && S.hop <= 0 && S.crowd > 0.3 && S.hopT > 1.6) leap(e, ux, uz);
       // ---- legs

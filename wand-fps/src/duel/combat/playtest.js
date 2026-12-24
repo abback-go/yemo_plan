@@ -13,8 +13,8 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const deg = 180 / Math.PI, f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
 const FLOOR = 0.6, CX = 0, CZ = -64;
 
-/** One scenario from a generator body(ctx, k, checks). k: tap/hold/look for the coming tick, on(event), helpers. */
-function play(name, desc, maxTicks, start, body) {
+/** (also used by ../bot/playtest.js) One scenario from a generator body(ctx, k, checks). k: tap/hold/look for the coming tick, on(event), helpers. */
+export function play(name, desc, maxTicks, start, body) {
   let gen, done, checks, io, keys;
   return {
     name, desc, maxTicks,
@@ -60,8 +60,8 @@ function play(name, desc, maxTicks, start, body) {
     assert() { if (!done) checks.push(ok('시나리오가 끝까지 돌았다', false, `${maxTicks}틱 초과`)); return checks; },
   };
 }
-const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
-const sandbag = (z = CZ) => ({ foeAt: { position: V(CX, FLOOR, z), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, z + 6), yaw: 0 } });
+export const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
+export const sandbag = (z = CZ) => ({ foeAt: { position: V(CX, FLOOR, z), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, z + 6), yaw: 0 } });
 
 export default [
   play('duel_time_to_hit', '누른 틱부터 적중까지: 거리 1.4~3.6 m, 좌우로 벗어난 조준, 세 타 모두, 달리면서', 9000, sandbag(), function* (ctx, k, out) {
@@ -291,7 +291,7 @@ export default [
       for (let u = 0.18; u <= 0.8001; u += 0.01) best = Math.min(best, seg(F.blade, F.tip, V().lerpVectors(A.base, A.tip, u)));
       met.push({ own: seg(A.base, A.tip, p.position), src: p.source, attack: p.attack, gap, best });
     });
-    const RANGE = { combo: 3.4, dash: 7, shards: 12, beam: 12 }, first = {};       // dash: from 9~10 m he stops 1.9 m short and cuts air (reported to foe)
+    const RANGE = { combo: 3.4, dash: 9.5, shards: 12, beam: 12 }, first = {};
     const begin = function* (id) {
       d.start({ ready: 99, foeAt: { position: V(CX, FLOOR, CZ - 8), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, CZ - 8 + RANGE[id]), yaw: 0 } });
       yield* wait(4); d.combat.refresh(); P.health = P.maxHealth; hits.length = taken.length = 0; d.foe.force(id);
