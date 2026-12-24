@@ -17,7 +17,7 @@
 //
 // duel.act beside the contract (DUEL.md §6): variant 'lunge' | 'riposte' (thrust out of a dash / a perfect
 // parry), 'pass' | 'charge' (dash), side (dash: +1 he goes by on the right, -1 on the left, 0 nobody) and
-// cutT (dash: action time at which the blade reaches him), ranged (sword-light instead of the blade), hitT (action time of the contact), name + auto
+// cutT (dash: action time at which the blade reaches him), ranged (sword-light instead of the blade), hitT (action time of the contact), name
 // (flourish), perfect (parry_hit), total (when an action has its own length), strain (tether writes it), fatal (the last blow).
 import * as THREE from 'three';
 import { EV } from '../../engine/events.js';
@@ -53,7 +53,7 @@ export function createCombat(ctx, duel) {
 
   const fresh = () => ({
     combo: 0, comboT: 99,                    // next step of the dance, action seconds since the last one was over
-    dashReady: 0, dashEnd: NEVER, lunged: true, grazed: false, dashMode: 'free',   // real ticks
+    dashReady: 0, dashEnd: NEVER, lunged: true, grazed: false, dashMode: 'free', rush: 1,   // real ticks; rush: length of the running dash / a full one
     parryPress: NEVER, freshPress: true, full01: true, guard: 0,   // full01: the running guard has its perfect window
     volleyUntil: NEVER, volleyPerfect: false, riposteUntil: NEVER,
     slowDash: true, slowAir: false,          // slow motion already spent on this dash / this jump
@@ -79,7 +79,7 @@ export function createCombat(ctx, duel) {
     }
     if (prev === 'tether') letGo();
     act.id = id; act.def = def; act.serial++; act.t = 0; act.phase = id === 'idle' ? 'idle' : def.windup > 0 ? 'windup' : 'active';
-    act.hitDone = false; act.hitT = -1; act.queued = null; act.dir = null; act.name = null; act.auto = false;
+    act.hitDone = false; act.hitT = -1; act.queued = null; act.dir = null; act.name = null;
     act.variant = null; act.ranged = false; act.perfect = false; act.total = undefined; act.strain = 0; act.fatal = false; act.side = 0; act.cutT = -1;
     S.walled = S.closed = false;
     if (id !== 'lance_aim' && id !== 'lance_fire') act.charge = 0;
@@ -124,7 +124,7 @@ export function createCombat(ctx, duel) {
     body.stopGlide();
     if (clock.slowing) clock.cancelSlow();                          // a dash is never slow
     S.dashReady = T.tick + Math.round(def.cooldown * HZ);
-    S.dashEnd = T.tick; S.lunged = false; S.slowDash = false; S.grazed = false; S.dashMode = plan.mode;
+    S.dashEnd = T.tick; S.lunged = false; S.slowDash = false; S.grazed = false; S.dashMode = plan.mode; S.rush = Math.min(1, time / def.time);
     const pass = plan.mode !== 'free';
     begin('dash', { dir: plan.dir.clone(), variant: pass ? plan.mode : null, side: plan.side, cutT: pass ? time * clamp((plan.along - def.cutAhead) / plan.distance, 0.12, 1) : -1 });
     const to = from.clone().addScaledVector(plan.dir, plan.distance);
@@ -171,12 +171,12 @@ export function createCombat(ctx, duel) {
     return d <= def.range && to.angleTo(ray.direction) <= wide && ctx.physics.lineOfSight(ray.origin, e.getAimPoint(V())) ? e : null;
   }
 
-  function startFlourish(auto = null) {
+  /** The key's own flourishes. Those that grow out of an attack by themselves are motion's (motion/links.js), not actions. */
+  function startFlourish(pick = null) {
     input.consume('d_flourish');
-    const M = duel.motion, names = M.FLOURISHES || ['wrist'];
-    const name = auto ? auto.name : names[S.flourishI++ % names.length];
-    begin('flourish', { name, auto: !!auto, total: auto ? auto.total : M.FLOURISH_TIME && M.FLOURISH_TIME[name] });
-    emit(DEV.FLOURISH, { name, serial: act.serial, auto: !!auto });
+    const M = duel.motion, names = M.FLOURISHES || ['wrist'], name = pick || names[S.flourishI++ % names.length];
+    begin('flourish', { name, total: M.FLOURISH_TIME && M.FLOURISH_TIME[name] });
+    emit(DEV.FLOURISH, { name, serial: act.serial, auto: false });
   }
 
   // ------------------------------------------------------------------ blows given
@@ -298,15 +298,8 @@ export function createCombat(ctx, duel) {
     else if (act.id === 'tether') { runTether(was, t, dtA); return; }
     else if (act.id !== 'idle') act.phase = t < (act.id === 'parry' ? S.guard : def.next || 0) ? 'active' : 'recover';
     if (act.id === 'idle' || act.fatal) return;
-    if (t >= (act.total !== undefined ? act.total : def.total)) finish();
+    if (t >= (act.total !== undefined ? act.total : def.total)) idle();
   }
-  /** An action ran out with nothing following: maybe a short link flourish (motion names it), else idle. */
-  function finish() {
-    const L = duel.motion.LINKS, calm = !input.held('d_attack') && !input.held('d_aim') && duel.state !== 'won';
-    const link = L && calm && (act.id !== 'parry_hit' || act.perfect) ? L[act.id] : null;
-    if (link) startFlourish(link); else idle();
-  }
-
   // ------------------------------------------------------------------ input
   const deny = (action, ready) => emit(EXTRA.DENY, { action, left: Math.max(0, secs(ready - T.tick)) });
 
@@ -327,9 +320,9 @@ export function createCombat(ctx, duel) {
       return;
     }
     const free = FREE.has(act.id), def = act.def;
-    const next = act.perfect ? def.nextPerfect : def.next;
+    const k = act.id === 'dash' ? S.rush : 1, next = (act.perfect ? def.nextPerfect : def.next) * k;        // a short charge is over sooner
     const now = free || act.t >= next - EPS;                                                    // a fresh press may start
-    const still = free || act.t >= (def.heldNext !== undefined ? def.heldNext : next) - EPS;    // a key held since before may
+    const still = free || act.t >= (def.heldNext !== undefined ? def.heldNext * k : next) - EPS;    // a key held since before may
     if (act.id !== 'lance_aim' && input.held('d_aim') && (input.buffered('d_aim') ? now : still)) { startAim(); return; }
     if (now) {
       const want = input.latest(act.id === 'lance_aim' ? ['d_tether'] : ['d_attack', 'd_tether', 'd_flourish']);
@@ -420,7 +413,7 @@ export function createCombat(ctx, duel) {
     stop() { shots.clear(); if (ctx.input.sensitivity === sens.wrote) ctx.input.sensitivity = sens.base; },
     reset() {
       S = fresh(); body.reset(); shots.clear();
-      Object.assign(act, { aim01: 0, charge: 0, perfect: false, side: 0, cutT: -1, strain: 0, variant: null, ranged: false, total: undefined, fatal: false, hitT: -1, auto: false, name: null });
+      Object.assign(act, { aim01: 0, charge: 0, perfect: false, side: 0, cutT: -1, strain: 0, variant: null, ranged: false, total: undefined, fatal: false, hitT: -1, name: null });
       if (sens.wrote >= 0) sensitivity();
     },
     /** Everything recharged (playtests, bot). */
@@ -428,7 +421,7 @@ export function createCombat(ctx, duel) {
     /** Start an action from code (shots, playtests, bot): the same as the key at a moment when it is allowed. */
     force(id, opts = {}) {
       if (id === 'dash') { S.dashReady = 0; startDash(); } else if (id === 'parry') startParry();
-      else if (id === 'tether') startTether(); else if (id === 'flourish') startFlourish(opts.name ? { name: opts.name, total: opts.total } : null);
+      else if (id === 'tether') startTether(); else if (id === 'flourish') startFlourish(opts.name);
       else if (id === 'lance_fire') { act.charge = opts.charge || 0; fireLance(); }
       else if (ATTACKS.has(id)) { S.combo = COMBO.indexOf(id); S.comboT = 0; S.riposteUntil = NEVER; S.lunged = true; startAttack(); } else begin(id, opts);
     },
