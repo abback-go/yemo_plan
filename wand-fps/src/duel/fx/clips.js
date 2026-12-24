@@ -22,6 +22,12 @@ export default [
     setup(ctx) { ctx.player.teleport(V(-6.6, 0.6, -56), Math.PI * 0.36, 0.0); }, script: keys([[61, 'd_attack'], [82, 'd_attack'], [103, 'd_attack']]), ms: 800 },
   { name: 'fx_parry', desc: '이펙트: 쳐내기(보통)', dist: 2.4, script: keys([[61, 'd_parry'], [79, (c) => blow(c)]]), ms: 500 },
   { name: 'fx_parry_perfect', desc: '이펙트: 정확한 쳐내기', dist: 2.4, script: keys([[61, 'd_parry'], [67, (c) => blow(c)]]), ms: 700 },
+  { name: 'fx_floor', desc: '이펙트: 바닥을 벰, 찌름', foe: false, setup(ctx) { ctx.player.teleport(V(1.4, 0.6, -56), 0.4, -0.75); }, script: keys([[61, 'd_attack'], [82, 'd_attack'], [103, 'd_attack']]), ms: 800 },
+  { name: 'fx_shard_return', desc: '이펙트: 날아온 파편을 쳐서 돌려보냄', dist: 11, pressTick: 61, script(t, s, ctx) {
+      const P = ctx.player, e = ctx.duel.foe.enemy;
+      if (t === 40) { const o = e.position.clone().add(V(0, 1.5, 0)); ctx.spells.cast({ kind: 'sentinel_shard', origin: o, direction: P.eye.clone().sub(o).normalize(), team: 'enemy', owner: e, target: P }); }
+      for (const p of ctx.spells.projectiles) if (p.team === 'enemy' && t % 12 === 0 && p.position.distanceTo(P.eye) < p.velocity.length() * 0.13) s.tap('d_parry');
+    }, ms: 1200 },
   { name: 'fx_dash', desc: '이펙트: 순보 앞으로', dist: 14, script(t, s) { s.hold('forward', t >= 50 && t < 90); if (t === 61) s.tap('d_dash'); }, ms: 450 },
   { name: 'fx_dash_side', desc: '이펙트: 순보 옆으로(지나온 자취)', dist: 8, script(t, s) { s.hold('right', t >= 60 && t < 90); if (t === 61) s.tap('d_dash'); }, ms: 450 },
   { name: 'fx_lance_quick', desc: '이펙트: 별창 즉발', dist: 12, pressTick: 100, script(t, s) { s.hold('d_aim', t >= 61 && t < 150); if (t === 100) s.tap('d_attack'); }, ms: 900 },

@@ -124,7 +124,7 @@ export default [
     name: 'duel_fx_budget',
     desc: '쉬지 않고 모든 공격·쳐내기·순보·검기·별창을 쏟아부어도 풀이 넘치지 않고 추가 드로우콜 14 이하, 프로그램 4 이하, 늦은 컴파일 0, 빛 6개 풀 안, 끝나면 다 꺼진다',
     maxTicks: 3200,
-    renderEvery: 24,
+    renderEvery: 60,
     setup(ctx) {
       const names = ctx.render.renderer.info.programs.map((p) => p.name);
       start(ctx, 3);

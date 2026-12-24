@@ -181,6 +181,8 @@ export function createFx(ctx, duel) {
   }
 
   // ------------------------------------------------------------------ parry
+  /** The sight ring while aiming: on the view axis, z ahead of the eye, inner radius r. */
+  const ring = () => ({ z: (arms.AIM && arms.AIM.eyeToRing) || 0.44, r: (arms.BLADE && arms.BLADE.scopeRadius) || 0.034 });
   const CROSS = 0.27;
   const viewPoint = (v, out) => out.copy(v).applyMatrix4(vmCam.matrixWorld);
   const crossV = V(), crossW = V();
@@ -269,8 +271,8 @@ export function createFx(ctx, duel) {
       pop(0.24 + t0, (u, age) => { const x = clamp((age - t0) / 0.24, 0, 1); if (age < t0) return; const g = 1 - (1 - x) * (1 - x) * (1 - x), r = 0.16 + r1 * g; world.flat(at, X, Y, r, KIND.RING, mul(tint, 2.1 + 1.0 * c), (1 - x) * flash(), x, s, 0.05); });
     }
     // ---- muzzle: light through the sight ring
-    const ringAt = () => crossW.set(0, 0, -0.44).applyMatrix4(vmCam.matrixWorld);
-    const rr = ((arms.BLADE && arms.BLADE.scopeRadius) || 0.034) * 1.15;
+    const ringAt = () => crossW.set(0, 0, -ring().z).applyMatrix4(vmCam.matrixWorld);
+    const rr = ring().r * 1.15;
     pop(0.075, (u) => { vm.bill(ringAt(), rr * (1.15 + 1.1 * u), rr * (1.15 + 1.1 * u), 0, KIND.RING, mul(hot, 1.7 + 0.8 * c), (1 - u) * (1 - u) * flash(), 0.15 + 0.5 * u, seed); }, { vm: true });
     star(() => viewPoint(arms.anchorsView.tip, crossW), 0.6, 0.05 + 0.06 * c, mul(hot, 3), 1, 0.05, 1, null, 'vm');
     // ---- the trail that stays in the air and breaks into motes
@@ -393,14 +395,14 @@ export function createFx(ctx, duel) {
       const s = spears[i], u = (t - s.t0) / s.life;
       if (u >= 1) { spears.splice(i, 1); continue; }
       const x = clamp(u, 0, 1), k = (0.55 + 0.75 * s.c) * Math.pow(1 - x, 1.3) * flash();
-      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, width: (s.w * 2 + 0.05 * Math.sqrt(x)) * 1.6, color: mul(DRAWN.lance, 2.6), strength: (j) => k * smooth(0.6, 3.2, s.pts[j].distanceTo(eye)), p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
+      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, width: (s.w * 2 + 0.16 * Math.sqrt(x)) * 1.6, color: mul(DRAWN.lance, 2.6), strength: (j) => k * smooth(0.6, 3.2, s.pts[j].distanceTo(eye)), p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
     }
   }
   /** Threads of light drawn into the sight ring while the lance charges: outside the ring, so the target stays clear. */
   function drawCharge(rt) {
     const a = act.aim01, c = act.id === 'lance_aim' ? act.charge : 0;
     if (c <= 0.01 || a < 0.6) return;
-    const r0 = ((arms.BLADE && arms.BLADE.scopeRadius) || 0.034), z = -0.44, col = mul(mixc(DRAWN.lance, WHITE, 0.25), 2.6), n = 8 + Math.round(16 * c);
+    const r0 = ring().r, z = -ring().z, col = mul(mixc(DRAWN.lance, WHITE, 0.25), 2.6), n = 8 + Math.round(16 * c);
     for (let i = 0; i < n; i++) {
       const ph = (rt * (2.2 + 1.6 * c) + i * 0.618) % 1, th = (i * 2.39996 + Math.floor(rt * (2.2 + 1.6 * c) + i * 0.618) * 1.7) % 6.283;
       const e = 1 - ph * ph, r1 = r0 * 1.25 + r0 * 2.6 * e, r2 = r1 + r0 * (0.35 + 0.8 * ph);
