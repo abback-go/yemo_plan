@@ -284,6 +284,12 @@ export default [
 
   play('duel_parry_live', '파수병의 진짜 공격마다 누르는 틱을 하나씩 옮겨 쳐내기 창을 잰다. 연속 막기, 파편 묶음, 광선, 순보로 피하기', 24000, sandbag(), function* (ctx, k, out) {
     const d = ctx.duel, P = ctx.player, hits = k.on(DEV.HIT), taken = k.on(DEV.PLAYER_HIT), res = {}, bad = [];
+    const met = [], seg = (a, z, q) => { const o = V().subVectors(z, a), u = Math.max(0, Math.min(1, V().subVectors(q, a).dot(o) / o.dot(o))); return a.clone().addScaledVector(o, u).distanceTo(q); };
+    ctx.events.on(DEV.PARRY, (p) => {                                                            // own: meeting point to the blade, gap: to his; best: the smallest gap anywhere on the blade
+      const A = d.arms.anchors, F = d.foe.anchors, gap = p.source === 'melee' ? seg(F.blade, F.tip, p.position) : 0; let best = 9;
+      for (let u = 0.18; u <= 0.8001; u += 0.01) best = Math.min(best, seg(F.blade, F.tip, V().lerpVectors(A.base, A.tip, u)));
+      met.push({ own: seg(A.base, A.tip, p.position), src: p.source, attack: p.attack, gap, best });
+    });
     const RANGE = { combo: 3.4, dash: 7, shards: 12, beam: 12 }, first = {};       // dash: from 9~10 m he stops 1.9 m short and cuts air (reported to foe)
     const begin = function* (id) {
       d.start({ ready: 99, foeAt: { position: V(CX, FLOOR, CZ - 8), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, CZ - 8 + RANGE[id]), yaw: 0 } });
@@ -314,8 +320,9 @@ export default [
     for (let i = 0; i < 240; i++) { if (ctx.time.tick - T1 === first.combo - 6) k.tap('d_parry'); yield; }
     brokeOff = offers().length === 1 && offers()[0].result === 'perfect'; const poise = d.foe.poise;
     // a volley of three stones with one press
-    yield* begin('shards'); const T2 = ctx.time.tick;
+    const melee = met.slice(); yield* begin('shards'); met.length = 0; const T2 = ctx.time.tick;
     for (let i = 0; i < 330; i++) { if (ctx.time.tick - T2 === first.shards - 5) k.tap('d_parry'); yield; }
+    const steel = met.slice();
     const volley = offers().map((o) => o.result), back = hits.filter((h) => h.id === 'shard_return').length;
     // the beam cannot be parried
     yield* begin('beam'); for (let i = 0; i < 330; i++) { if (i % 40 === 0) k.tap('d_parry'); yield; } const beam = offers().map((o) => o.result);
@@ -335,6 +342,7 @@ export default [
       ok('3연격을 타마다 막으면 피해 없음', string.join() === 'parry,parry,parry' && lost === 0, `${string.join(' ')}, 피해 ${lost}, 닿는 틱 ${lands.join(' ')}`),
       ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= 65, `체간 ${poise.toFixed(0)}`),
       ok('파편 묶음은 한 번 눌러 모두 되돌린다', volley.join() === 'perfect,perfect,perfect' && back === 3, `${volley.join(' ')}, 되돌려 맞힘 ${back}`),
+ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄다', melee.length > 20 && [...melee, ...steel].every((m) => m.own <= 0.01) && melee.every((m) => m.src !== 'melee' || m.gap <= m.best + 0.01), ['combo', 'dash'].map((id) => `${id}: 두 날의 축 사이 ${f2(Math.min(...melee.filter((m) => m.attack === id).map((m) => m.gap)))}~${f2(Math.max(...melee.filter((m) => m.attack === id).map((m) => m.gap)))} m`).join(', ')),
       ok('광선은 쳐내지 못한다', beam.length >= 4 && beam.every((r) => r === 'hit'), beam.join(' ')),
       ok('닿기 직전의 순보는 어느 쪽으로든 피해 없이 빠져나간다', Object.values(dodge).every((x) => x.hurt === 0 && x.near >= 1.15), JSON.stringify(dodge)),
     );
