@@ -30,6 +30,8 @@ const PREBAKE = [
 ];
 // duel boots: the duel's own sounds first, then what its hall and legs need; wands and other enemies are never heard there
 const PREBAKE_DUEL = [
+  // what can be heard in the first second of a fight: the loading screen waits for these
+  ['duel_slash1', 'duel_dash', 'duel_guard', 'duel_ring_open', 'duel_slash2', 'duel_thrust', 'duel_crescent', 'duel_hit', 'duel_hit_heavy', 'duel_hit_thrust', 'duel_hit_light', 'duel_tether_cast', 'duel_charge', 'duel_quickshot', 'duel_quick_hit', 'duel_foe_flinch', 'duel_foe_step', 'fs_stone_walk'],
   Object.keys(SOUNDS).filter((n) => n.startsWith('duel_')),
   ['fs_stone_walk', 'fs_stone_sprint', 'mus_combat', 'mus_bed', 'mv_jump', 'mv_land_soft', 'mv_land_hard', 'mv_slide', 'pl_heartbeat', 'pl_death', 'mus_fail', 'amb_library', 'amb_torch'],
 ];
@@ -91,18 +93,27 @@ export default function createAudio(ctx) {
 
   director.occluded = occluded;
 
+  /** Resolves when the first group is there. */
   function startPrebake() {
-    if (!cache || !ctx.flags.audio) return;
+    if (!cache || !ctx.flags.audio) return null;
     // pass 1: one variation of everything (priority groups first); pass 2: the rest
-    const seen = new Set();
+    const seen = new Set(), first = [], pass1 = [];
     let prio = -1;
     for (const group of ctx.duelBoot ? PREBAKE_DUEL : PREBAKE) {
       const names = (group || listSounds()).filter((n) => !seen.has(n) && SOUNDS[n] && (ctx.duelBoot || !n.startsWith('duel_')));
       names.forEach((n) => seen.add(n));
-      for (const n of names) for (let v = 0; v < (SOUNDS[n].early || 1); v++) cache.bake(n, v, prio).catch(() => {});
+      for (const n of names) for (let v = 0; v < (SOUNDS[n].early || 1); v++) { const b = cache.bake(n, v, prio).catch(() => {}); pass1.push(b); if (prio === -1) first.push(b); }
       prio--;
     }
     for (const n of seen) for (let v = 1; v < (SOUNDS[n].vars || 1); v++) cache.bake(n, v, prio).catch(() => {});
+    if (!ctx.duelBoot) return null;
+    // many side by side while the screen is still loading, a few on the title, one from then on
+    let ready = false, whole = false;
+    const lanes = () => cache.setLanes(!ready ? 6 : whole ? 1 : 3);
+    lanes();
+    ctx.events.once(ctx.EV.GAME_READY, () => { ready = true; lanes(); });
+    Promise.all(pass1).then(() => { whole = true; lanes(); });
+    return Promise.all(first);
   }
 
   function updateListener() {
@@ -169,8 +180,12 @@ export default function createAudio(ctx) {
     },
 
     start() {
-      if (live && ctx.duelBoot) { startPrebake(); irBufferFor('hall', OFFLINE_RATE); }        // behind the loading screen
-      else if (live) ctx.events.once(ctx.EV.GAME_READY, () => setTimeout(startPrebake, 50));
+      if (live && ctx.duelBoot) {        // behind the loading screen, which waits (3 s at most) for the first group
+        const first = startPrebake();
+        irBufferFor('hall', OFFLINE_RATE);
+        return Promise.race([first, new Promise((r) => setTimeout(r, 3000))]);
+      }
+      if (live) ctx.events.once(ctx.EV.GAME_READY, () => setTimeout(startPrebake, 50));
     },
     update() { director.update(); },
     preRender() {
