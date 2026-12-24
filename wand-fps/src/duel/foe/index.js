@@ -1,72 +1,290 @@
-// OWNER: duel/foe (stub by core, to be replaced). The sentinel duelist: a body from
-// ctx.ai.spawn('sentinel') driven by an injected controller instead of the campaign brain.
-// This version walks up to the player, faces him, takes damage and falls. It never attacks.
+// OWNER: duel/foe. The stone sentinel as a duellist (DUEL.md §8): the contract with the rest of the
+// duel, and the glue between his parts.
 //
-// Controller contract (ai/index.js): e.ctrl = { tick(e, dt), damage(e, amount, info) -> { applied, killed },
-// settle?(e, steps) }: settle poses the body once at spawn (without it the campaign animator does).
-// dt is action time (slow and hit-stop included). info from combat carries, besides the
-// usual fields: poise, strength (0..1), normal; set info.weak = true when a weak spot was struck.
+//   model.js  body, blade, bones      skin.js    light in the stone       pose.js / anims.js  poses
+//   feet.js   planted steps           skeleton.js pose -> bones           body.js  travel, actions, flinches
+//   attacks.js  timelines, blows      shards.js / beam.js                 brain.js  what he wants
+//
+// Contract (ai/index.js, core): e.ctrl = { tick, damage, settle }. info from combat carries poise,
+// strength 0..1, normal; info.weak is set to true when the weak spot was struck (stage 2).
+//
+// For other modules:
+//   enemy, poise, maxPoise, attack (id | null), parried(p), FOE, ATTACKS
+//   anchors       { tip, blade (its root), handL, handR, head, visor, chest, core } world Vector3, fresh every tick
+//   bodyVolumes() capsules / ellipses per bone in world space, see volumes()
+//   surface(name, u, angle, lift, out)   point on the real stone of a volume: u 0 .. 1 along it
+//   force(id)     start an attack now (clips, playtests); react(kind, dir)   recoil | reel | stagger
+//   DEV.FOE has two more phases, 'grab' (hand into the floor) and 'impact' (blade or stone meets
+//   something: { surface, direction, index }), and more fields: index, offscreen, bearing (rad,
+//   + = to the player's right), cut (attack broken off)
 import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { FOE_START } from '../arena/boot.js';
-import { locomote } from '../../ai/brain.js';
-import { animateHumanoid, hitReact } from '../../ai/anim.js';
+import { clamp } from '../../ai/kit/rig.js';
+import { FOE, ATTACKS, ATTACK_IDS } from './tuning.js';
+import { refit, buildFoeModel, BLADE } from './model.js';
+import { createSkin } from './skin.js';
+import { createBody } from './body.js';
+import { createBeam } from './beam.js';
+import { createShards } from './shards.js';
+import { createAttacks } from './attacks.js';
+import { createBrain } from './brain.js';
 
+export { FOE };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const FOE = { health: 1500, poise: 100, poiseRegen: 12, poiseDelay: 2, approach: 5.5, near: 2.6, turn: 6 };
+
+/** Volumes for the tether: [name, bone, radii x / z, part]. y extent and true surface come from the model's profile. */
+const VOLUMES = [
+  ['chest', 'chest', 'trunk'], ['spine', 'spine', 'trunk'], ['hips', 'hips', 'trunk'], ['head', 'head', 'head'],
+  ['upperarm_l', 'upperarm_l', 'arm'], ['forearm_l', 'forearm_l', 'arm'], ['upperarm_r', 'upperarm_r', 'arm'], ['forearm_r', 'forearm_r', 'arm'],
+  ['thigh_l', 'thigh_l', 'leg'], ['shin_l', 'shin_l', 'leg'], ['thigh_r', 'thigh_r', 'leg'], ['shin_r', 'shin_r', 'leg'],
+];
 
 export function createFoe(ctx, duel) {
-  const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null };
-  let S = null, poiseT = 0;
-  const partMul = { head: 1.5, limb: 0.85 };
+  const rng = ctx.rng('duel:foe');
+  const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null, FOE, ATTACKS, stats: null };
+  const skins = new Map();                       // body instance -> skin
+  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null;
+  const anchors = api.anchors = { tip: V(), blade: V(), handL: V(), handR: V(), head: V(), visor: V(), chest: V(), core: V() };
+  const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0 });
 
+  function emit(phase, extra = {}) {
+    const e = api.enemy, p = ctx.player;
+    const pos = extra.position || (e ? e.getAimPoint(V()) : V());
+    const f = p.forward(V()).setY(0).normalize(), d = V().subVectors(pos, p.position).setY(0).normalize();
+    const bearing = Math.atan2(d.x * -f.z + d.z * f.x, d.dot(f));
+    ctx.events.emit(DEV.FOE, { attack: null, duration: 0, level: 0, ...extra, phase, position: pos.clone ? pos.clone() : pos, bearing, offscreen: Math.abs(bearing) > 0.78 });
+  }
+
+  /** One blow for combat to judge. Returns 'perfect' | 'parry' | 'dodge' | 'hit' | 'none'. */
+  function offer(blow) {
+    const C = duel.combat, b = { attacker: api.enemy, ...blow, damage: blow.amount };
+    const r = C.incoming ? C.incoming(b) : null, result = r ? r.result : C.receive(b);
+    api.stats.offers.push({ tick: ctx.time.tick, attack: b.attack, index: b.index, result, position: b.position.clone(), t: B.body.act ? B.body.act.t : 0 });
+    if (result === 'parry' && b.source === 'melee') B.body.clank(0.9);          // the string goes on, but the stone feels it
+    return result;
+  }
+
+  const flat = (d) => { const v = (d ? d.clone() : V(0, 0, 1)).setY(0); return v.lengthSq() < 1e-6 ? V(Math.sin(api.enemy.yaw), 0, Math.cos(api.enemy.yaw)) : v.normalize(); };
+
+  // ------------------------------------------------------------------ the controller
   const ctrl = {
+    settle(e) { attach(e); B.body.tick(1 / 120); B.body.tick(1 / 120); read(true); },
     tick(e, dt) {
-      const p = ctx.player, d = V().subVectors(p.position, e.position).setY(0), dist = d.length();
-      poiseT += dt;
-      if (poiseT > FOE.poiseDelay) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
-      e.faceYaw = Math.atan2(-d.x, -d.z);
-      const go = duel.foeAwake && p.alive && dist > FOE.near;
-      e.wantDir = dist > 1e-3 ? d.multiplyScalar(1 / dist) : null;
-      e.moveSpeed = go ? FOE.approach * Math.min(1, (dist - FOE.near) / 0.8 + 0.15) : 0;
-      if (dt > 0) locomote(S, e, dt);
-      const A = e.anim;
-      A.aimW = 0; A.aim = 0;
-      A.lookTarget = p.getAimPoint(V());
-      animateHumanoid(ctx, e, dt);
+      if (!B || B.e !== e) return;
+      const { body, attacks, brain } = B, p = ctx.player;
+      poiseT += dt; armourT = Math.max(0, armourT - dt); openT = Math.max(0, openT - dt);
+      if (!dying && poiseT > FOE.poiseDelay && api.poise < FOE.poise) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
+      if (!dying) {
+        const d = V().subVectors(p.position, e.position);
+        brain.clock(dt);
+        if (!body.act) brain.tick(dt); else if (attacks.id !== 'beam') body.state.face = Math.atan2(-d.x, -d.z);
+      }
+      if (B.lookAt) body.look.copy(B.lookAt); else p.getAimPoint(body.look).setY(p.eye.y - 0.1);
+      body.tick(dt);
+      read(false);
+      B.shards.tick(dt, B.handAbove, e);
+      B.shards.pose(e.rig, e.object3d);
+      attacks.tick(dt);
+      beam.tick(dt);
+      e.shared.aiGlowCh.value.x = dying ? 1.6 : B.visor || 1;
+      e.shared.aiGlowCh.value.y = e.shared.aiGlowCh.value.x;
+      api.attack = attacks.id;
+      volumes();
     },
     damage(e, amount, info = {}) {
-      if (!e.alive || amount <= 0) return { applied: 0, killed: false };
-      const dmg = amount * (partMul[info.part] || 1), applied = Math.min(e.health, dmg);
+      if (!e.alive || amount <= 0 || dying || !B) return { applied: 0, killed: false };
+      const { body, attacks } = B, part = info.part || 'body', strength = clamp(info.strength === undefined ? amount / 120 : info.strength, 0.1, 1);
+      if (part === 'weak') info.weak = true;
+      const dmg = amount * (FOE.partMul[part] || 1), applied = Math.min(e.health, dmg), dir = flat(info.direction), at = info.position ? info.position.clone() : e.getAimPoint(V());
       e.health -= applied;
       api.poise = Math.max(0, api.poise - (info.poise || 0)); poiseT = 0;
-      e.shared.aiDissolve.value.w = Math.min(0.2, 0.05 + dmg / 900);         // a breath of light over the whole body, never a white-out
-      const dir = (info.direction ? info.direction.clone() : V(0, 0, 1)).setY(0).normalize();
-      if (e.health <= 0) { ctx.ai.kill(e, { ...info, amount: dmg, dir }); return { applied, killed: true }; }
-      hitReact(e, dir, info.part || 'body', dmg);
-      ctx.events.emit(DEV.FOE, { phase: 'flinch', attack: null, position: e.position.clone(), duration: 0.25, level: info.strength || 0 });
-      if (api.poise <= 0) { api.poise = FOE.poise; e.staggerT = e.staggerDur = 1.4; e.anim.staggerDir.copy(dir); ctx.events.emit(DEV.FOE, { phase: 'stagger', attack: null, position: e.position.clone(), duration: 1.4, level: 1 }); }
+      // tick 0: the stone opens where it was struck, the body gives way around that point
+      const w = crack(at, dir, strength);
+      body.flinch(w, dir, part, strength * (e.health <= 0 ? 1.4 : 1), info.kind);
+      if (e.health <= 0) { die(e, dmg, dir, at, strength, info); return { applied, killed: true }; }
+      emit('flinch', { attack: attacks.id, position: at, duration: 0.25, level: strength, direction: dir.clone(), part });
+      const kind = info.kind || '', heavy = kind === 'thrust' || (kind === 'lance_fire' && strength > 0.95);
+      if (api.poise <= 0) stagger(dir);
+      else if (heavy || (openT > 0 && strength >= 0.35)) driveBack(dir);
       return { applied, killed: false };
     },
   };
 
+  function driveBack(dir) {
+    const a = B.body.act, id = a && a.id;
+    // while the stone is already falling it falls; after one shove he is braced for a while
+    if (armourT > 0 || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
+    armourT = FOE.armour; openT = 0; api.stats.reels++;
+    if (B.attacks.id) api.stats.interrupts++;
+    B.attacks.react.reel(dir);
+    B.brain.wait(0.62);
+  }
+  function stagger(dir) {
+    api.poise = FOE.poise; api.stats.staggers++; openT = 0; armourT = FOE.stagger + 0.4;
+    if (B.attacks.id) api.stats.interrupts++;
+    B.attacks.react.stagger(dir);
+    B.brain.wait(FOE.stagger);
+    emit('stagger', { duration: FOE.stagger, level: 1 });
+  }
+  /** Bring the world point onto the shell and into the rest pose of the bone it belongs to, and light the cracks there. */
+  const _m = new THREE.Matrix4();
+  function crack(at, dir, strength) {
+    const e = api.enemy, rig = e.rig;
+    let best = null, bd = Infinity;
+    for (const v of VOL) {
+      const a = v.a, ab = V().subVectors(v.b, a), k = clamp(V().subVectors(at, a).dot(ab) / Math.max(1e-6, ab.lengthSq()), 0, 1), d = at.distanceTo(V().copy(a).addScaledVector(ab, k)) - v.rx;
+      if (d < bd) { bd = d; best = v; }
+    }
+    const bone = rig.b(best ? best.bone : 'chest'), rest = e.tpl.tpl.rest(bone.name);
+    const p = at.clone().applyMatrix4(_m.copy(bone.matrixWorld).invert());
+    // sword-light and spears report the centre of their own body: pull the point to the surface
+    if (best && bd > 0) { const y = clamp(p.y, best.y0, best.y1), r = Math.hypot(p.x, p.z) || 1, k = Math.min(1, best.rx / r); p.set(p.x * k, y, p.z * k); }
+    B.skin.hit(p.clone().add(rest), strength);
+    return at;
+  }
+
+  function die(e, dmg, dir, at, strength, info) {
+    dying = { dmg, dir, at, info };
+    e.dying = true; e.health = 0; api.poise = 0;
+    emit('death', { attack: null, position: at, duration: 0.6, level: 1, direction: dir.clone() });
+    B.attacks.react.collapse(dir, strength, () => {
+      const k = 1 + strength;
+      B.attacks.drop(); B.shards.clear(); B.shards.pose(e.rig, e.object3d);
+      e.velocity.copy(dir).multiplyScalar(1.1 * k);
+      e.tpl = killTemplate(e.tpl);
+      for (const m of e.inst.meshes) m.frustumCulled = false;
+      ctx.ai.kill(e, { ...info, amount: dmg, dir, position: at });
+      scatter(e, dir, at, k);
+      api.attack = null;
+    });
+  }
+  /** The blast follows the last blow: what was struck flies, what stood below falls where it stood. */
+  function scatter(e, dir, at, k) {
+    const rd = e.ragdoll;
+    if (!rd || !rd.particles) return;
+    const dt = 1 / 120, c = e.position;
+    for (const p of rd.particles) {
+      const near = Math.exp(-p.position.distanceToSquared(at) / 0.5), high = clamp((p.position.y - c.y) / 2, 0, 1);
+      p.prev.addScaledVector(dir, -dt * k * (0.5 + 3.2 * near + 1.1 * high));
+      p.prev.y -= dt * k * 1.4 * near;
+    }
+  }
+  /** ai/death.js finds the middle of a piece from its only child: hide the helper bones from it. */
+  let killTpl = null;
+  function killTemplate(tpl) {
+    if (killTpl) return killTpl;
+    const T = tpl.tpl, helper = /^(twist|pauld|shard|f\d|th_)/, parent = T.parent.map((p, i) => (helper.test(T.names[i]) || T.names[i] === 'blade0' ? -1 : p));
+    return (killTpl = { ...tpl, tpl: { names: T.names, index: T.index, abs: T.abs, local: T.local, parent } });
+  }
+
+  // ------------------------------------------------------------------ per-body setup
+  function attach(e) {
+    const skin = skins.get(e.inst);
+    dying = null; e.dying = false; api.enemy = e; poiseT = 0; armourT = 0; openT = 0; api.poise = FOE.poise; api.attack = null; api.stats = freshStats();
+    e.T = { ...e.T, turn: FOE.turn };
+    skin.reset();
+    const body = createBody(ctx, e, skin);
+    B = {
+      ctx, duel, e, body, skin, beam, rng, emit, offer, lookAt: null, visor: null, tmp: V(), handAbove: V(),
+      blade: { a: V(), b: V(), pa: V(), pb: V() },
+      sockets: { eyes: V(), core: V(), handL: V(), handR: V(), elbowR: V() },
+      opening(s) { openT = s; },
+      begin(id) { api.stats.attacks.push({ id, tick: ctx.time.tick, dist: Math.hypot(ctx.player.position.x - e.position.x, ctx.player.position.z - e.position.z) }); B.brain.note(id); B.attacks.start(id); },
+    };
+    B.shards = createShards(ctx, duel, offer, ({ phase, ...x }) => emit(phase, x));
+    B.attacks = createAttacks(B);
+    B.brain = createBrain(ctx, duel, B);
+    body.reset(); B.attacks.reset(); B.brain.reset();
+    body.onStep = (f, w, i) => emit('footfall', { position: V(f.x, f.y, f.z), level: w, foot: i });
+    VOL = makeVolumes(e);
+  }
+  /** World points everybody reads. */
+  function read(first) {
+    const r = B.e.rig, b = B.blade, s = B.sockets;
+    if (!first) { b.pa.copy(b.a); b.pb.copy(b.b); }
+    r.localToWorld('hand_r', 0, -BLADE.from, 0, b.a); r.localToWorld('blade2', 0, -(BLADE.length - 1.02), -0.04, b.b);
+    if (first) { b.pa.copy(b.a); b.pb.copy(b.b); }
+    r.localToWorld('head', 0, 0.13, -0.21, s.eyes); r.localToWorld('chest', 0, 0.16, -0.3, s.core); r.localToWorld('hand_l', 0.05, -0.16, 0, s.handL); r.worldPos('hand_r', s.handR); r.worldPos('forearm_r', s.elbowR);
+    r.localToWorld('hand_l', 0.12, -0.3, 0, B.handAbove);
+    anchors.tip.copy(b.b); anchors.blade.copy(b.a); anchors.handL.copy(s.handL); anchors.handR.copy(s.handR); r.worldPos('head', anchors.head); anchors.visor.copy(s.eyes); r.worldPos('chest', anchors.chest); anchors.core.copy(s.core);
+    if (first) volumes();
+  }
+
+  // ------------------------------------------------------------------ volumes
+  let VOL = [];
+  function makeVolumes(e) {
+    const prof = e.tpl.profile;
+    return VOLUMES.map(([name, bone, part]) => {
+      const p = prof[bone], mid = p.r.slice(1, -1), at = (c) => { const v = mid.map((r) => r[c]).filter((x) => x > 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length * 0.6)] : 0.15; };
+      return {
+        name, part, bone, object: e.rig.b(bone),            // THREE.Bone: matrixWorld is current after every tick
+        y0: p.y0, y1: p.y1, ax: p.ax, az: p.az,             // local axis: (ax * y, y, az * y), y from y0 to y1
+        rx: (at(6) + at(18)) / 2, rz: (at(0) + at(12)) / 2, // radii of the ellipse across it (local x / z)
+        a: V(), b: V(), profile: p,                         // world end points of the axis; measured radii [row][angle]
+      };
+    });
+  }
+  function volumes() {
+    for (const v of VOL) { v.a.set(v.ax * v.y0, v.y0, v.az * v.y0).applyMatrix4(v.object.matrixWorld); v.b.set(v.ax * v.y1, v.y1, v.az * v.y1).applyMatrix4(v.object.matrixWorld); }
+  }
+
   Object.assign(api, {
-    FOE, ctrl,
+    ctrl, ATTACK_IDS,
+    boot() {
+      // both pooled bodies get the duellist's skeleton, blade and skin before anything is compiled
+      const idle = { settle() {}, tick() {}, damage: () => ({ applied: 0, killed: false }) };
+      const list = [ctx.ai.spawn('sentinel', FOE_START.position, { ctrl: idle }), ctx.ai.spawn('sentinel', FOE_START.position, { ctrl: idle })];
+      for (const e of list) { refit(e.inst); skins.set(e.inst, createSkin(e.inst.mats[0])); }
+      ctx.ai.clear();
+      beam = createBeam(ctx);
+      ctx.events.on(DEV.RELEASE, (p) => { if (B && duel.active && p.ranged) B.brain.heardShot(); });
+    },
     reset() {
-      api.enemy = null; api.poise = FOE.poise; api.attack = null; poiseT = 0;
+      api.enemy = null; api.poise = FOE.poise; api.attack = null; api.stats = freshStats(); B = null; dying = null;
+      if (beam) beam.clear();
       if (!duel.withFoe) return;
       const at = duel.foeAt || FOE_START;
-      S = S || { ctx, enemies: ctx.ai.enemies, tactics: ctx.ai.tactics, time: () => ctx.time.t };
       const e = ctx.ai.spawn('sentinel', at.position, { yaw: at.yaw, ctrl, tag: 'duel' });
       if (!e) throw new Error('duel: no sentinel body');
-      e.T = { ...e.T, turn: FOE.turn, accel: 26 };
       e.health = e.maxHealth = FOE.health;
       e.hudReveal = false;
+      // stage 2: a weak spot on the breast, not live yet
+      api.weak = ctx.physics.addHitbox({ actor: e, part: 'weak', object: e.rig.b('chest'), radius: 0.17, height: 0, offset: V(0, 0.16, -0.28), surface: 'stone', enabled: false });
+      e.hitboxes.push(api.weak);
       api.enemy = e;
     },
     /** The player's blade met a blow of ours: { attack, perfect, poise, position, direction }. */
-    parried(p) { api.poise = Math.max(0, api.poise - (p.poise || 0)); poiseT = 0; },
-    stop() { api.enemy = null; },
+    parried(p) {
+      if (!B || dying) return;
+      const dir = flat(V().subVectors(B.e.position, ctx.player.position));
+      api.poise = Math.max(0, api.poise - (p.poise || 0)); poiseT = 0;
+      if (api.poise <= 0) { stagger(dir); return; }
+      if (!p.perfect) return;
+      api.stats.interrupts++;
+      B.attacks.react.recoil(dir); armourT = 0; openT = 0.8; B.brain.wait(0.95);
+    },
+    /** Start an attack at once, whatever the brain thinks. */
+    force(id) { if (B && !dying) { B.body.end(); B.begin(id); } },
+    react(kind, dir) { if (!B || dying) return; const d = flat(dir); if (kind === 'stagger') stagger(d); else B.attacks.react[kind](d); },
+    /** Live capsules / ellipses, updated every tick (the same array and objects for the whole life of a body). */
+    bodyVolumes() { return VOL; },
+    /** Point on the stone: name of a volume, u 0 .. 1 from its lower to its upper end, angle round the axis (0 = front, + = his right), lift above the surface (m). */
+    surface(name, u, angle, lift = 0, out = V()) {
+      const v = VOL.find((x) => x.name === name); if (!v) return null;
+      const p = v.profile, y = v.y0 + (v.y1 - v.y0) * u, row = clamp(u, 0, 1) * (p.rows - 1), r0 = Math.floor(row), r1 = Math.min(p.rows - 1, r0 + 1), fr = row - r0;
+      const ca = (((angle / (Math.PI * 2)) % 1) + 1) % 1 * p.cols, c0 = Math.floor(ca) % p.cols, c1 = (c0 + 1) % p.cols, fc = ca - Math.floor(ca);
+      const at = (r) => p.r[r][c0] * (1 - fc) + p.r[r][c1] * fc, R = at(r0) * (1 - fr) + at(r1) * fr + lift;
+      return out.set(v.ax * y + Math.sin(angle) * R, y, v.az * y - Math.cos(angle) * R).applyMatrix4(v.object.matrixWorld);
+    },
+    beamState: () => beam && beam.state,
+    frame() { if (beam) beam.frame(ctx.time.t); },
+    stop() { if (B) { B.attacks.drop(); } if (beam) beam.clear(); api.enemy = null; B = null; },
+    dispose() { if (beam) beam.dispose(); },
   });
+  // live parts of the present body (null before the first start)
+  for (const k of ['body', 'brain', 'attacks', 'shards', 'skin']) Object.defineProperty(api, k, { get: () => (B ? B[k] : null), enumerable: true });
+  Object.defineProperty(api, 'dying', { get: () => !!dying, enumerable: true });
   return api;
 }
+export { buildFoeModel };
