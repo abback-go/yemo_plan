@@ -1,5 +1,7 @@
 // OWNER: duel/combat. The owner's numbers for the hands (DUEL.md §10), measured on the engine clock.
 // Every scenario is a generator: each `yield` is one tick; what follows it sees the state after that tick.
+// ctx.time.tick read there is already the number of the tick about to run: a key tapped now is sampled on it,
+// so `event.tick - ctx.time.tick at the tap` is the latency (0 = the same tick).
 import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO } from '../moves.js';
@@ -63,7 +65,7 @@ const sandbag = (z = CZ) => ({ foeAt: { position: V(CX, FLOOR, z), yaw: Math.PI 
 export default [
   play('duel_time_to_hit', '누른 틱부터 적중까지: 거리 1.4~3.6 m, 좌우로 벗어난 조준, 세 타 모두, 달리면서', 9000, sandbag(), function* (ctx, k, out) {
     const hits = k.on(DEV.HIT), P = ctx.player, d = ctx.duel, A = d.arms.anchors;
-    const worst = { slash1: 0, slash2: 0, thrust: 0 }, sum = {}, miss = [], ranged = [], parts = {}, blade = [], centre = [], runs = [];
+    const worst = { slash1: 0, slash2: 0, thrust: 0 }, sum = {}, miss = [], ranged = [], parts = {}, slowest = [], blade = [], centre = [], runs = [];
     // angle between a direction and the stretch the drawn blade sweeps from the last frame to this one, seen from the eye
     const last = { tip: V(), base: V(), eye: V() }, keep = () => { last.tip.copy(A.tip).sub(P.eye); last.base.copy(A.base).sub(P.eye); };
     const seg = (dir) => {
@@ -78,12 +80,12 @@ export default [
         const id = COMBO[i];
         k.face(dist, i === 2 && Math.abs(off) > 10 ? off / 3 : off);
         hits.length = 0; k.tap('d_attack');
-        const t0 = ctx.time.tick + 1;                               // the tick that samples the press
+        const t0 = ctx.time.tick;                                   // the tick that samples the press
         let n = 0;
         while (!hits.length && n < 21) { if (ctx.time.tick % 2 === 0) keep(); yield; n++; }
         if (!hits.length) { miss.push(`${id}@${dist}/${off}`); continue; }
         const h = hits[0], dt = h.tick - t0;
-        worst[id] = Math.max(worst[id], dt); (sum[id] = sum[id] || []).push(dt);
+        worst[id] = Math.max(worst[id], dt); if (dt > 11) slowest.push(`${id}@${dist}/${off}:${dt}(${h.part} ${f2(h.position.distanceTo(P.eye))} m, 간격 ${f2(flat(P.position, k.foe.position))})`); (sum[id] = sum[id] || []).push(dt);
         if (h.ranged || h.id !== id) ranged.push(`${h.id}@${dist}/${off}`);
         parts[h.part] = (parts[h.part] || 0) + 1;
         const dir = h.position.clone().sub(P.eye).normalize();
@@ -91,7 +93,7 @@ export default [
         // the next rendered frame shows the blade at the contact
         if (ctx.time.tick % 2) yield;
         if (off === 0) blade.push([id, seg(h.position.clone().sub(P.eye).normalize())]);
-        while (ctx.time.tick < t0 + 20) yield;
+        while (ctx.time.tick < t0 + 22) yield;                       // the next press comes when the dance allows it (0.175 s)
       }
       yield* wait(40);
     }
@@ -100,7 +102,7 @@ export default [
       k.rest(); k.face(8); k.hold('forward');
       let n = 0;
       while (flat(P.position, k.foe.position) > at && n++ < 200) yield;
-      hits.length = 0; k.tap('d_attack'); const t0 = ctx.time.tick + 1;
+      hits.length = 0; k.tap('d_attack'); const t0 = ctx.time.tick;
       yield* wait(16);
       runs.push(hits.length ? hits[0].tick - t0 : 99);
       k.free(); yield* wait(60);
@@ -110,7 +112,7 @@ export default [
     out.push(
       ok('모든 거리·각도에서 적중', miss.length === 0, miss.join(' ') || `${Object.values(sum).flat().length}회`),
       ok('검으로 직접 맞힘(검기 아님)', ranged.length === 0, ranged.join(' ')),
-      ...COMBO.map((id) => ok(`${id} 최악 ≤ 12틱(0.1 s)`, worst[id] > 0 && worst[id] <= 12, `최악 ${worst[id]}틱 = ${f1(worst[id] / 0.12)} ms, 평균 ${f1(avg(sum[id] || [99]))}틱`)),
+      ...COMBO.map((id) => ok(`${id} 최악 ≤ 12틱(0.1 s)`, worst[id] > 0 && worst[id] <= 12, `최악 ${worst[id]}틱 = ${f1(worst[id] / 0.12)} ms, 평균 ${f1(avg(sum[id] || [99]))}틱 ${slowest.filter((x) => x.startsWith(id)).join(' ')}`)),
       ok('달려들며 눌러도 ≤ 12틱', runs.every((x) => x <= 12), runs.join(' ')),
       ok('정면으로 겨눈 타격의 접점은 조준점 가까이(≤ 8도)', Math.max(...centre) <= 8, `최대 ${f1(Math.max(...centre))}도, 부위 ${JSON.stringify(parts)}`),
       ok('접점이 그 프레임에 그려진 검신 위에 있다(≤ 14도)', Object.values(side).every((x) => x <= 14), Object.entries(side).map(([i, a]) => `${i} ${f1(a)}도`).join(', ')),
@@ -244,11 +246,12 @@ export default [
     for (let i = 0; i < 90; i++) { yield; if (ctx.time.dt * 120 < 0.05) stopped++; if (ctx.time.slow < 0.999) total++; }
     const sl = slow.slice();
     // the answer: pressed on the parry itself (buffered through the stop) and in the middle of the slow motion
-    const answer = [];
+    const answer = [], acts = k.on(DEV.ACTION);
     for (const late of [2, 16]) {
       k.rest(); k.face(2.6); yield* wait(30); hits.length = 0; k.tap('d_parry'); yield* wait(3); k.blow(); yield* wait(late); k.tap('d_attack');
-      const t0 = ctx.time.tick + 1; let start = -1;
-      for (let i = 0; i < 60 && !hits.length; i++) { yield; if (start < 0 && d.act.id === 'thrust') start = ctx.time.tick - t0; }
+      const t0 = ctx.time.tick; acts.length = 0;
+      for (let i = 0; i < 60 && !hits.length; i++) yield;
+      const a = acts.find((x) => x.id === 'thrust'), start = a ? a.tick - t0 : 99;
       answer.push({ start, hit: hits.length ? hits[0].tick - t0 : 99, variant: d.act.variant, dmg: hits[0] && Math.round(hits[0].amount) });
     }
     // a volley of three shards, one press; each stone flies back and lands
@@ -276,6 +279,64 @@ export default [
       ok('되찌르기: 슬로 중에 누르면 바로 시작하고 0.15 s 안에 닿는다, 멈춤 중에 누르면 풀리자마자', answer[1].start === 0 && answer[1].hit <= 18 && answer[0].start <= 16 && answer[0].hit - answer[0].start <= 18 && answer.every((a) => a.variant === 'riposte'), JSON.stringify(answer)),
       ok('파편 세 발을 한 번에 걷어 내 모두 되돌려 맞힌다', way.every(Boolean) && back.length === 3 && pev.length === 3 && pev[1].chain, `${back.length}발 적중, 피해 ${back.map((h) => h.amount.toFixed(0)).join(' ')}`),
       ok('되돌아가는 궤적은 휘고 튀지 않는다', far > FLOOR + 1.9 && jump <= (RETURN.speed / 120) * 2.4, `최고 ${f2(far - FLOOR)} m, 틱당 최대 ${f2(jump)} m`),
+    );
+  }),
+
+  play('duel_parry_live', '파수병의 진짜 공격마다 누르는 틱을 하나씩 옮겨 쳐내기 창을 잰다. 연속 막기, 파편 묶음, 광선, 순보로 피하기', 24000, sandbag(), function* (ctx, k, out) {
+    const d = ctx.duel, P = ctx.player, hits = k.on(DEV.HIT), taken = k.on(DEV.PLAYER_HIT), res = {}, bad = [];
+    const RANGE = { combo: 3.4, dash: 7, shards: 12, beam: 12 }, first = {};       // dash: from 9~10 m he stops 1.9 m short and cuts air (reported to foe)
+    const begin = function* (id) {
+      d.start({ ready: 99, foeAt: { position: V(CX, FLOOR, CZ - 8), yaw: Math.PI }, playerAt: { position: V(CX, FLOOR, CZ - 8 + RANGE[id]), yaw: 0 } });
+      yield* wait(4); d.combat.refresh(); P.health = P.maxHealth; hits.length = taken.length = 0; d.foe.force(id);
+      return ctx.time.tick;
+    };
+    const offers = () => d.foe.stats.offers;
+    for (const id of ['combo', 'dash', 'shards']) {
+      const t0 = yield* begin(id); let n = 0; while (!offers().length && n++ < 260) yield;       // left alone: when does it arrive
+      first[id] = offers().length ? offers()[0].tick - t0 : -1;
+      if (first[id] < 0) { bad.push(`${id}: 닿지 않음 ${JSON.stringify(d.foe.stats.attacks)} ${k.foe.position.toArray().map(f1)} ${P.position.toArray().map(f1)} ${d.foe.attack} ${d.state}`); continue; }
+      const by = {};
+      for (let lead = -1; lead <= 27; lead++) {
+        const at = yield* begin(id); let pressed = -1;
+        for (let i = 0; i < first[id] + 12 && !offers().length; i++) { if (ctx.time.tick - at === first[id] - lead) { k.tap('d_parry'); pressed = ctx.time.tick; } yield; }
+        if (offers().length) by[pressed < 0 ? -1 : offers()[0].tick - pressed] = offers()[0].result; else bad.push(`${id}: 빗나감(${lead})`);
+      }
+      const ages = Object.keys(by).map(Number).filter((a) => a >= 0).sort((a, b) => a - b), rank = { perfect: 0, parry: 1, hit: 2 };
+      res[id] = { perfect: ages.filter((a) => by[a] === 'perfect').length, parry: ages.filter((a) => by[a] === 'parry').length, order: ages.every((a, i) => !i || rank[by[a]] >= rank[by[ages[i - 1]]]), late: by[-1] };
+    }
+    // the three-blow string, held off with ordinary parries, then the first one perfectly
+    const Tc = yield* begin('combo'); yield* wait(240); const lands = offers().map((o) => o.tick - Tc);
+    yield* begin('combo'); const string = [], T0 = ctx.time.tick; let seen = 0;
+    const press = lands.map((x) => x - 18);
+    for (let i = 0; i < 260; i++) { if (press.includes(ctx.time.tick - T0)) k.tap('d_parry'); yield; while (seen < offers().length) string.push(offers()[seen++].result); }
+    const lost = P.maxHealth - P.health;
+    yield* begin('combo'); let brokeOff = false; const T1 = ctx.time.tick;
+    for (let i = 0; i < 240; i++) { if (ctx.time.tick - T1 === first.combo - 6) k.tap('d_parry'); yield; }
+    brokeOff = offers().length === 1 && offers()[0].result === 'perfect'; const poise = d.foe.poise;
+    // a volley of three stones with one press
+    yield* begin('shards'); const T2 = ctx.time.tick;
+    for (let i = 0; i < 330; i++) { if (ctx.time.tick - T2 === first.shards - 5) k.tap('d_parry'); yield; }
+    const volley = offers().map((o) => o.result), back = hits.filter((h) => h.id === 'shard_return').length;
+    // the beam cannot be parried
+    yield* begin('beam'); for (let i = 0; i < 330; i++) { if (i % 40 === 0) k.tap('d_parry'); yield; } const beam = offers().map((o) => o.result);
+    // the dash: into the blow, back and to the side
+    const dodge = {};
+    for (const id of ['combo', 'dash', 'shards']) for (const way of ['forward', 'back', 'right']) {
+      yield* begin(id); const t = ctx.time.tick; let near = 99;
+      for (let i = 0; i < first[id] + 24; i++) {
+        const n = ctx.time.tick - t; if (n === first[id] - 4) { k.hold(way); k.tap('d_dash'); } if (n === first[id] + 4) k.free();
+        yield; near = Math.min(near, flat(P.position, k.foe.position));
+      }
+      dodge[`${id}/${way}`] = { hurt: taken.filter((h) => h.tick - t < first[id] + 18).length, near: +near.toFixed(2) };
+    }
+    const w = (id) => res[id] && res[id].order && Math.abs(res[id].perfect - 13) <= 1 && Math.abs(res[id].parry - 11) <= 1 && res[id].late === 'hit';
+    out.push(
+      ok('3연격·돌진·파편: 정확 0.11 s, 보통 0.20 s, 늦으면 피격', ['combo', 'dash', 'shards'].every(w) && !bad.length, JSON.stringify(res) + bad.join(' ')),
+      ok('3연격을 타마다 막으면 피해 없음', string.join() === 'parry,parry,parry' && lost === 0, `${string.join(' ')}, 피해 ${lost}, 닿는 틱 ${lands.join(' ')}`),
+      ok('첫 타를 정확히 쳐내면 연격이 끊긴다', brokeOff && poise <= 65, `체간 ${poise.toFixed(0)}`),
+      ok('파편 묶음은 한 번 눌러 모두 되돌린다', volley.join() === 'perfect,perfect,perfect' && back === 3, `${volley.join(' ')}, 되돌려 맞힘 ${back}`),
+      ok('광선은 쳐내지 못한다', beam.length >= 4 && beam.every((r) => r === 'hit'), beam.join(' ')),
+      ok('닿기 직전의 순보는 어느 쪽으로든 피해 없이 빠져나간다', Object.values(dodge).every((x) => x.hurt === 0 && x.near >= 1.15), JSON.stringify(dodge)),
     );
   }),
 
@@ -316,7 +377,7 @@ export default [
     const charge = [];
     for (const [dd, off] of [[7.5, 0], [6, 6], [5, -9], [3.4, 0]]) {
       k.rest(); k.face(dd, off, 0); yield* wait(3); hits.length = dashes.length = 0;
-      k.hold('forward'); k.tap('d_dash'); yield* wait(9); k.tap('d_attack'); const t0 = ctx.time.tick + 1; yield* wait(1); k.hold('forward', false);
+      k.hold('forward'); k.tap('d_dash'); yield* wait(9); k.tap('d_attack'); const t0 = ctx.time.tick; yield* wait(1); k.hold('forward', false);
       let near = 99; for (let i = 0; i < 40; i++) { yield; near = Math.min(near, flat(P.position, k.foe.position)); }
       const th = hits.find((h) => h.id === 'thrust');
       charge.push({ dd, off, mode: dashes[0] && dashes[0].mode, end: +flat(P.position, k.foe.position).toFixed(2), near: +near.toFixed(2), thrust: th ? th.tick - t0 : -1 });
@@ -347,10 +408,10 @@ export default [
     ctx.game.setPaused(true); const sPause = ctx.input.sensitivity / s0; ctx.game.setPaused(false); yield; const sAgain = ctx.input.sensitivity / s0;
     k.free(); yield* wait(60); const sBack = ctx.input.sensitivity / s0;
     // both buttons at once, one click: how long until the shot is out
-    k.rest(); k.face(18); yield* wait(3); ev.length = 0; k.hold('d_aim'); k.tap('d_aim', 'd_attack'); const t0 = ctx.time.tick + 1; yield* wait(40);
+    k.rest(); k.face(18); yield* wait(3); ev.length = 0; k.hold('d_aim'); k.tap('d_aim', 'd_attack'); const t0 = ctx.time.tick; yield* wait(40);
     const quick = ev.find((e) => e.phase === 'fire'), quickT = quick ? quick.tick - t0 : 99; k.free();
     // fully aimed, a click of 1 tick
-    k.rest(); k.face(18); yield* wait(3); k.hold('d_aim'); yield* wait(40); ev.length = 0; k.tap('d_attack'); const t1 = ctx.time.tick + 1; yield* wait(5); const snap = ev.find((e) => e.phase === 'fire'); const snapT = snap ? snap.tick - t1 : 99; k.free();
+    k.rest(); k.face(18); yield* wait(3); k.hold('d_aim'); yield* wait(40); ev.length = 0; k.tap('d_attack'); const t1 = ctx.time.tick; yield* wait(5); const snap = ev.find((e) => e.phase === 'fire'); const snapT = snap ? snap.tick - t1 : 99; k.free();
     // charge curve
     const curve = []; let pips = null, travel = [], hole = null;
     for (const c of [0, 0.25, 0.5, 0.75, 1]) {
