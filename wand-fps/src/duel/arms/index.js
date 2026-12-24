@@ -29,10 +29,12 @@ export function createArms(ctx) {
   const deg = (50 * Math.PI) / 180;
   const G = solveGrip({ rc: 0.009, dir: [-Math.cos(deg), 0.08, -Math.sin(deg)], through: [0, -0.063], cup: 0.25, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } });
   const POSES = { ...HAND_POSES, grip: G.pose };
-  // sword frame inside the right hand: tip along the solved axis, true edge (+X) to the knuckles, flat (+Y) to the back of the hand
+  // Sword frame inside the right hand: tip along the solved axis, -X edge to the knuckles, +X edge to the
+  // wrist, +Y flat to the palm side. With the blade ahead and the palm half up, +Y (the sight ring) is up
+  // and the forearm comes in from the lower right.
   const swordInHand = (() => {
     const z = G.axis.clone().negate();
-    const x = V(0, 0, -1).addScaledVector(z, -V(0, 0, -1).dot(z)).normalize();
+    const x = V(0, 0, 1).addScaledVector(z, -V(0, 0, 1).dot(z)).normalize();
     const y = V().crossVectors(z, x);
     return new THREE.Matrix4().makeBasis(x, y, z).setPosition(G.point);
   })();

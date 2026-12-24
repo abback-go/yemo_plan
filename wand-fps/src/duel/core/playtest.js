@@ -230,4 +230,100 @@ export default [
       ];
     },
   },
+  {
+    name: 'duel_menu_flow',
+    desc: '타이틀 「전투 시연」 클릭 → 결투 시작, 일시정지에서 다시 겨루기, 쓰러진 뒤 다시 도전 (진짜 메뉴 요소를 클릭)',
+    maxTicks: 1000,
+    setup(ctx) {
+      R = { t0: ctx.time.tick, log: {} };
+      ctx.flags.menus = true;
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, d = ctx.duel; s.clear();
+      const click = (sel, text) => {
+        const e = [...document.querySelectorAll(sel)].find((x) => x.textContent.trim() === text);
+        if (e) e.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        return !!e;
+      };
+      const note = (k) => { R.log[k] = [ctx.hud.menuState, d.state, d.act.serial, ctx.player.health, Math.round(ctx.player.position.z)]; };
+      if (n === 20) { R.items = [...document.querySelectorAll('.wm-mode')].map((x) => x.textContent.trim() + (x.classList.contains('on') ? '*' : '')); note('title'); R.c0 = click('.wm-mode', '전투 시연'); }
+      if (n === 24) { note('start'); R.foe0 = !!d.foe.enemy; }
+      s.hold('forward', n > 30 && n < 200);
+      if (n === 210) ctx.hud.menu('pause');
+      if (n === 230) { note('pause'); R.c1 = click('.wm-item', '처음부터 다시 겨루기'); }
+      if (n === 232) note('restart');
+      if (n === 300) ctx.player.damage(500, { kind: 'melee' });
+      if (n === 303) note('lost');
+      if (n === 560) { note('death'); document.querySelector('.wm-death').dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+      if (n === 563) note('retry');
+    },
+    until(ctx) { return ctx.time.tick - R.t0 >= 580; },
+    assert() {
+      const L = R.log, is = (k, menu, state) => L[k] && L[k][0] === menu && L[k][1] === state;
+      return [
+        ok('타이틀에 두 항목, 전투 시연이 기본', R.items && R.items.join(' ') === '임무 시작 전투 시연*', String(R.items)),
+        ok('클릭하면 바로 시작', is('title', 'title', 'off') && R.c0 && is('start', null, 'ready') && R.foe0, JSON.stringify([L.title, L.start])),
+        ok('일시정지 → 처음부터 다시: 시작 위치로', is('pause', 'pause', 'fight') && L.pause[4] < -52 && R.c1 && is('restart', null, 'ready') && L.restart[4] === -50, JSON.stringify([L.pause, L.restart])),
+        ok('쓰러지면 lost → 사망 메뉴 → 다시 도전', is('lost', null, 'lost') && is('death', 'death', 'lost') && is('retry', null, 'ready') && L.retry[3] === 100, JSON.stringify([L.lost, L.death, L.retry])),
+      ];
+    },
+  },
+  {
+    name: 'duel_win_restart',
+    desc: '석상이 부서지면 승리 → 예를 갖춤, 곧바로 세 번 다시 겨뤄도 새 몸이 온전하게 나온다. 느린 시간에는 돌 더미도 느리게 무너진다',
+    maxTicks: 1600,
+    trace: ['duel:state'],
+    setup(ctx) {
+      ctx.duel.start({ ready: 0 });
+      R = { t0: ctx.time.tick, states: [], acts: new Set(), bodies: [], fall: [] };
+      ctx.events.on(DEV.STATE, (p) => R.states.push(p.state));
+      ctx.events.on(DEV.ACTION, (p) => R.acts.add(p.id));
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, d = ctx.duel; s.clear();
+      const kill = () => { const e = d.foe.enemy; ctx.spells.dealDamage(e, 9000, { part: 'body', kind: 'slash1', position: e.position.clone().setY(1.6), direction: new THREE.Vector3(0, 0, -1), attacker: ctx.player, poise: 0, strength: 1 }); };
+      if (n === 60) kill();
+      if (n === 340 || n === 460 || n === 580) d.restart();
+      if (n === 400 || n === 520) kill();
+      if (n === 700) { const e = d.foe.enemy; R.bodies.push(e.alive && e.health === e.maxHealth); }
+    },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, d = ctx.duel;
+      if (n === 330) R.after = d.state;
+      if ([345, 465, 585].includes(n)) R.bodies.push(!!d.foe.enemy && d.foe.enemy.alive && d.foe.enemy.health === d.foe.FOE.health && d.state === 'fight');
+      return n >= 720;
+    },
+    assert(ctx) {
+      return [
+        ok('체력 0 → won, 결투는 끝난 상태로 남는다', R.after === 'won' && R.states[0] === 'won', R.states.join(' ')),
+        ok('승리하면 예를 갖춘다', R.acts.has('salute'), [...R.acts].join(' ')),
+        ok('연속 재시작마다 온전한 새 몸', R.bodies.length === 4 && R.bodies.every(Boolean), String(R.bodies)),
+        ok('살아 있는 적은 항상 하나', ctx.ai.enemies.filter((e) => e.alive).length === 1),
+      ];
+    },
+  },
+  {
+    name: 'duel_tape',
+    desc: '녹음 테이프: 소리 엔진 없이도 모든 큐가 시각·위치·음량과 함께 기록되고, 멈추면 더 쌓이지 않는다',
+    maxTicks: 300,
+    setup(ctx) { ctx.duel.start({ ready: 99, foe: false }); R = { t0: ctx.time.tick, h: null }; },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, D = ctx.audio.director; s.clear();
+      if (n === 10) { R.tape = D.startTape(); R.names = Object.keys(D.sounds); }
+      if (n === 40) R.h = D.cue(R.names[0], { position: new THREE.Vector3(1, 2, 3), volume: 0.5 });
+      if (n === 70 && R.h) { R.h.setVolume(0.2); R.h.stop(0.1); }
+      s.hold('forward', n > 80 && n < 200);
+      if (n === 220) { R.count = R.tape.events.length; D.stopTape(); D.cue(R.names[0], {}); }
+    },
+    until(ctx) { return ctx.time.tick - R.t0 >= 240; },
+    assert() {
+      const e = R.tape.events.find((x) => x.name === R.names[0]) || {};
+      return [
+        ok('큐 기록(시각·위치·음량)', Math.abs(e.t - 0.25) < 0.02 && e.position && e.position.x === 1 && e.volume === 0.5, JSON.stringify(e).slice(0, 160)),
+        ok('음량 변화와 정지 기록', e.env && e.env.length === 1 && e.stop && Math.abs(e.stop.t - 0.5) < 0.02, JSON.stringify([e.env, e.stop])),
+        ok('게임 소리도 담긴다(발소리)', R.tape.events.some((x) => /^fs_/.test(x.name)), [...new Set(R.tape.events.map((x) => x.name))].join(' ')),
+        ok('멈춘 뒤에는 쌓이지 않는다', R.tape.events.length === R.count, `${R.count} → ${R.tape.events.length}`),
+      ];
+    },
+  },
 ];

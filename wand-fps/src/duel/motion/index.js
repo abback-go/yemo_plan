@@ -12,9 +12,9 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
 
-/** Sword attitude from where the tip and the true edge (+X, knuckle side) point. */
+/** Sword attitude from where the tip and the knuckle-side edge (-X of the sword frame) point. */
 export function swordQuat(tip, edge, out = Q()) {
-  const z = V(...tip).normalize().negate(), x = V(...edge);
+  const z = V(...tip).normalize().negate(), x = V(...edge).negate();
   x.addScaledVector(z, -x.dot(z)).normalize();
   return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(z, x), z));
 }
@@ -25,12 +25,13 @@ export function handQuat(fingers, back, out = Q()) {
   return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z));
 }
 
-// key: [t, grip centre, tip direction, edge direction]
+// key: [t, grip centre, tip direction, direction of the knuckles (the -X edge)]
 // The grip is oblique in the fist, so the attitude of the sword fixes where the arm comes from:
-//   forearm = -0.77 * tip - 0.64 * edge (then the wrist may bend up to 43 degrees toward the elbow).
-// Blade ahead: edge toward lower left (palm half up) brings the arm in from the lower right. Edge to
-// the right would lay the sleeve across the picture from the left.
-const AHEAD = [-0.85, -0.5, 0];
+//   forearm = -0.77 * tip - 0.64 * knuckles (then the wrist may bend up to 43 degrees toward the elbow).
+// Blade ahead: knuckles toward the lower left (palm half up) bring the arm in from the lower right.
+// Knuckles to the right would lay the sleeve across the picture from the left. LEVEL keeps the sight
+// ring (+Y) exactly upright.
+const AHEAD = [-0.85, -0.5, 0], LEVEL = [-1, 0, 0];
 const IDLE_R = [[0.165, -0.185, -0.41], [-0.24, 0.55, -0.8], [0.25, -0.8, -0.55]];
 const R_KEYS = {
   idle: [[0, ...IDLE_R]],
@@ -49,9 +50,9 @@ const R_KEYS = {
     [0.16, [0.12, -0.09, -0.35], [-0.4, 0.88, -0.1], [0.2, -0.1, -1]], [0.4, ...IDLE_R]],
   dash: [[0, [0.11, -0.14, -0.42], [-0.1, 0.12, -1], AHEAD], [0.05, [0.055, -0.12, -0.56], [-0.05, 0.05, -1], AHEAD],
     [0.17, [0.06, -0.125, -0.55], [-0.06, 0.05, -1], AHEAD], [0.3, ...IDLE_R]],
-  lance_aim: [[0, [0.06, -0.1, -0.35], [-0.06, 0.16, -1], AHEAD], [0.14, [0, -0.06, -0.325], [0, 0.012, -1], AHEAD], [0.22, [0, -0.062, -0.32], [0, 0, -1], AHEAD]],
-  lance_fire: [[0, [0, -0.052, -0.26], [0, 0.1, -1], AHEAD], [0.045, [0.012, -0.05, -0.2], [0.02, 0.32, -0.95], AHEAD],
-    [0.2, [0.03, -0.08, -0.27], [-0.02, 0.2, -1], AHEAD], [0.45, [0.1, -0.14, -0.36], [-0.14, 0.36, -0.93], [-0.3, -0.9, -0.3]], [0.62, ...IDLE_R]],
+  lance_aim: [[0, [0.06, -0.1, -0.35], [-0.06, 0.16, -1], LEVEL], [0.14, [0, -0.06, -0.325], [0, 0.012, -1], LEVEL], [0.22, [0, -0.062, -0.32], [0, 0, -1], LEVEL]],
+  lance_fire: [[0, [0, -0.052, -0.26], [0, 0.1, -1], LEVEL], [0.045, [0.012, -0.05, -0.2], [0.02, 0.32, -0.95], LEVEL],
+    [0.2, [0.03, -0.08, -0.27], [-0.02, 0.2, -1], LEVEL], [0.45, [0.1, -0.14, -0.36], [-0.14, 0.36, -0.93], [-0.3, -0.9, -0.3]], [0.62, ...IDLE_R]],
   tether: [[0, [0.17, -0.16, -0.36], [-0.05, 0.3, -1], [-0.5, -0.8, 0]], [0.06, [0.18, -0.15, -0.3], [-0.05, 0.22, -1], AHEAD],
     [0.12, [0.15, -0.12, -0.47], [-0.12, 0.06, -1], AHEAD], [0.5, [0.155, -0.13, -0.45], [-0.12, 0.1, -1], AHEAD]],
   hurt: [[0, [0.18, -0.2, -0.37], [-0.1, 0.72, -0.6], [0.3, -0.6, -0.7]], [0.06, [0.2, -0.215, -0.34], [0.05, 0.85, -0.45], [0.3, -0.5, -0.8]], [0.32, ...IDLE_R]],

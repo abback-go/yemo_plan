@@ -3,7 +3,8 @@
 // This version walks up to the player, faces him, takes damage and falls. It never attacks.
 //
 // Controller contract (ai/index.js): e.ctrl = { tick(e, dt), damage(e, amount, info) -> { applied, killed },
-// settle?(e) }. dt is action time (slow and hit-stop included). info from combat carries, besides the
+// settle?(e, steps) }: settle poses the body once at spawn (without it the campaign animator does).
+// dt is action time (slow and hit-stop included). info from combat carries, besides the
 // usual fields: poise, strength (0..1), normal; set info.weak = true when a weak spot was struck.
 import * as THREE from 'three';
 import { DEV } from '../events.js';
