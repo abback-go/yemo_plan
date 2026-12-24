@@ -211,7 +211,7 @@ export default [
       return [
         ok('베기·찌르기·쳐내기·순보: 절반 넘게 덮는 구간 0.12초 이하', fight.every(([, v]) => v <= 0.12), f(fight)),
         ok('별창 발사도 0.2초 이하', lance.every(([, v]) => v <= 0.2), f(lance)),
-        ok('화면 전체(둘레 22도)가 하얗게 덮이는 시간 0.07초 이하, 코앞에서 쏜 충전 별창 포함', R.wideMax <= 0.07 && R.shot > 0 && R.shot < 6, `${(R.wideMax * 1000).toFixed(0)}ms ${R.wideAct}, 가장 넓게 ${((R.widePeak || 0) * 100).toFixed(0)}%, 별창 거리 ${R.shot.toFixed(1)}m`),
+        ok('화면 전체(둘레 22도)가 하얗게 덮이는 시간 두 프레임(0.034초) 이하, 코앞에서 쏜 충전 별창 포함', R.wideMax <= 0.034 && R.shot > 0 && R.shot < 6, `${(R.wideMax * 1000).toFixed(0)}ms ${R.wideAct}, 가장 넓게 ${((R.widePeak || 0) * 100).toFixed(0)}%, 별창 거리 ${R.shot.toFixed(1)}m`),
         ok('측정이 살아 있다(이펙트가 중앙을 스친 적이 있다)', Object.values(R.peak).some((v) => v > 0.02), Object.entries(R.peak).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(', ')),
       ];
     },
