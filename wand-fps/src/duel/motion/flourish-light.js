@@ -5,20 +5,22 @@ import * as THREE from 'three';
 import { CURVES, CELL } from '../../vfx/atlas.js';
 import { V, clamp, smooth } from './math.js';
 
-const STEEL = [0.6, 0.82, 1.0], MAX = 72, FINE = 3;
+const STEEL = [0.5, 0.76, 1.0], MAX = 120, FINE = 3;
+const RUNES = 14;                                           // marks round the closed figure: as many as the blade has runes
+const GONE = 0.4;                                           // s: from the touch of the left hand to nothing
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const UP = V(0, 1, 0);
 
 export function createFlourishLight(ctx, duel) {
   const raw = Array.from({ length: MAX }, () => V()), fine = Array.from({ length: (MAX - 1) * FINE + 1 }, () => V());
-  const c = V(), _d = V();
+  const mark = [V(), V(), V()], c = V(), _d = V(), _f = V();
   let ring = null, seeds = 0;
 
   /** The stroke follows the drawn point: samples relative to the eye while it writes, fixed in the hall once it is closed. */
   function begin(clip) {
     const fx = duel.fx, eye = ctx.render.camera.position;
     if (!fx || !fx.ribbon) return;
-    const r = ring = { clip: clip.name, n: 0, writing: true, closed: -1, broken: -1, at: V(), t: 0, dead: false };
+    const r = ring = { clip: clip.name, n: 0, writing: true, closed: -1, broken: -1, at: V(), t: 0, dead: false, rounds: clip.rounds || 1 };
     const seed = (seeds = (seeds + 7.3) % 89);
     fx.pops.push({ age: 0, dur: 2, clock: 'act', screen: null, vm: false, draw(u, age) {
       if (r.dead) return;
@@ -28,29 +30,44 @@ export function createFlourishLight(ctx, duel) {
         if (!playing || playing.name !== r.clip) { r.writing = false; r.broken = age; r.at.copy(eye); }       // cut short: it scatters where it is
         else {
           _d.subVectors(duel.arms.anchors.tip, eye);
-          if (r.n < MAX && (r.n === 0 || raw[r.n - 1].distanceToSquared(_d) > 1.6e-5)) raw[r.n++].copy(_d);
+          if (r.n < MAX && (r.n === 0 || raw[r.n - 1].distanceToSquared(_d) > 2.5e-4)) raw[r.n++].copy(_d);
         }
       }
       const n = r.n, org = r.writing ? eye : r.at;
       if (n < 3) return;
-      const lost = r.broken < 0 ? 0 : clamp((age - r.broken) / 0.55, 0, 1), shut = r.closed < 0 ? 0 : Math.exp(-(age - r.closed) * 9);
+      const lost = r.broken < 0 ? 0 : clamp((age - r.broken) / GONE, 0, 1), since = r.closed < 0 ? 0 : age - r.closed, shut = r.closed < 0 ? 0 : Math.exp(-since * 11);
       if (lost >= 1) { r.dead = true; return; }
       c.set(0, 0, 0); for (let i = 0; i < n; i++) c.addScaledVector(raw[i], 1 / n);
-      const grow = 1 + 0.32 * lost * (2 - lost) + 0.05 * (r.closed < 0 ? 0 : 1 - shut);
+      // touched, it is pushed away down the line of sight and widens; cut short, it just comes apart
+      const out = lost * (2 - lost), grow = 1 + 0.3 * out + (r.closed < 0 ? 0 : 0.06 * (1 - shut));
+      _f.copy(c).normalize().multiplyScalar(r.closed < 0 ? 0 : 1.1 * out);
       const m = (n - 1) * FINE + 1;
       for (let i = 0; i < m; i++) {
         const k = Math.min(n - 2, Math.floor(i / FINE)), w = i / FINE - k, w2 = w * w, w3 = w2 * w, a = raw[Math.max(0, k - 1)], b = raw[k], d = raw[k + 1], e = raw[Math.min(n - 1, k + 2)];
         fine[i].set(0, 0, 0).addScaledVector(a, -0.5 * w3 + w2 - 0.5 * w).addScaledVector(b, 1.5 * w3 - 2.5 * w2 + 1).addScaledVector(d, -1.5 * w3 + 2 * w2 + 0.5 * w).addScaledVector(e, 0.5 * w3 - 0.5 * w2)
-          .sub(c).multiplyScalar(grow).add(c).add(org);
+          .sub(c).multiplyScalar(grow).add(c).add(org).add(_f);
       }
-      const F = duel.opts.flash, fresh = (i) => (r.writing && r.closed < 0 ? 0.42 + 0.58 * Math.exp(-(m - 1 - i) / 14) : 1), ends = (i) => smooth(i / 5) * (r.closed < 0 && !r.writing ? smooth((m - 1 - i) / 5) : 1);
-      const hot = (0.55 + 2.2 * shut) * (1 - lost) ** 2 * F;
-      if (hot > 0.01) fx.ribbon(fine, m, { kind: fx.KIND.BEAM, width: 0.02 + 0.012 * shut, color: mul(STEEL, 5), strength: (i) => hot * fresh(i) * ends(i), p: 0.24, soft: 0.02 });
-      fx.ribbon(fine, m, { kind: fx.KIND.LINGER, along: 2.2, width: 0.022 + 0.05 * lost, color: mul(STEEL, 4.2), strength: (i) => (1 - lost * lost) * F * fresh(i) * ends(i), p: 0.03 + 0.9 * lost, seed, soft: 0.03 });
+      const F = duel.opts.flash, K = fx.KIND, dim = (1 - lost) ** 1.5 * F;
+      // a stroke of a pen: it swells where the point runs and thins out to both ends; the freshest stretch burns
+      const pen = (i) => { const u = i / (m - 1); return smooth(u * 7) * smooth((1 - u) * (r.writing ? 60 : 7)) * (0.62 + 0.38 * Math.sin(Math.PI * u)); };
+      const fresh = (i) => (r.writing ? 0.34 + 0.66 * Math.exp(-(m - 1 - i) / 12) : 1);
+      const hot = (r.writing ? 0.5 : 0.2) + 0.85 * shut;
+      fx.ribbon(fine, m, { kind: K.BEAM, width: 0.017 + 0.011 * shut, color: mul(STEEL, 3.6), strength: (i) => hot * dim * fresh(i) * pen(i), p: 0.2, soft: 0.02 });
+      fx.ribbon(fine, m, { kind: K.LINGER, along: 2.2, width: 0.02 + 0.045 * lost, color: mul(STEEL, 3.2), strength: (i) => dim * fresh(i) * pen(i), p: 0.03 + 0.9 * lost, seed, soft: 0.03 });
+      if (r.closed < 0) return;
+      // the marks shoot out of the closed line one after another, following the way it was written
+      const org2 = _d.copy(c).add(org).add(_f);
+      for (let j = 0; j < RUNES; j++) {
+        const at = fine[Math.round(((j + 0.5) / RUNES) * (m - 1) * (1 / r.rounds) + (m - 1) * (1 - 1 / r.rounds))], g = smooth((since - 0.004 * j) / 0.05);
+        if (g <= 0) continue;
+        const long = (j % 2 ? 0.2 : 0.36) * g;
+        for (let k = 0; k < 3; k++) mark[k].subVectors(at, org2).multiplyScalar(1.12 + long * (k / 2) + 0.5 * out).add(org2);
+        fx.ribbon(mark, 3, { kind: K.BEAM, width: 0.012, color: mul(STEEL, 3.4), strength: (0.35 + 0.65 * shut) * dim * g, p: 0.24, soft: 0.02 });
+      }
     } });
   }
   function close() { if (ring && ring.writing) { ring.closed = ring.t; ring.at.copy(ctx.render.camera.position); ring.writing = false; } }
-  /** The two fingers of the left hand touch the figure: it comes apart into motes. */
+  /** The two fingers of the left hand touch the figure: it goes off down the hall and comes apart into motes. */
   function answer() {
     if (!ring || ring.broken >= 0 || ring.n < 3) return;
     ring.broken = ring.t;
@@ -58,7 +75,7 @@ export function createFlourishLight(ctx, duel) {
     c.set(0, 0, 0); for (let i = 0; i < ring.n; i++) c.addScaledVector(raw[i], 1 / ring.n);
     for (let i = 0; i < ring.n; i += 2) {
       _d.subVectors(raw[i], c).normalize();
-      VF.motes(raw[i].clone().add(ring.at), 1, { color: mul(STEEL, 3.2 * duel.opts.flash), dir: _d.clone(), cone: 0.5, speed: [0.12, 0.5], size: [0.005, 0.011], life: [0.3, 0.75], gravity: 0.05, drag: 1.6, cell: CELL.diamond, curve: CURVES.mote, twinkle: true, flow: 0.25 });
+      VF.motes(raw[i].clone().add(ring.at), 1, { color: mul(STEEL, 3.2 * duel.opts.flash), dir: _d.clone().addScaledVector(c, 1.6 / c.length()).normalize(), cone: 0.5, speed: [0.5, 2.2], size: [0.005, 0.011], life: [0.3, 0.75], gravity: 0.05, drag: 3, cell: CELL.diamond, curve: CURVES.mote, twinkle: true, flow: 0.25 });
     }
   }
 

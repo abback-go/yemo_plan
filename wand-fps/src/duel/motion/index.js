@@ -170,9 +170,13 @@ export function createMotion(ctx, duel) {
     for (let k = 0; k < 3; k++) o.x[CH.Sp + k] = S.p.getComponent(k);
     o.qS.copy(_q).multiply(S.q);
   }
-  /** Out of a reversed grip the way back and the cut itself can add up: what is more than a hand can turn in one tick waits for the next. */
+  /**
+   * The way back and the cut itself can add up (out of a reversed grip, or from the far end of the salute's flick into
+   * the opposite wind-up): what is more than a hand can turn in one tick waits for the next.
+   */
   function leash(o) {
-    if (!off.loose || off.t > 0.2 || !st.init) return;
+    if (off.t > 0.2 || !st.init) return;
+    if (!off.loose) { hold(o.qR, tickB.qR); return; }        // a held sword turns with the fist
     steelOf(o, seenC); steelOf(tickB, seenB);
     const fist = hold(o.qR, tickB.qR), blade = hold(seenC.q, seenB.q);
     if (!fist && !blade) return;

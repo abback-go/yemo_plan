@@ -24,7 +24,7 @@ export default function flourishes(lib) {
     const steel = (t) => C.at(phi(t), wide(t));
     const fist = (t) => { const b = busy(t), way = Math.sign(phi(t + 0.004) - phi(t)) || 1, a = phi(t) + way * lead * b; return C.at(a, wide(t), 1 - (1 - share) * b); };
     const pommel = (r) => V(0, 0, 0.06).applyQuaternion(r);                 // +y out of the palm, -y against it, -x against the fingers
-    const rel = (t) => { const q = fist(t).invert().multiply(steel(t)), { y } = pommel(q); return inHand(q, PINCH, y > 0 ? 0.3 * y : -0.75 * y); };
+    const rel = (t) => { const q = fist(t).invert().multiply(steel(t)), { y } = pommel(q); return inHand(q, PINCH, y > 0 ? -0.1 * y : -1.1 * y); };   // the hilt gives way to the heel of the thumb
     const place = (t) => { const b = busy(t), a = phi(t) * 2 * Math.PI - 2.4; return [GUARD.R.p[0] + hx(t) - 0.014 * b * Math.sin(a), GUARD.R.p[1] + hy(t) - 0.012 * b * Math.cos(a), GUARD.R.p[2] + hz(t)]; };
     const F = dense(t0, t1 + 0.06, (t) => {
       const d = pommel(rel(t).q), o = clamp((Math.max(0, d.y) + Math.max(0, -d.x)) / 0.016, 0, 1), th = clamp((Math.max(0, -d.x) + 1.4 * Math.max(0, -d.y)) / 0.012, 0, 1), side = clamp(d.length() ? Math.hypot(d.x, d.y) / 0.02 : 0, 0, 1);
@@ -125,7 +125,7 @@ export default function flourishes(lib) {
   ];
   const circle = {
     name: 'circle', flourish: true, order: 2, dur: 0.78, out: [0.66, 0.9], in: HOME,
-    ink: [0.12, 0.42], beats: [[0.12, 'write'], [0.42, 'close'], [0.49, 'answer'], [0.76, 'settle']],
+    rounds: 1.06, beats: [[0.12, 'write'], [0.42, 'close'], [0.49, 'answer'], [0.76, 'settle']],
     ...write({ ring: { at: [15, 11.5], r: 7.8, from: 118, way: 1, rounds: 1.06, t0: 0.1, t1: 0.42 }, hand: HALF_OUT, roll: [[0, 54], [0.16, 44], [0.42, 40], [0.76, 54]], hold: 0.53, end: 0.78, k: 0.45 }),
     L: answer(0.42, 0.78),
   };
@@ -133,7 +133,7 @@ export default function flourishes(lib) {
   /** Against the clock, entered from the left, the arm a little further out. */
   const circle_b = {
     name: 'circle_b', family: 'circle', flourish: true, hidden: true, dur: 0.74, out: [0.62, 0.86], in: HOME,
-    ink: [0.1, 0.39], beats: [[0.1, 'write'], [0.39, 'close'], [0.46, 'answer'], [0.72, 'settle']],
+    rounds: 1.06, beats: [[0.1, 'write'], [0.39, 'close'], [0.46, 'answer'], [0.72, 'settle']],
     ...write({
       ring: { at: [16, 12], r: 7.4, from: 150, way: -1, rounds: 1.06, t0: 0.09, t1: 0.39 }, roll: [[0, 54], [0.16, 46], [0.39, 46], [0.72, 54]], hold: 0.5, end: 0.74, k: 0.5,
       hand: { x: [[0, 0.162], [0.16, 0.134], [0.39, 0.13], [0.5, 0.136], [0.72, 0.164]], y: [[0, -0.17], [0.16, -0.136], [0.39, -0.12], [0.5, -0.128], [0.66, -0.178], [0.72, -0.172]], z: [[0, -0.412], [0.17, -0.575], [0.39, -0.585], [0.43, -0.596], [0.5, -0.565], [0.72, -0.404]] },
@@ -143,7 +143,7 @@ export default function flourishes(lib) {
   /** Two rounds, the second wider than the first: a small coil of light. */
   const circle_c = {
     name: 'circle_c', family: 'circle', flourish: true, hidden: true, dur: 0.82, out: [0.7, 0.94], in: HOME,
-    ink: [0.11, 0.47], beats: [[0.11, 'write'], [0.47, 'close'], [0.54, 'answer'], [0.8, 'settle']],
+    rounds: 2.04, beats: [[0.11, 'write'], [0.47, 'close'], [0.54, 'answer'], [0.8, 'settle']],
     ...write({
       ring: { at: [15.5, 12], r: 8.6, from: 120, way: 1, rounds: 2.04, t0: 0.1, t1: 0.47 }, roll: [[0, 54], [0.16, 42], [0.47, 40], [0.8, 54]], hold: 0.58, end: 0.82, k: 0.4, grow: 0.62, share: 0.42,
       hand: { x: [[0, 0.162], [0.16, 0.122], [0.47, 0.128], [0.58, 0.132], [0.8, 0.164]], y: [[0, -0.17], [0.16, -0.12], [0.47, -0.126], [0.58, -0.13], [0.74, -0.178], [0.8, -0.172]], z: [[0, -0.412], [0.17, -0.53], [0.47, -0.565], [0.51, -0.58], [0.58, -0.55], [0.8, -0.404]] },
@@ -262,16 +262,17 @@ export default function flourishes(lib) {
   const link = (name, after, dur, r, L) => ({ name, flourish: true, hidden: true, link: after, dur, out: [dur - 0.1, dur + 0.12], in: { t: 0.14, snap: 0.15, flow: 1, carry: 1 }, beats: [[0.04, 'whirl'], [r.t1, 'settle']], ...roll({ t0: 0.05, end: dur, share: 0.6, lead: 0.05, ...r }), L });
   const still = (dur, k = 0.5) => [{ t: 0, p: [-0.21, -0.186, -0.385], d: [4, 27, 64], f: ['ready', 'balance', k] }, { t: dur * 0.55, p: [-0.192, -0.184, -0.4], d: [16, 26, 64], f: ['ready', 'release', k * 0.6] }, { t: dur, ...REST_L }];
   const links = [
-    // out of the thrust: the point rises off the line and runs once round, over the top or under the hand
+    // out of the thrust: the point is already rising off the line, so it goes on over the top and once round
     link('roll', ['thrust'], 0.44, { axis: [25, 16], t1: 0.32, turn: [[0, -0.1], [0.12, 0.28], [0.32, 1, 1], [0.33, 1, 0], [0.44, 1, 0]], open: [[-0.1, 0.72], [0.2, 0.5], [0.7, 0.42], [0.85, 0.6], [1, 1]],
       hand: { x: [[0, -0.01], [0.16, -0.012], [0.32, -0.004], [0.44, 0]], y: [[0, 0.006], [0.16, 0.008], [0.34, 0], [0.44, 0]], z: [[0, -0.03], [0.18, -0.03], [0.34, -0.004], [0.44, 0]] } }, still(0.44)),
-    link('roll_b', ['thrust'], 0.44, { axis: [25, 16], t1: 0.33, turn: [[0, -0.14], [0.12, -0.42], [0.33, -1, 1], [0.34, -1, 0], [0.44, -1, 0]], open: [[-1, 1], [-0.85, 0.7], [-0.6, 0.45], [-0.3, 0.45], [-0.1, 0.7]],
-      hand: { x: [[0, -0.01], [0.16, -0.014], [0.32, -0.004], [0.44, 0]], y: [[0, 0.004], [0.16, 0.014], [0.34, 0.002], [0.44, 0]], z: [[0, -0.03], [0.18, -0.036], [0.34, -0.004], [0.44, 0]] } }, still(0.44, 0.8)),
-    // out of the lance's recoil: hand and point are high already, the weight falls outside and swings the blade up again
-    link('arc', ['lance_fire'], 0.45, { axis: [22, 14], t1: 0.36, turn: [[0, 0.06], [0.13, 0.36], [0.36, 1, 0.7], [0.375, 1, 0], [0.45, 1, 0]], open: [[0.06, 0.45], [0.36, 0.58], [0.62, 0.58], [0.82, 0.68], [1, 1]],
-      hand: { x: [[0, -0.08], [0.16, 0.014], [0.36, 0.002], [0.45, 0]], y: [[0, 0.06], [0.19, -0.002], [0.38, 0.002], [0.45, 0]], z: [[0, 0.085], [0.18, 0], [0.38, 0], [0.45, 0]] } }, still(0.45, 0.7)),
-    link('arc_b', ['lance_fire'], 0.42, { axis: [16, 24], t1: 0.32, turn: [[0, 0.06], [0.13, 0.42], [0.32, 1, 0.8], [0.335, 1, 0], [0.42, 1, 0]], open: [[0.06, 0.5], [0.4, 0.62], [0.8, 0.66], [1, 1]],
-      hand: { x: [[0, -0.08], [0.16, -0.004], [0.34, 0.002], [0.42, 0]], y: [[0, 0.065], [0.18, 0.014], [0.36, 0], [0.42, 0]], z: [[0, 0.08], [0.18, -0.02], [0.34, 0], [0.42, 0]] } }, still(0.42, 0.4)),
+    // the short one: the arm stays out and the fingers do it
+    link('roll_b', ['thrust'], 0.36, { axis: [20, 18], t1: 0.25, share: 0.42, lead: 0.08, turn: [[0, -0.12], [0.09, 0.3], [0.25, 1, 1.1], [0.26, 1, 0], [0.36, 1, 0]], open: [[-0.12, 0.7], [0.2, 0.42], [0.7, 0.34], [0.86, 0.58], [1, 1]],
+      hand: { x: [[0, -0.012], [0.12, -0.03], [0.25, -0.012], [0.36, 0]], y: [[0, 0.004], [0.12, 0.012], [0.26, 0.004], [0.36, 0]], z: [[0, -0.05], [0.13, -0.075], [0.26, -0.02], [0.36, 0]] } }, still(0.36, 0.8)),
+    // out of the lance's recoil: the point is coming down from the kick; it keeps falling, passes under and swings up outside
+    link('arc', ['lance_fire'], 0.44, { axis: [20, 16], t1: 0.34, turn: [[0, -0.17], [0.12, -0.44], [0.34, -1, 0.7], [0.355, -1, 0], [0.44, -1, 0]], open: [[-1, 1], [-0.84, 0.7], [-0.6, 0.55], [-0.4, 0.52], [-0.17, 0.5]],
+      hand: { x: [[0, -0.08], [0.16, -0.006], [0.34, 0.004], [0.44, 0]], y: [[0, 0.06], [0.17, 0.006], [0.36, 0.005], [0.44, 0]], z: [[0, 0.085], [0.18, 0], [0.37, 0], [0.44, 0]] } }, still(0.44, 0.7)),
+    link('arc_b', ['lance_fire'], 0.38, { axis: [18, 19], t1: 0.28, share: 0.5, turn: [[0, -0.16], [0.1, -0.44], [0.28, -1, 0.9], [0.295, -1, 0], [0.38, -1, 0]], open: [[-1, 1], [-0.84, 0.66], [-0.6, 0.46], [-0.4, 0.44], [-0.16, 0.5]],
+      hand: { x: [[0, -0.08], [0.14, -0.012], [0.29, 0.002], [0.38, 0]], y: [[0, 0.062], [0.15, 0.012], [0.3, 0.004], [0.38, 0]], z: [[0, 0.08], [0.15, -0.012], [0.3, 0], [0.38, 0]] } }, still(0.38, 0.4)),
   ];
   /** After the perfect parry: the wrist shakes the blow out of the steel, one crack, and the fingers settle one after the other. */
   const shake = (name, side, dur) => ({
