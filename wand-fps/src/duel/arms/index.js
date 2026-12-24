@@ -36,7 +36,7 @@ const SLEEVE_AT = 0.055;                      // hem behind the wrist, m
 const EYE_TO_RING = 0.392;                    // m: at this distance the opening is 14 degrees wide
 
 /** The rapier grip: handle oblique in the fist, thumb wrapped over the index finger. */
-export const GRIP = { rc: 0.0098, oblique: 40, roll: 15, flipAt: -0.012, bend: [[0.75, 1.45], [1.0, 1.55], [1.15, 1.5], [1.2, 1.4]] };
+export const GRIP = { rc: 0.0098, oblique: 35, roll: 15, flipAt: -0.012, bend: [[0.75, 1.45], [1.0, 1.55], [1.15, 1.5], [1.2, 1.4]] };
 export function solveRapierGrip() {
   const a = (GRIP.oblique * Math.PI) / 180;
   const G = solveGrip({
@@ -191,12 +191,12 @@ export function createArms(ctx) {
     key.position.copy(camPos).addScaledVector(_kd, 3); key.target.position.copy(camPos);
     _rd.copy(camF).multiplyScalar(0.8).addScaledVector(camU, 0.55).addScaledVector(camR, 0.35).normalize();
     rim.position.copy(camPos).addScaledVector(_rd, 3); rim.target.position.copy(camPos);
-    rim.color.setRGB(0.62, 0.74, 1); rim.intensity = 1.6;
+    rim.color.setRGB(0.62, 0.74, 1); rim.intensity = 1.25;
     for (const o of [key, key.target, rim, rim.target]) o.updateMatrixWorld();
-    // magic on the hands: the blade light sits a third up the blade, the palm light just off the palm
-    tip.position.copy(anchorsView.base).lerp(anchorsView.tip, 0.22).add(_x.set(0, 0.03, 0.03));
-    const own = 0.05 * runes.power * (0.15 + runes.lit);          // what the lit runes give by themselves
-    tip.color.copy(glows.blade.i > own ? glows.blade.c : runes.color); tip.intensity = Math.max(own, glows.blade.i); tip.distance = 2;
+    // magic on the hands: the blade light sits just above the guard, so it falls on glove, rings and cuff, the palm light just off the palm
+    tip.position.copy(anchorsView.base).lerp(anchorsView.tip, 0.12).add(_x.set(0, 0.03, 0.03));
+    const own = 0.08 * runes.power * (0.15 + runes.lit);          // what the lit runes give by themselves
+    tip.color.copy(1.5 * glows.blade.i > own ? glows.blade.c : runes.color); tip.intensity = Math.max(own, 1.5 * glows.blade.i); tip.distance = 2;
     left.position.copy(anchorsView.palmL).add(_x.set(0, 0.02, -0.06));
     left.color.copy(glows.left.c); left.intensity = glows.left.i;
   }
