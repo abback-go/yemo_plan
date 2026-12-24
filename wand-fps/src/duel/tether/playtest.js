@@ -2,7 +2,6 @@
 // the statue itself (not the radius maps the coils are made from) and asks how far every point lies off it.
 import * as THREE from 'three';
 import { DEV } from '../events.js';
-import { MOVES } from '../moves.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -104,8 +103,8 @@ export default [
     setup(ctx) {
       ctx.flags.godMode = true;
       ctx.duel.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, 14) });
-      R = { t0: ctx.time.tick, gap: [], byCoil: {}, turns: 9, fast: 0, vmax: 0, ev: [], attacks: new Set(), casts: 0, J: { node: 0, span: 0, touch: 0, bad: 0, frames: 0, last: null, where: {}, now: 0 }, stone: null, load: [0, 0], speed: [], worst: [] };
-      ctx.events.on(DEV.TETHER, (p) => R.ev.push({ phase: p.phase, t: ctx.time.tick - R.t0 }));
+      R = { t0: ctx.time.tick, gap: [], byCoil: {}, turns: 9, fast: 0, vmax: 0, ev: [], attacks: new Set(), casts: 0, J: { node: 0, span: 0, touch: 0, bad: 0, frames: 0, last: null, where: {}, now: 0 }, stone: null, load: [0, 0], sim: 0, worst: [] };
+      ctx.events.on(DEV.TETHER, (p) => R.ev.push({ phase: p.phase, t: ctx.time.tick - R.t0, sim: R.sim, dist: ctx.duel.tether.S.dist }));
     },
     script(tick, s, ctx) {
       const n = tick - R.t0, F = ctx.duel.foe, T = ctx.duel.tether; s.clear();
@@ -126,6 +125,7 @@ export default [
     },
     until(ctx) {
       const n = ctx.time.tick - R.t0, T = ctx.duel.tether, e = ctx.duel.foe.enemy;
+      R.sim += ctx.duel.clock.dtA;                                         // the time the streams live in: hit-stop and slow motion taken out
       if (T.bound && e) {
         const v = Math.hypot(e.velocity.x, e.velocity.z); R.vmax = Math.max(R.vmax, v); if (v >= 5) R.fast++;
         if (T.state === 'taut') { R.turns = Math.min(R.turns, T.turns(0), T.turns(1)); R.load[0] = Math.max(R.load[0], T.load); }
@@ -142,7 +142,9 @@ export default [
     },
     assert(ctx) {
       const good = R.gap.filter((g) => g >= -0.01 && g <= 0.06).length / Math.max(1, R.gap.length), at = (p) => R.ev.filter((e) => e.phase === p).map((e) => e.t);
-      const latch = at('latch'), taut = at('taut'), cast = at('cast'), wind = taut.map((t) => { const l = latch.filter((x) => x < t).pop(); return (t - l) / 120; });
+      const latch = at('latch'), taut = at('taut'), cast = at('cast'), before = (e, p) => R.ev.filter((x) => x.phase === p && x.t < e.t).pop();
+      const wind = R.ev.filter((e) => e.phase === 'taut').map((e) => e.sim - before(e, 'latch').sim), real = R.ev.filter((e) => e.phase === 'taut').map((e) => (e.t - before(e, 'latch').t) / 120);
+      const fly = R.ev.filter((e) => e.phase === 'latch').map((e) => e.dist / (e.sim - before(e, 'cast').sim));
       const cm = (x) => (x * 100).toFixed(1), tally = {}; for (const w of R.worst) { const k = w; tally[k] = (tally[k] || 0) + 1; }
       return [
         ok('여섯 번 던져 모두 감겼다', latch.length >= 6 && taut.length >= 6, `던짐 ${cast.length} 물림 ${latch.length} 팽팽 ${taut.length}`),
@@ -150,7 +152,8 @@ export default [
         ok('감긴 점의 95% 이상이 돌 표면에서 −1..+6 cm', good >= 0.95 && R.gap.length > 2000, `${(good * 100).toFixed(1)}% (점 ${R.gap.length}), 1% ${cm(pct(R.gap, 0.01))} 중앙 ${cm(pct(R.gap, 0.5))} 99% ${cm(pct(R.gap, 0.99))} cm; ` + Object.entries(R.byCoil).map(([k, a]) => `${k} ${(a.filter((g) => g >= -0.01 && g <= 0.06).length / a.length * 100).toFixed(1)}%`).join(', ') + '; 벗어난 곳 ' + ['trunk', 'arm', 'leg'].map((c) => Object.entries(tally).filter(([k]) => k.startsWith(c)).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => `${k}×${v}`).join(' ')).join(' | ')),
         ok('한 프레임에 15 cm 넘게 튀지 않는다 (몸·손의 움직임을 뺀 값)', R.J.bad === 0 && R.J.node <= 0.15 && R.J.frames > 500, `감긴 점 ${cm(R.J.node)} 공중 ${cm(R.J.span)} 첫 접점 ${cm(R.J.touch)} cm, 튐 ${R.J.bad}, 프레임 ${R.J.frames}; 가장 큰 곳 ${JSON.stringify(R.J.where)}`),
         ok('줄기마다 2.5바퀴 이상', R.turns >= 2.5 && R.turns < 9, R.turns.toFixed(2)),
-        ok('물고 나서 0.30~0.37초(시연 시간) 뒤 팽팽', wind.length >= 6 && wind.every((w) => w >= 0.3 && w <= 0.37 + MOVES.tether.latchStop + 0.02), wind.map((w) => w.toFixed(3)).join(' ')),
+        ok('물고 나서 0.33~0.37초(시연 시간) 뒤 팽팽', wind.length >= 6 && wind.every((w) => w >= 0.33 && w <= 0.37), `${wind.map((w) => w.toFixed(3)).join(' ')} (히트스톱을 넣은 실제 시간 ${real.map((w) => w.toFixed(3)).join(' ')})`),
+        ok('60 m/s로 날아간다 (틱 단위라 ±20%)', fly.length >= 6 && fly.every((v) => v >= 48 && v <= 72), fly.map((v) => v.toFixed(0)).join(' ')),
         ok('버티는 힘이 석상의 움직임에 반응', R.load[0] > 0.7, R.load[0].toFixed(2)),
       ];
     },
