@@ -16,7 +16,8 @@
 //   receive(blow)    the same, answering only with result: 'perfect' | 'parry' | 'dodge' | 'hit' | 'none'
 //
 // duel.act beside the contract (DUEL.md §6): variant 'lunge' | 'riposte' (thrust out of a dash / a perfect
-// parry), ranged (sword-light instead of the blade), hitT (action time of the contact), name + auto
+// parry), 'pass' | 'charge' (dash), side (dash: +1 he goes by on the right, -1 on the left, 0 nobody) and
+// cutT (dash: action time at which the blade reaches him), ranged (sword-light instead of the blade), hitT (action time of the contact), name + auto
 // (flourish), perfect (parry_hit), total (when an action has its own length), strain (tether writes it), fatal (the last blow).
 import * as THREE from 'three';
 import { DEV } from '../events.js';
@@ -53,7 +54,7 @@ export function createCombat(ctx, duel) {
     combo: 0, comboT: 99,                    // next step of the dance, action seconds since the last one was over
     dashReady: 0, dashEnd: NEVER, lunged: true, grazed: false, dashMode: 'free',   // real ticks
     parryPress: NEVER, freshPress: true, full01: true, guard: 0,   // full01: the running guard has its perfect window
-     volleyUntil: NEVER, volleyPerfect: false, riposteUntil: NEVER,
+    volleyUntil: NEVER, volleyPerfect: false, riposteUntil: NEVER,
     slowDash: true, slowAir: false,          // slow motion already spent on this dash / this jump
     pips: 0, full: false, armed: false, wantFire: false, fromCharge: false,
     tetherReady: 0, tetherT: 0, bound: false,
@@ -78,7 +79,7 @@ export function createCombat(ctx, duel) {
     if (prev === 'tether') letGo();
     act.id = id; act.def = def; act.serial++; act.t = 0; act.phase = id === 'idle' ? 'idle' : def.windup > 0 ? 'windup' : 'active';
     act.hitDone = false; act.hitT = -1; act.queued = null; act.dir = null; act.name = null; act.auto = false;
-    act.variant = null; act.ranged = false; act.perfect = false; act.total = undefined; act.strain = 0; act.fatal = false;
+    act.variant = null; act.ranged = false; act.perfect = false; act.total = undefined; act.strain = 0; act.fatal = false; act.side = 0; act.cutT = -1;
     S.walled = S.closed = false;
     if (id !== 'lance_aim' && id !== 'lance_fire') act.charge = 0;
     if (extra) Object.assign(act, extra);
@@ -95,6 +96,7 @@ export function createCombat(ctx, duel) {
     else if (!S.lunged && secs(T.tick - S.dashEnd) <= FINISHER.dash) { i = 2; variant = 'lunge'; }
     S.riposteUntil = NEVER; S.lunged = true;
     act.combo = i;
+    if (variant === 'riposte' && slowOf('parry')) clock.cancelSlow();     // the answer lets time go again: slow draw, fast thrust
     begin(COMBO[i], { variant });
     S.combo = (i + 1) % COMBO.length; S.comboT = 0;
     if (!P.dashing) body.stepIn(act.def);
@@ -122,7 +124,8 @@ export function createCombat(ctx, duel) {
     if (clock.slowing) clock.cancelSlow();                          // a dash is never slow
     S.dashReady = T.tick + Math.round(def.cooldown * HZ);
     S.dashEnd = T.tick; S.lunged = false; S.slowDash = false; S.grazed = false; S.dashMode = plan.mode;
-    begin('dash', { dir: plan.dir.clone() });
+    const pass = plan.mode !== 'free';
+    begin('dash', { dir: plan.dir.clone(), variant: pass ? plan.mode : null, side: plan.side, cutT: pass ? time * clamp((plan.along - def.cutAhead) / plan.distance, 0.12, 1) : -1 });
     const to = from.clone().addScaledVector(plan.dir, plan.distance);
     emit(DEV.DASH, { from, to, direction: plan.dir.clone(), mode: plan.mode });
     release('dash', from, plan.dir);
@@ -223,20 +226,27 @@ export function createCombat(ctx, duel) {
     }
   }
 
-  /** The point is held along the way: whoever stands close to the path is cut in passing. */
+  /**
+   * Dashing beside him the blade is drawn across his near side just before he goes by; dashing at him
+   * the point is held out and meets him where the dash ends.
+   */
   function runDash(t) {
     const def = act.def;
     act.phase = t <= def.active[1] ? 'active' : 'recover';
     if (P.dashing) S.dashEnd = T.tick;
     const e = foeOf();
     if (!e || S.grazed || t > def.active[1] + 0.03) return;
-    const d = body.toFoe(V()), along = d.dot(act.dir), side = Math.abs(d.x * act.dir.z - d.z * act.dir.x);
-    if (along > (S.dashMode === 'charge' ? MELEE.gap + 0.15 : 2) || along < -0.5 || side > def.graze) return;
-    const chest = e.getAimPoint(V()), look = S.dashMode === 'charge' ? P.forward(V()) : chest.clone().sub(P.eye).normalize(), only = { team: 'player', statics: false };
-    const h = ctx.physics.sphereCast(P.eye, look, 0.05, 3, only) || ctx.physics.sphereCast(P.eye, chest.sub(P.eye).normalize(), 0.05, 3, only);
+    const d = body.toFoe(V()), charge = S.dashMode === 'charge', along = d.dot(act.dir), side = Math.abs(d.x * act.dir.z - d.z * act.dir.x);
+    if (along > (charge ? MELEE.gap + 0.15 : def.cutAhead) || along < -0.5 || side > def.graze) return;
+    const chest = e.getAimPoint(V()).sub(P.eye).normalize(), from = charge ? P.forward(V()) : act.dir, only = { team: 'player', statics: false };
+    let h = null;                                                   // from the path toward him: the first of him the blade can touch
+    for (let k = 0; k <= 1 && !h; k += 0.125) {
+      h = ctx.physics.sphereCast(P.eye, V().lerpVectors(from, chest, k).normalize(), 0.05, 3, only);
+      if (h && !charge) h = ctx.physics.sphereCast(P.eye, V().lerpVectors(from, chest, Math.min(1, k + 0.125)).normalize(), 0.05, 3, only) || h;    // not just the rim
+    }
     if (!h) return;
-    S.grazed = true;
-    strike(e, h, act.dir, { id: 'dash', amount: def.dmg, poise: def.poise, strength: def.heavy });
+    S.grazed = true; act.hitDone = true; act.hitT = t;
+    strike(e, h, act.dir, { id: 'dash', amount: def.dmg, poise: def.poise, strength: def.heavy, variant: act.variant });
   }
 
   function runAim(dt) {
@@ -316,8 +326,9 @@ export function createCombat(ctx, duel) {
       return;
     }
     const free = FREE.has(act.id), def = act.def;
-    const now = free || act.t >= def.next - EPS;                                                    // a fresh press may start
-    const still = free || act.t >= (def.heldNext !== undefined ? def.heldNext : def.next) - EPS;    // a key held since before may
+    const next = act.perfect ? def.nextPerfect : def.next;
+    const now = free || act.t >= next - EPS;                                                    // a fresh press may start
+    const still = free || act.t >= (def.heldNext !== undefined ? def.heldNext : next) - EPS;    // a key held since before may
     if (act.id !== 'lance_aim' && input.held('d_aim') && (input.buffered('d_aim') ? now : still)) { startAim(); return; }
     if (now) {
       const want = input.latest(act.id === 'lance_aim' ? ['d_tether'] : ['d_attack', 'd_tether', 'd_flourish']);
@@ -406,7 +417,7 @@ export function createCombat(ctx, duel) {
     stop() { shots.clear(); if (ctx.input.sensitivity === sens.wrote) ctx.input.sensitivity = sens.base; },
     reset() {
       S = fresh(); body.reset(); shots.clear();
-      Object.assign(act, { aim01: 0, charge: 0, perfect: false, strain: 0, variant: null, ranged: false, total: undefined, fatal: false, hitT: -1, auto: false, name: null });
+      Object.assign(act, { aim01: 0, charge: 0, perfect: false, side: 0, cutT: -1, strain: 0, variant: null, ranged: false, total: undefined, fatal: false, hitT: -1, auto: false, name: null });
       if (sens.wrote >= 0) sensitivity();
     },
     /** Everything recharged (playtests, bot). */

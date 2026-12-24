@@ -243,6 +243,14 @@ export default [
     let stopped = 0, total = 0;
     for (let i = 0; i < 90; i++) { yield; if (ctx.time.dt * 120 < 0.05) stopped++; if (ctx.time.slow < 0.999) total++; }
     const sl = slow.slice();
+    // the answer: pressed on the parry itself (buffered through the stop) and in the middle of the slow motion
+    const answer = [];
+    for (const late of [2, 16]) {
+      k.rest(); k.face(2.6); yield* wait(30); hits.length = 0; k.tap('d_parry'); yield* wait(3); k.blow(); yield* wait(late); k.tap('d_attack');
+      const t0 = ctx.time.tick + 1; let start = -1;
+      for (let i = 0; i < 60 && !hits.length; i++) { yield; if (start < 0 && d.act.id === 'thrust') start = ctx.time.tick - t0; }
+      answer.push({ start, hit: hits.length ? hits[0].tick - t0 : 99, variant: d.act.variant, dmg: hits[0] && Math.round(hits[0].amount) });
+    }
     // a volley of three shards, one press; each stone flies back and lands
     k.rest(); k.face(9); yield* wait(4); hits.length = pev.length = 0;
     const stones = [0, 1, 2].map(() => ({ position: V() })), way = []; let far = 0, jump = 0; const prev = [null, null, null];
@@ -265,6 +273,7 @@ export default [
       ok('제때 누르면 세 번 연속 정확(0.4 s 간격)', string.every((r) => r === 'perfect'), string.join(' ')),
       ok('정확: 히트스톱 0.08 s → 슬로 0.22 s(실제 시간, 앞뒤 완화 별도), 체간 -40', stopped >= 9 && stopped <= 11 && sl.length === 2 && sl[1].tick - sl[0].tick >= 24 && sl[1].tick - sl[0].tick <= 29 && poise0 - poise1 === MOVES.parry.perfectPoise,
         `정지 ${stopped}틱, 슬로 ${sl.length === 2 ? sl[1].tick - sl[0].tick : '-'}틱(완화 포함 ${total}), 체간 ${poise0}→${poise1}`),
+      ok('되찌르기: 슬로 중에 누르면 바로 시작하고 0.15 s 안에 닿는다, 멈춤 중에 누르면 풀리자마자', answer[1].start === 0 && answer[1].hit <= 18 && answer[0].start <= 16 && answer[0].hit - answer[0].start <= 18 && answer.every((a) => a.variant === 'riposte'), JSON.stringify(answer)),
       ok('파편 세 발을 한 번에 걷어 내 모두 되돌려 맞힌다', way.every(Boolean) && back.length === 3 && pev.length === 3 && pev[1].chain, `${back.length}발 적중, 피해 ${back.map((h) => h.amount.toFixed(0)).join(' ')}`),
       ok('되돌아가는 궤적은 휘고 튀지 않는다', far > FLOOR + 1.9 && jump <= (RETURN.speed / 120) * 2.4, `최고 ${f2(far - FLOOR)} m, 틱당 최대 ${f2(jump)} m`),
     );
@@ -295,9 +304,13 @@ export default [
     for (const [dd, off] of [[2.2, 0], [2.6, 0], [1.6, 0], [4.5, 15], [4.5, -15], [5.2, 14]]) {
       k.rest(); k.face(dd, off, 0); yield* wait(3); hits.length = dashes.length = 0;
       k.hold('forward'); k.tap('d_dash'); let near = 99; yield;
-      for (let i = 0; i < 24; i++) { yield; near = Math.min(near, flat(P.position, k.foe.position)); if (!P.dashing) k.free(); }
+      const cutT = d.act.cutT, side = d.act.side, way = d.act.dir.clone(); let cut = null;          // side: seen along the path, not the gaze
+      for (let i = 0; i < 24; i++) {
+        yield; near = Math.min(near, flat(P.position, k.foe.position)); if (!P.dashing) k.free();
+        if (hits.length && !cut) { const to = hits[0].position.clone().sub(P.eye), fw = P.forward(V()); cut = { off: +(to.angleTo(fw) * deg).toFixed(0), at: Math.round((d.act.hitT - cutT) * 120), right: Math.sign(way.x * to.z - way.z * to.x) === side }; }
+      }
       const f = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), behind = V().subVectors(k.foe.position, P.position).dot(f) < 0;
-      pass.push({ dd, off, mode: dashes[0] && dashes[0].mode, near: +near.toFixed(2), graze: hits.filter((h) => h.id === 'dash').length, behind, dmg: hits[0] && Math.round(hits[0].amount) });
+      pass.push({ dd, off, mode: dashes[0] && dashes[0].mode, near: +near.toFixed(2), graze: hits.filter((h) => h.id === 'dash').length, behind, dmg: hits[0] && Math.round(hits[0].amount), cut });
     }
     // aimed at him from afar: stops in striking distance, the attack goes straight into a thrust
     const charge = [];
@@ -318,6 +331,7 @@ export default [
       ok('재사용 2.0 s (≤ 2.5)', cool.length >= 2 && cool.every((c) => c >= 1.98 && c <= 2.06), cool.map(f2).join(' ')),
       ok('움직이는 동안 내내 무적, 끝나고 0.1 s 안에 풀린다', safe >= 20 && safe <= 32 && seen.slice(safe).every((x) => !x), `무적 ${safe}틱 = ${f2(safe / 120)} s`),
       ok('가까이서·비껴 겨눈 순보는 겹치지 않고 옆을 스쳐 지나며 벤다', pass.every((p) => p.mode === 'pass' && p.near >= 1.15 && p.behind && p.graze === 1), JSON.stringify(pass)),
+      ok('스치는 베기는 화면 안(시선에서 ≤ 45도)에서, 알려 준 쪽·시각(±2틱)에 닿는다', pass.every((p) => p.cut && p.cut.off <= 45 && p.cut.right && Math.abs(p.cut.at) <= 2), pass.map((p) => JSON.stringify(p.cut)).join(' ')),
       ok('멀리서 겨눈 순보는 앞에서 멈추고 곧바로 찌르기가 닿는다(≤ 12틱)', charge.every((c) => c.mode === 'charge' && Math.abs(c.end - MELEE.gap) < 0.25 && c.near >= 1.5 && c.thrust >= 0 && c.thrust <= 12), JSON.stringify(charge)),
       ok('순보 뒤 질주 속도가 끊기지 않는다', slowest >= 8.2, `최저 ${f2(slowest)} m/s`),
     );
