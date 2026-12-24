@@ -17,6 +17,7 @@ import { buildScriptorium } from './regions/scriptorium.js';
 import { createDoors } from './doors.js';
 import { buildNav } from './nav.js';
 import { defineMeta } from './meta.js';
+import { DUEL_START, DUEL_BOUNDS, filterArena } from '../duel/arena/boot.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -66,11 +67,17 @@ export default function createWorld(ctx) {
     onButtress: null,
   };
 
-  buildCourtyard(W);
-  buildGate(W);
-  buildCloister(W);
-  buildLibrary(W);
-  buildScriptorium(W);
+  if (ctx.duelBoot) {
+    // duel boot: the great library only, nave floor cleared of furniture
+    buildLibrary(W);
+    filterArena({ lightAnchors, propAnchors, navBlocks });
+  } else {
+    buildCourtyard(W);
+    buildGate(W);
+    buildCloister(W);
+    buildLibrary(W);
+    buildScriptorium(W);
+  }
   const doors = createDoors(W);
 
   const triangles = mesh.triangles;
@@ -89,7 +96,7 @@ export default function createWorld(ctx) {
   const inside = new Set();
   const api = {
     root,
-    playerStart: meta.playerStart,
+    playerStart: ctx.duelBoot ? DUEL_START : meta.playerStart,
     zones: meta.zones,
     getZone: meta.getZone,
     triggers: meta.triggers,
@@ -100,7 +107,7 @@ export default function createWorld(ctx) {
     cameras: meta.cameras,
     nav,
     doors,
-    minimap: meta.minimap,
+    minimap: ctx.duelBoot ? { ...meta.minimap, bounds: { ...DUEL_BOUNDS } } : meta.minimap,
     stats,
     /** Static collision AABBs with tags (nav / cover debugging). */
     solids: solids.list,

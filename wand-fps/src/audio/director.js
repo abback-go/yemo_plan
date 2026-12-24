@@ -77,6 +77,8 @@ export class Director {
     this.emitterT = new Map();
     this.wardActive = false; this.wardT = 0;
     this._tick = 0;
+    this.mute = null;               // Set of event names whose built-in reactions stay silent (duel mode)
+    this.tape = null;               // recording: see startTape()
   }
 
   // ------------------------------------------------------------- cue
@@ -87,10 +89,43 @@ export class Director {
     st.recent.push({ name, t: +this.ctx.time.t.toFixed(3) });
     if (st.recent.length > 64) st.recent.shift();
     if (!this.sounds[name]) { if (st.unknown.length < 16) st.unknown.push(name); return null; }
+    const rec = this.tape ? this.record(name, opts) : null;
     const e = this.getEngine();
-    if (!e) return null;
+    if (!e) return rec;
     st.played++;
     return e.play(name, opts);
+  }
+
+  // ------------------------------------------------------------- tape (offline soundtrack of a deterministic run)
+  /**
+   * Record every cue from now on, in any mode. Entry: { t (s of real time since the tape
+   * started), name, variation, volume, pitch, pan, send, bus, loop, fadeIn, position:{x,y,z}|null,
+   * track:[[t,x,y,z]] (followed / moved voices), env:[[t, volume, tau]], stop:{ t, fade }|null }.
+   * cue() then returns a handle with the engine's methods even when no engine runs.
+   */
+  startTape() { this.tape = { t0: this.ctx.time.tick, events: [], moving: [] }; return this.tape; }
+  stopTape() { const tp = this.tape; this.tape = null; return tp; }
+  record(name, o) {
+    const tape = this.tape, time = this.ctx.time;
+    const now = () => (time.tick - tape.t0) / 120;
+    const P = (p) => (p ? { x: p.x, y: p.y, z: p.z } : null);
+    const ev = {
+      t: now(), name, variation: o.variation != null ? o.variation : this.pickVariation(name, this.sounds[name]),
+      volume: o.volume != null ? o.volume : 1, pitch: o.pitch || 1, pan: o.pan || 0, send: o.send != null ? o.send : null, bus: o.bus || null,
+      loop: !!(o.loop || this.sounds[name].loop), fadeIn: o.fadeIn || 0, position: P(o.position || (o.follow && o.follow())), track: [], env: [], stop: null,
+    };
+    tape.events.push(ev);
+    const h = {
+      name, alive: true, started: true, position: ev.position, follow: o.follow || null,
+      stop(fade = 0.05) { if (!h.alive) return; h.alive = false; ev.stop = { t: now(), fade }; },
+      setVolume(x, tau = 0.05) { if (h.alive) ev.env.push([now(), x, tau]); },
+      setPosition(p) { if (h.alive) ev.track.push([now(), p.x, p.y, p.z]); },
+    };
+    if (h.follow) tape.moving.push(h);
+    return h;
+  }
+  sampleTape() {
+    for (const h of this.tape.moving) if (h.alive) { const p = h.follow(); if (p) h.setPosition(p); }
   }
   limit(key, seconds) {
     const t = this.ctx.time.t, last = this.rate.get(key);
@@ -113,7 +148,7 @@ export class Director {
   // ------------------------------------------------------------- events
   subscribe() {
     const { events, EV } = this.ctx;
-    const on = (type, fn) => events.on(type, (p) => this.guard(type, fn, p || {}));
+    const on = (type, fn) => events.on(type, (p) => { if (!this.mute || !this.mute.has(type)) this.guard(type, fn, p || {}); });
     on(EV.PLAYER_FOOTSTEP, (p) => this.onFootstep(p));
     on(EV.PLAYER_JUMP, () => this.cue('mv_jump', { volume: this.jitter(0.1) }));
     on(EV.PLAYER_LAND, (p) => this.onLand(p));
@@ -431,6 +466,7 @@ export class Director {
   update() {
     const ctx = this.ctx, t = ctx.time.t;
     this._tick++;
+    if (this.tape && this._tick % 4 === 0) this.sampleTape();
     const pl = ctx.player;
     // zone fallback polling (world may not emit ZONE_ENTER for the start zone)
     if (!this.zoneEvents && this._tick % 30 === 1 && ctx.world && ctx.world.getZone && pl && pl.position) {
@@ -469,7 +505,7 @@ export class Director {
     if (!list || !pl || !pl.position) return;
     const seen = new Set();
     for (const en of list) {
-      if (!en || !en.position) continue;
+      if (!en || !en.position || en.ctrl) continue;       // (a controlled duelist sounds its own steps)
       const id = en.id != null ? en.id : en;
       seen.add(id);
       let st = this.enemyState.get(id);

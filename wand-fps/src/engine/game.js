@@ -7,6 +7,7 @@ import { EventBus, EV } from './events.js';
 import { createRngFactory } from './rng.js';
 import { Input } from './input.js';
 import { SYSTEMS } from './systems.js';
+import { isDuelBoot } from '../duel/flag.js';
 
 export const SIM_HZ = 120;
 export const SIM_DT = 1 / SIM_HZ;
@@ -33,12 +34,15 @@ export class Game {
     const input = new Input(container, { live: this.mode === 'play' });
     // alpha: fraction of a tick elapsed since the last tick (live loop only;
     // always 1 in deterministic modes = render the latest simulated state).
-    const time = { tick: 0, t: 0, dt: SIM_DT, frame: 0, frameDt: FRAME_DT, frameT: 0, alpha: 1 };
+    // slow / stop: time scales written by the duel (1 = untouched, never 0); lag:
+    // simulated seconds lost to them so far (t = tick * SIM_DT - lag).
+    const time = { tick: 0, t: 0, dt: SIM_DT, frame: 0, frameDt: FRAME_DT, frameT: 0, alpha: 1, slow: 1, stop: 1, lag: 0 };
     const ctx = {
       game: this,
       mode: this.mode,
       deterministic: this.deterministic,
       params: this.params,
+      duelBoot: isDuelBoot(this.params),
       container, hudRoot, uiRoot,
       events, input, time,
       rng: createRngFactory(this.seed),
@@ -71,17 +75,24 @@ export class Game {
     return ctx;
   }
 
-  /** Advance simulation by exactly one fixed tick. */
+  /**
+   * Advance simulation by exactly one fixed tick. The tick rate never changes;
+   * slow motion and hit-stop shrink the dt a system receives, by its timeDomain:
+   * 'real' = SIM_DT, 'view' = slow only, default = slow * stop (= time.dt).
+   */
   tick() {
     const ctx = this.ctx, time = ctx.time;
+    const slow = time.slow, k = slow * time.stop;
     time.tick++;
-    time.t = time.tick * SIM_DT;
+    time.dt = SIM_DT * k;
+    time.lag += (1 - k) * SIM_DT;
+    time.t = time.tick * SIM_DT - time.lag;
     if (this.deterministic) window.__wandClockMs = time.t * 1000;
     ctx.input.beginTick(time.tick);
     const list = this.systems;
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      if (s.update && !s.disabled) s.update(SIM_DT);
+      if (s.update && !s.disabled) s.update(s.timeDomain === 'real' ? SIM_DT : s.timeDomain === 'view' ? SIM_DT * slow : time.dt);
     }
   }
 

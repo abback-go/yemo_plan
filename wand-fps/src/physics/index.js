@@ -16,6 +16,7 @@ export const WALKABLE_Y = Math.cos(THREE.MathUtils.degToRad(46));   // slope lim
 const V = () => new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Vector3();
+const RD_STEP = 1 / 120;               // ragdoll step (= engine SIM_DT)
 
 // scratch
 const _a = V(), _b = V(), _s = V(), _p = V(), _la = V(), _lb = V(), _ls = V(), _lp = V();
@@ -520,7 +521,7 @@ export default function createPhysics(ctx) {
 
   // ----------------------------------------------------------------- queries
   function wantStatic(c, opts) {
-    if (!c.enabled) return false;
+    if (!c.enabled || c.moveOnly) return false;   // moveOnly: invisible walls stop bodies, never rays
     const ig = opts.ignoreStatic;
     if (ig && (ig === c || (Array.isArray(ig) && ig.includes(c)))) return false;
     return true;
@@ -755,6 +756,7 @@ export default function createPhysics(ctx) {
     events: ctx.events,
   });
 
+  let rdAcc = 0;                       // slow motion: ragdolls step at the fixed rate, less often
   const api = {
     name: 'physics',
     BOX, OBB, TRI, WALKABLE_Y,
@@ -768,7 +770,12 @@ export default function createPhysics(ctx) {
     humanoidRagdollDef,
     ragdolls: ragdollSys.list,
     clearRagdolls: () => ragdollSys.clear(),
-    update(dt) { ragdollSys.step(dt); },
+    update(dt) {
+      rdAcc += dt;
+      if (rdAcc < RD_STEP - 1e-9) return;
+      rdAcc = Math.max(0, rdAcc - RD_STEP);
+      ragdollSys.step(RD_STEP);
+    },
     preRender() { ragdollSys.sync(); },
   };
   return api;

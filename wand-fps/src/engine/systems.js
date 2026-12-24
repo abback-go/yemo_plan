@@ -11,6 +11,7 @@ import world from '../world/index.js';
 import props from '../props/index.js';
 import player from '../player/index.js';
 import weapons from '../weapons/index.js';
+import duel, { duelPost } from '../duel/index.js';
 import spells from '../spells/index.js';
 import ai from '../ai/index.js';
 import mission from '../mission/index.js';
@@ -28,10 +29,12 @@ export const SYSTEMS = [
   ['props', props],
   ['player', player],
   ['weapons', weapons],
+  ['duel', duel],
   ['spells', spells],
   ['ai', ai],
   ['mission', mission],
   ['vfx', vfx],
+  ['duelPost', duelPost],
   ['hud', hud],
   ['audio', audio],
 ];

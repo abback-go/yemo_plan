@@ -61,6 +61,7 @@ export default function createAI(ctx) {
       reactT: 0, mode: null, modeT: 0, phase: null, phaseT: 0, path: null, pathI: 0, pathGoal: null, stuckT: 0, stuckP: position.clone(),
       moveSpeed: 0, faceYaw: null, wantDir: null, rawSpeed: false, token: false, tokenCooldown: 0, burst: null, firstBurst: true,
       cover: null, role: 'normal', staggerT: 0, staggerDur: 1, dmgWin: [], push: V(), grounded: true,
+      ctrl: opts.ctrl || null,               // external controller (duel): replaces brain, locomotion, animation and damage
       capH: Math.min(1.9, T.height), deadT: 0, ragdoll: null, patrol: opts.patrol || null, patrolI: -1, pendingAlert: null,
       damage(amount, info = {}) { return damageEnemy(e, amount, info); },
       getAimPoint(out = V()) {
@@ -95,6 +96,7 @@ export default function createAI(ctx) {
 
   function acquire(type) {
     const pool = assets.pools[type];
+    if (!pool) return null;                   // type trimmed from this boot (duel)
     let inst = pool.find((i) => !i.enemy);
     if (!inst) {
       // recycle the oldest corpse of this type
@@ -156,6 +158,7 @@ export default function createAI(ctx) {
 
   // ------------------------------------------------------------------ damage
   function damageEnemy(e, amount, info) {
+    if (e.ctrl) return e.ctrl.damage(e, amount, info);
     if (!e.alive || amount <= 0) return { applied: 0, killed: false };
     const T = e.T, t = ctx.time.t;
     const part = info.part || 'body';
@@ -245,7 +248,7 @@ export default function createAI(ctx) {
   const on = (type, fn) => ctx.events.on(type, fn);
   function hearAll(pos, radius, blindRadius, loud) {
     for (const e of enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.ctrl) continue;
       const d = e.position.distanceTo(pos);
       if (d > radius) continue;
       if (e.state === 'combat' && ctx.time.t - e.lastSeenT < 1) continue;
@@ -294,7 +297,7 @@ export default function createAI(ctx) {
   // ------------------------------------------------------------------ warm-up (material + shadow-depth programs at boot)
   const warm = [];
   function startWarmup() {
-    for (const type of Object.keys(TYPES)) {
+    for (const type of Object.keys(assets.pools)) {
       const inst = assets.pools[type][0];
       inst.group.visible = true;
       inst.group.position.set(0, -40, 0);
@@ -333,7 +336,7 @@ export default function createAI(ctx) {
     alarm(position, radius = Infinity) {
       const p = position ? position.clone() : (ctx.player ? ctx.player.position.clone() : V());
       for (const e of enemies) {
-        if (!e.alive || e.position.distanceTo(p) > radius) continue;
+        if (!e.alive || e.ctrl || e.position.distanceTo(p) > radius) continue;
         if (e.state === 'combat') { if (ctx.time.t - e.lastSeenT > 1) e.lastKnown.copy(p); } else enterCombat(S, e, p, 'alarm');
       }
     },
@@ -378,6 +381,7 @@ export default function createAI(ctx) {
           continue;
         }
         if (!live) continue;
+        if (e.ctrl) { e.ctrl.tick(e, dt); continue; }
         perceive(S, e, dt);
         think(S, e, dt);
         locomote(S, e, dt);

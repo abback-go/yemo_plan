@@ -146,8 +146,37 @@ export default function createHud(ctx) {
     }
   }
 
+  /** Reload the page into the other mode (the campaign and the duel boot different worlds). */
+  function gotoMode(duelOn) {
+    if (!live) return;
+    const q = new URLSearchParams(location.search);
+    q.set('duel', duelOn ? '1' : '0');
+    location.search = q.toString();
+  }
+
   S.menuAction = (action) => {
+    // a duel boot routes the shared menus to the duel
+    if (ctx.duelBoot) {
+      if (action === 'start') action = 'duel';
+      else if (action === 'restart' || action === 'checkpoint') {
+        if (S.menu !== 'pause' && S.menu !== 'controls' && S.menu !== 'death') return;
+        setMenu(null); setPaused(false); lock();
+        ctx.duel.restart();
+        return;
+      }
+    }
     switch (action) {
+      case 'duel':
+        if (!ctx.duelBoot) { gotoMode(true); return; }
+        if (S.menu !== 'title') return;
+        setMenu(null); S.started = true; S.stats.t0 = ctx.time.t;
+        setPaused(false); lock();
+        ctx.events.emit('hud:start', { mode: 'duel' });
+        ctx.duel.start();
+        break;
+      case 'mission':
+        if (ctx.duelBoot) { gotoMode(false); return; }
+        // falls through
       case 'start':
         if (S.menu !== 'title') return;
         setMenu(null); S.started = true; S.stats.t0 = ctx.time.t;

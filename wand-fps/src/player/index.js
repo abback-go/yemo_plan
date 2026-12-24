@@ -66,6 +66,10 @@ export default function createPlayer(ctx) {
     /** Step-cycle info for viewmodel sync: phase (steps), amount 0..1, x/y offsets (m). */
     bob: { phase: 0, amount: 0, x: 0, y: 0 },
     kills: 0, deaths: 0,
+    // movement switches (duel mode flips them while it runs; defaults = the campaign)
+    freeAttack: false,     // casting / aiming does not break the sprint
+    autoSprint: false,     // moving forward sprints without the sprint key
+    adsSlow: true,         // aiming (weapons.ads or a narrowed fovScale) slows movement and calms the bob
   };
 
   // internal state
@@ -90,6 +94,7 @@ export default function createPlayer(ctx) {
   const flatRight = (out) => out.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
   const emit = (type, payload) => ctx.events.emit(type, payload);
   const adsAmount = () => {
+    if (!p.adsSlow) return 0;
     const w = ctx.weapons;
     const a = w && typeof w.ads === 'number' ? w.ads : 0;
     return clamp(Math.max(a, (1 - p.fovScale) * 3), 0, 1);
@@ -376,15 +381,15 @@ export default function createPlayer(ctx) {
     const wantCrouch = S.crouchToggle || inp.held('crouchHold');
 
     // ---- sprint (latched like CoD "toggle sprint"; holding also works)
-    if ((inp.pressed('sprint') || inp.held('sprint')) && forwardish && p.state !== 'slide') {
+    if ((inp.pressed('sprint') || inp.held('sprint') || p.autoSprint) && forwardish && p.state !== 'slide') {
       if (!S.sprintLatch && (S.crouchToggle || p.crouched)) {
         // sprint from crouch stands up (if there is room)
         if (!phys.testCapsule(p.position, T.radius, T.standHeight)) { S.crouchToggle = false; p.height = T.standHeight; }
       }
       if (!(inp.held('crouchHold'))) S.sprintLatch = true;
     }
-    const fireHeld = inp.held('fire') || inp.pressed('fire');
-    if (!forwardish || fireHeld || inp.held('ads') || ads > 0.3 || wantCrouch && p.state !== 'slide') S.sprintLatch = false;
+    const fireHeld = !p.freeAttack && (inp.held('fire') || inp.pressed('fire'));
+    if (!forwardish || fireHeld || !p.freeAttack && inp.held('ads') || ads > 0.3 || wantCrouch && p.state !== 'slide') S.sprintLatch = false;
     const canSprint = S.sprintLatch && forwardish && p.state !== 'slide' && p.height >= T.standHeight - 1e-3 && (p.state === 'ground' || p.sprinting);
     setSprinting(canSprint);
 

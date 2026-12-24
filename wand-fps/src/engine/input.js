@@ -10,6 +10,8 @@ export const ACTIONS = [
   'weapon1', 'weapon2', 'weapon3', 'weaponNext', 'weaponPrev',
   'shockwave', 'ward', 'blink', 'interact',
   'scoreboard', 'pause',
+  // duel mode (no default binding: src/duel/input.js binds them while a duel runs)
+  'd_attack', 'd_aim', 'd_parry', 'd_dash', 'd_tether', 'd_ember', 'd_quake', 'd_flourish',
 ];
 
 export const DEFAULT_BINDINGS = {

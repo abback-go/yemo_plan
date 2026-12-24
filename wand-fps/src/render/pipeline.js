@@ -48,7 +48,7 @@ function passMaterial(name, fragmentShader, uniforms, extra = {}) {
   });
 }
 
-export function createPipeline(renderer, { settings = DEFAULTS } = {}) {
+export function createPipeline(renderer, { settings = DEFAULTS, duelFx = false } = {}) {
   const S = settings;
   const gl = renderer.getContext();
   const samples = Math.max(0, Math.min(4, renderer.capabilities.maxSamples || 0));
@@ -122,7 +122,8 @@ export function createPipeline(renderer, { settings = DEFAULTS } = {}) {
     uLook: { value: new THREE.Vector4() }, uFxA: { value: new THREE.Vector4() }, uFxB: { value: new THREE.Vector4() },
     uTime: { value: 0 }, uFrame: { value: 0 },
     uDistN: { value: 0 }, uDist: { value: distU }, uDistZ: { value: distZ }, uDebug: { value: 0 },
-  });
+    ...(duelFx ? { uDuelA: { value: new THREE.Vector4() }, uDuelB: { value: new THREE.Vector4() }, uDuelC: { value: new THREE.Vector4() } } : null),
+  }, duelFx ? { defines: { DUEL_FX: 1 } } : {});     // (ordinary boots compile the unchanged shader)
 
   // viewmodel copy quad + world depth sentinel (added to the scenes only while we render them)
   const copyQuad = new THREE.Mesh(tri, copyMat);
@@ -281,6 +282,11 @@ export function createPipeline(renderer, { settings = DEFAULTS } = {}) {
     C.uTime.value = o.time || 0;
     C.uFrame.value = o.frame || 0;
     setDistortions(fx.distortions, camera);
+    if (duelFx) {
+      C.uDuelA.value.set(c01(fx.radial), fx.centerX, fx.centerY, Math.max(0, fx.radialInner));
+      C.uDuelB.value.set(c01(fx.chroma), c01(fx.edgeDark), c01(fx.desat), 0);
+      C.uDuelC.value.set(c01(fx.focus), Math.max(0.1, fx.focusDepth), c01(fx.scopeBlur), Math.max(0.01, fx.scopeRadius));
+    }
     pass(compMat, null);
     renderer.autoClear = prevAuto;
   }
