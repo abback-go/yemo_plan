@@ -101,14 +101,14 @@ export class Batch {
    * Smooth ribbon through n points (tether strands, spear trail). width, strength: number or
    * (i, n) => number. u runs in metres from u0.
    */
-  ribbon(pts, n, { width = 0.02, color, strength = 1, kind = KIND.STRAND, p = 0, seed = 0, u0 = 0, soft = 0 }) {
+  ribbon(pts, n, { width = 0.02, color, strength = 1, kind = KIND.STRAND, p = 0, seed = 0, u0 = 0, soft = 0, along = 1 }) {
     const W = typeof width === 'function' ? width : () => width, S = typeof strength === 'function' ? strength : () => strength;
     const t0 = this._t0 || (this._t0 = V()), t1 = this._t1 || (this._t1 = V());
     let u = u0;
     for (let i = 0; i < n - 1; i++) {
       const a = pts[i], b = pts[i + 1];
       t0.subVectors(b, pts[Math.max(0, i - 1)]); t1.subVectors(pts[Math.min(n - 1, i + 2)], a);
-      const L = a.distanceTo(b);
+      const L = a.distanceTo(b) * along;
       this.seg(a, b, W(i, n), W(i + 1, n), kind, color, S(i, n), S(i + 1, n), u, u + L, p, seed, soft, t0, t1);
       u += L;
     }
