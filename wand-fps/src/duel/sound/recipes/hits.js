@@ -108,7 +108,7 @@ H.duel_light_break = {
     const j = S.j(1, 0.06);
     crack(S, 0, { level: 0.7, hp: 2800, bright: 4600 * j });
     S.thump(S.out, 0, { f0: 200, f1: 85, sweep: 0.03, tau: 0.04, level: 0.6 }); stone(S, S.out, 0, { f0: 480 * j, level: 0.4 });
-    S.grains(S.out, 0.002, { count: 40, span: 0.35, tauSpan: 0.09, fmin: 2300, fmax: 7000, dmin: 0.008, dmax: 0.045, level: 0.09 });
+    S.grains(S.out, 0.002, { count: 60, span: 0.35, tauSpan: 0.09, fmin: 2300, fmax: 6400, dmin: 0.008, dmax: 0.02, level: 0.1 });
     pebbles(S, S.out, 0.04, { count: 7, span: [0.03, 0.3], size: [0.2, 0.4], level: 0.12 });
   },
 };
