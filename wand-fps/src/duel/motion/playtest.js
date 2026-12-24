@@ -20,6 +20,8 @@ function toPx(ctx, v) {
 }
 const _p = new THREE.Vector3(), _r = new THREE.Vector3();
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** Dashes at the stone: [m from his axis, degrees the view is off him (+ = he is on the right), key]. */
+const PASSES = [[2.2, 0, 'forward'], [2.6, 9, 'forward'], [2.6, -9, 'forward'], [4.6, 15, 'forward'], [4.6, -15, 'forward'], [3.4, 0, 'forward'], [6, 0, 'forward'], [1.9, 40, 'right'], [1.9, -40, 'left']];
 const press = { slash1: 'd_attack', slash2: 'd_attack', thrust: 'd_attack', parry: 'd_parry', dash: 'd_dash', tether: 'd_tether', flourish: 'd_flourish' };
 
 export default [
@@ -201,6 +203,45 @@ export default [
       return [
         ...['slash1', 'slash2'].map((id) => ok(`${id}: 판정 경로와의 차이 ≤ 9°`, (R.seen[id] || 0) >= 18 && R.off[id][0] <= 9, `${R.off[id] && R.off[id][0].toFixed(1)}° (${R.off[id] && R.off[id][1]}), ${R.seen[id]}틱`)),
         ok('thrust: 다 뻗은 검이 조준점에서 ≤ 3°', R.stabs > 0 && R.thrust <= 3, `${R.thrust.toFixed(1)}°, ${R.stabs}틱`),
+      ];
+    },
+  },
+  {
+    name: 'duel_dash_blade_meets',
+    desc: '순보로 스치거나 겨눠 멈출 때, 피해가 들어가는 순간(앞뒤 3틱) 그려진 검이 화면에서 적의 몸통 위에 있다',
+    maxTicks: 3000, renderEvery: 0,
+    setup(ctx) { R = { i: -1, n: 0, rows: [], cur: null }; ctx.duel.start(FAR); if (!R.off) R.off = ctx.events.on(DEV.HIT, (p) => { if (R.cur && p.id === 'dash') R.cur.hit = ctx.time.tick; }); },
+    script(tick, s, ctx) {
+      s.clear();
+      const n = R.n++, k = n % 160;
+      if (k === 100) {                                                      // [m from his axis, degrees off him, key, mode]
+        const c = PASSES[++R.i]; if (!c) { R.cur = null; return; }
+        const P = ctx.player, f = ctx.duel.foe.enemy.position, a = f.x > 0 ? 1 : -1;
+        P.teleport(new THREE.Vector3(f.x - a * 0.01, 0.6, f.z + c[0]), c[1] * RAD); ctx.duel.combat.refresh();
+        R.cur = { c, hit: -1, best: 99, tip: 0 }; R.rows.push(R.cur);
+      }
+      if (R.i < 0) return;
+      const c = PASSES[R.i]; if (!c) return;
+      s.hold(c[2], k >= 110 && k < 122); if (k === 112) s.tap('d_dash');
+    },
+    until(ctx) {
+      const D = ctx.duel, c = R.cur;
+      if (R.i >= PASSES.length) return true;
+      if (!c || D.act.id !== 'dash') return false;
+      D.preRender(1 / 120); c.mode = D.act.variant; c.clip = D.motion.playing && D.motion.playing.name;
+      // how far (degrees, sideways) the outer half of the blade is from the edge of his chest
+      const P = ctx.player, f = D.foe.enemy.position, dx = f.x - P.eye.x, dz = f.z - P.eye.z, d = Math.hypot(dx, dz), sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
+      const foe = Math.atan2(dx * cos - dz * sin, -(dx * sin + dz * cos)) / RAD, half = Math.asin(Math.min(1, 0.45 / d)) / RAD;
+      let e = 99;
+      for (let k = 0.5; k <= 1; k += 0.1) { _r.copy(D.motion.pose.R.p).lerp(D.arms.anchorsView.tip, k); e = Math.min(e, Math.abs(Math.atan2(_r.x * WIDEN, -_r.z) / RAD - foe) - half); }
+      c.path = c.path || []; c.path.push([ctx.time.tick, e]);
+      return false;
+    },
+    assert() {
+      const rows = R.rows.map((c) => ({ name: `${c.c[0]} m ${c.c[1]}도 ${c.c[2]}`, mode: c.mode, clip: c.clip, hit: c.hit, off: Math.min(...(c.path || []).filter(([t]) => Math.abs(t - c.hit) <= 3).map(([, e]) => e)) }));
+      return [
+        ...rows.map((r) => ok(`${r.name}: 검이 적의 몸 위에 있다`, r.hit > 0 && r.off <= 0, `${r.mode} ${r.clip} ${r.hit > 0 ? `${r.off.toFixed(1)}°` : '닿지 않음'}`)),
+        ok('스침과 멈춤이 모두 나왔다', ['dash_pass_r', 'dash_pass_l', 'dash_charge'].every((n) => rows.some((r) => r.clip === n)), rows.map((r) => r.clip).join(' ')),
       ];
     },
   },

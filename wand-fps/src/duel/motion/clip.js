@@ -19,6 +19,8 @@
 //     x: { strain: [[t, v], …], flip: …, free: …, scope: … },   scalar tracks, 0 when absent
 //     linkAt: 0.3,                  s: from here an automatic flourish may grow out of this clip (else when the act ends)
 //     own: true,                    runs on its own clock instead of act.t (started by index.js from an event inside an act)
+//     meet: { hold: 0.025, at: 0.055 },   the key at `at` falls on the tick the act touches (act.cutT): with time to spare the
+//                                   pose of `hold` is kept until then, with too little the clip starts later
 //     lag: 0.008 }                  s between one finger and the next (index first)
 //
 //   key = { t,                      s
