@@ -210,21 +210,40 @@ F.duel_foe_beam_end = {
   },
 };
 // ---------------------------------------------------------------- the end
+F.duel_foe_break = {
+  ...foe, transient: true, dur: 1.1, vars: 1, norm: { peak: -1.5 }, vol: -3, ref: 8, send: 0.3, prio: 9, poly: 1, steady: true,
+  desc: '마지막 타격: 금이 온몸으로 달리고 돌 신음이 꺼져 내려간다 (산산조각 나는 순간 끊긴다)',
+  recipe(S) {
+    const sum = glue(S, 2.2, 0.9);
+    crack(S, 0, { level: 0.9, hp: 1500, bright: 2800, tau: 0.004 }); S.thump(sum, 0, { f0: 170, f1: 60, sweep: 0.05, tau: 0.06, level: 0.7 }); stone(S, sum, 0, { f0: 260, level: 0.7 });
+    chest(S, sum, 0.05, { dur: 1, f0: 104, f1: 36, level: 1.7, env: (u) => Math.min(1, u * 10) * Math.pow(1 - u, 0.5), open: [420, 980] });
+    for (let t = 0.09, i = 0; t < 0.8; i++) { stone(S, sum, t, { f0: S.r(420, 900), level: 0.22 + 0.4 * t, ring: 0.8 }); S.burst(sum, t, { type: 'highpass', freq: 1900, tau: 0.003, a: 0.0002, level: 0.3 + 0.5 * t }); t += (0.1 - 0.07 * t / 0.8) * S.r(0.7, 1.3); }     // cracks, faster and faster
+    grit(S, sum, 0.05, { dur: 0.95, rate: (u) => 250 + 1500 * u, env: (u) => 0.25 + 0.75 * u, f: [300, 2600], d: [0.002, 0.01], level: 0.9 });
+    const lamp = S.osc('sine', 330, 0.1, 0.95), lv = S.g(0); S.exp(lamp.frequency, 0.1, [[0, 330], [0.9, 98]]); S.lin(lv.gain, 0.1, [[0, 0], [0.1, 0.16], [0.9, 0]]); S.to(S.am(lamp, 0.1, 0.95, 13, 0.6), lv, S.out);   // the lantern goes out
+  },
+};
 F.duel_foe_collapse = {
-  ...foe, dur: 4.2, vars: 1, norm: { peak: -1 }, vol: -1, ref: 8, send: 0.35, prio: 9, poly: 1, fadeOut: 0.5, steady: true,
-  desc: '무너짐: 금이 달리고, 몸통이 내려앉고, 세 덩어리가 바닥을 친 뒤 가루가 흐른다',
+  ...foe, transient: true, dur: 3.6, vars: 1, norm: { peak: -1 }, vol: -1.5, ref: 8, send: 0.35, prio: 9, poly: 1, fadeOut: 0.5, steady: true,
+  desc: '산산조각: 몸통이 통째로 터지고, 돌덩이가 쓸려 내린 뒤 가루가 흐른다 (떨어지는 덩어리는 duel_foe_chunk가 실제로 닿을 때 낸다)',
   recipe(S) {
     const sum = glue(S, 2.4, 0.88);
-    crack(S, 0, { level: 0.7, hp: 1400, bright: 2600, tau: 0.004 }); S.thump(sum, 0, { f0: 170, f1: 55, sweep: 0.06, tau: 0.09, level: 0.7 }); stone(S, sum, 0, { f0: 200, level: 0.64 });
-    chest(S, sum, 0.05, { dur: 1.25, f0: 90, f1: 34, level: 0.95, env: (u) => Math.min(1, u * 10) * Math.pow(1 - u, 0.6), open: [300, 640] });
-    grit(S, sum, 0.05, { dur: 1.4, rate: (u) => 300 + 1500 * u, env: (u) => 0.35 + 0.65 * u, f: [200, 2100], d: [0.003, 0.014], level: 0.95, drift: -0.5 });
-    [[0.62, 0.75, 170], [0.98, 0.9, 140], [1.42, 1.5, 105]].forEach(([t, g, f]) => {
-      S.thump(sum, t, { f0: f, f1: f * 0.3, sweep: 0.1, tau: 0.13 + 0.06 * g, level: g, drive: 1.6 }); stone(S, sum, t, { f0: f * 1.35, level: 0.4 * g, ring: 1.6 });
-      S.burst(sum, t, { color: 'pink', type: 'lowpass', freq: 2600, tau: 0.03, level: 0.8 * g }); grit(S, sum, t, { dur: 0.35, rate: (u) => 900 * (1 - u) + 100, env: (u) => Math.pow(1 - u, 1.3), f: [200, 2600], level: 0.8 * g });
-    });
-    pebbles(S, S.out, 0.7, { count: 60, span: [0, 1.9], size: [0.25, 1], level: 0.24 });
-    const n = S.noise('pink', 1.4, 2.7), v = S.g(0); S.lin(v.gain, 1.4, [[0, 0], [0.15, 0.36], [0.9, 0.16], [2.6, 0]]); S.to(n, S.f('bandpass', 1500, 0.5), v, S.out);     // dust settles
-    const lamp = S.osc('sine', 330, 0.1, 1.6), lv = S.g(0); S.exp(lamp.frequency, 0.1, [[0, 330], [1.4, 82]]); S.lin(lv.gain, 0.1, [[0, 0], [0.1, 0.12], [1.4, 0]]); S.to(S.am(lamp, 0.1, 1.6, 13, 0.6), lv, S.out);   // the lantern goes out
+    crack(S, 0, { level: 1, hp: 1200, bright: 2400, tau: 0.005 });
+    S.thump(sum, 0, { f0: 140, f1: 38, sweep: 0.12, tau: 0.2, level: 1.05, drive: 2 }); stone(S, sum, 0, { f0: 150, level: 0.6, ring: 1.8 }); stone(S, sum, 0.012, { f0: 330, level: 0.7, ring: 1.5 }); stone(S, sum, 0.05, { f0: 240, level: 0.5, ring: 1.5 });
+    S.burst(sum, 0, { color: 'pink', type: 'lowpass', freq: 3400, freqTo: 700, sweep: 0.25, tau: 0.11, level: 1.6 });
+    grit(S, sum, 0.004, { dur: 0.75, rate: (u) => 1500 * (1 - u) + 160, env: (u) => Math.pow(1 - u, 1.2), f: [220, 3000], d: [0.003, 0.014], level: 1.5 });
+    pebbles(S, S.out, 0.1, { count: 60, span: [0, 1.7], size: [0.25, 0.9], level: 0.34 });
+    const n = S.noise('pink', 0.3, 3.2), v = S.g(0); S.lin(v.gain, 0.3, [[0, 0], [0.3, 0.32], [1.3, 0.15], [3.1, 0]]); S.to(n, S.f('bandpass', 1500, 0.5), v, S.out);     // dust settles
+  },
+};
+F.duel_foe_chunk = {
+  ...foe, transient: true, dur: 0.55, vars: 5, norm: { peak: -1.5 }, vol: -2.5, ref: 6, send: 0.24, prio: 4, poly: 6,
+  desc: '몸에서 떨어진 돌덩이가 바닥에 닿음',
+  recipe(S) {
+    const j = S.j(1, 0.16), sum = glue(S, 1.8, 0.9);
+    S.thump(sum, 0, { f0: 120 * j, f1: 55, sweep: 0.05, tau: 0.055, level: 0.7 }); stone(S, sum, 0, { f0: 210 * j, level: 0.7, ring: 1.2 }); stone(S, sum, 0.003, { f0: 560 * j, level: 0.45 });
+    S.burst(sum, 0, { color: 'pink', freq: 900, Q: 0.7, a: 0.0005, tau: 0.014, level: 0.9 });
+    grit(S, sum, 0.01, { dur: 0.16, rate: 600, env: (u) => Math.pow(1 - u, 1.4), f: [350, 2600], d: [0.002, 0.009], level: 0.8 });
+    pebbles(S, S.out, 0.03, { count: 5, span: [0.02, 0.2], size: [0.2, 0.45], level: 0.2 });
   },
 };
 

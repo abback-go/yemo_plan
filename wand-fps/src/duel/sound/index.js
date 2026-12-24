@@ -11,7 +11,7 @@ import { EXTRA } from '../combat/index.js';
 /** The old game's reactions that stay silent during a duel (director.js skips them; core hands the set over). */
 const MUTED = [
   EV.SPELL_CAST, EV.SPELL_IMPACT, EV.EXPLOSION, EV.HIT_CONFIRM, EV.KILL, EV.WEAPON_FIRE, EV.WEAPON_EQUIP, EV.WEAPON_DRY, EV.WEAPON_RELOAD,
-  EV.WEAPON_ADS, EV.EQUIP_USE, EV.EQUIP_READY, EV.ENEMY_CAST, EV.ENEMY_ALERT, EV.ENEMY_DEATH, EV.PLAYER_DAMAGED,
+  EV.WEAPON_ADS, EV.EQUIP_USE, EV.EQUIP_READY, EV.ENEMY_CAST, EV.ENEMY_ALERT, EV.ENEMY_DEATH, EV.PLAYER_DAMAGED, 'physics:impact',
 ];
 
 const SLOW_BEND = 0.55;                          // pitch = slow ^ this: 0.35 speed sounds 0.56, still the same sound
@@ -40,7 +40,7 @@ export function createSound(ctx, duel) {
   const j = (p) => 1 + rng.float(-p, p);
   const fresh = () => ({
     swing: null, charge: null, ready: null, taut: null, tell: null, beam: null, hum: null,
-    rush: null, launch: 0, line: [], act: 0, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1,
+    rush: null, launch: 0, crumble: null, line: [], act: 0, later: [], fly: new Map(), rate: 1, dead: false, last: {}, strain: -1,
   });
   let S = fresh();
 
@@ -167,7 +167,7 @@ export function createSound(ctx, duel) {
         if (p.attack === 'shards') shatter(at);
         else cue('duel_foe_slam', { position: at, volume: 0.45 + 0.55 * lv, pitch: j(0.04) + 0.1 * (1 - lv) });
         break;
-      case 'footfall': cue('duel_foe_step', { position: at, volume: 0.35 + 0.65 * lv, pitch: j(0.05) }); break;
+      case 'footfall': cue('duel_foe_step', { position: at, volume: (0.2 + 0.55 * lv) * (duel.foe.attack ? 0.7 : 1), pitch: j(0.05) }); break;     // under his own tells and blows
       case 'flinch': if (every('flinch', 0.12)) cue('duel_foe_flinch', { position: at, volume: 0.6 + 0.5 * lv, pitch: j(0.06) }); break;
       case 'stagger': stop('tell', 0.05); if (S.beam) stop('beam', 0.08); cue('duel_foe_stagger', { position: at, follow: foePos }); duck(5, 0.3, 0.8); break;
       case 'rise': cue('duel_foe_rise', { position: at }); break;
@@ -180,8 +180,19 @@ export function createSound(ctx, duel) {
     S.dead = true;
     for (const k of ['tell', 'rush', 'beam', 'taut']) stop(k, 0.08);
     S.launch = 0;
-    cue('duel_foe_collapse', { position: at || foePos() });
-    duck(12, 1.4, 1.6);
+    S.crumble = cue('duel_foe_break', { position: at || foePos() });
+    duck(8, 0.5, 1);
+  }
+  /** Some tenths later (the foe decides when) the body bursts; its pieces land when they land. */
+  function shattered(at) {
+    fallen(at);
+    stop('crumble', 0.06);
+    cue('duel_foe_collapse', { position: at });
+    duck(12, 0.9, 1.6);
+  }
+  function onPiece(p) {
+    if (!S.dead || !p.position || (p.speed || 0) < 2 || !every('piece', 0.06)) return;
+    cue('duel_foe_chunk', { position: p.position, volume: clamp(0.2 + p.speed / 10, 0.3, 1), pitch: j(0.08) * (1.12 - clamp(p.speed / 60, 0, 0.12)) });
   }
   function onPlayerHit(p) {
     const e = engine(), heavy = p.killed || p.amount >= 24;
@@ -220,10 +231,11 @@ export function createSound(ctx, duel) {
   on(DEV.FLOURISH, (p) => line(FLOURISH[p.name] || ANY_FLOURISH));
   on(EXTRA.DENY, () => { if (every('deny', 0.25)) cue('duel_deny'); });
   on(EXTRA.DODGE, (p) => { if (every('dodge', 0.25)) cue('duel_dodge', { variation: side(p.position && p.position.distanceToSquared(ctx.player.position) > 0.01 ? p.position : foePos()) > 0 ? 1 : 0 }); });
-  on(EV.ENEMY_DEATH, (p) => { if (p.enemy && p.enemy === duel.foe.enemy) fallen(foePos()); });     // in case the foe did not say so himself
+  on(EV.ENEMY_DEATH, (p) => { if (p.enemy && p.enemy === duel.foe.enemy) shattered(foePos()); });
+  on('physics:impact', onPiece);
 
   function silence(fade = 0.1) {
-    for (const k of ['swing', 'charge', 'ready', 'taut', 'tell', 'rush', 'beam', 'hum']) stop(k, fade);
+    for (const k of ['swing', 'charge', 'ready', 'taut', 'tell', 'rush', 'beam', 'crumble', 'hum']) stop(k, fade);
     for (const h of S.fly.values()) if (h) h.stop(fade);
     const e = engine(); if (e && e.setRate) e.setRate(1, 0.05);
   }

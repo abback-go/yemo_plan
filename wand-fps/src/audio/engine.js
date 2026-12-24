@@ -57,6 +57,8 @@ export class AudioEngine {
     this._occlusionCursor = 0;
     this._lastNow = 0;
     this._build();
+    // the browser loads its head model on a thread with the first such panner, which is silent until then: ask now, not with the first placed sound
+    this.ears = new PannerNode(ac, { panningModel: 'HRTF' });
   }
 
   _build() {
