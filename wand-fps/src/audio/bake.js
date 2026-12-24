@@ -62,15 +62,15 @@ export async function bakePreview(name, def, sampleRate) {
 }
 
 /**
- * Runtime buffer cache with a single-flight, prioritised bake queue (play mode
- * only). Exists before the AudioContext so baking can start during the title
+ * Runtime buffer cache with a prioritised bake queue (play mode only). One bake at a
+ * time while someone plays; `lanes` > 1 renders side by side behind a loading screen. Exists before the AudioContext so baking can start during the title
  * screen; AudioBuffers are context-independent.
  */
 export class BakeCache {
   constructor(sounds, { sampleRate = 48000, warn = null } = {}) {
     this.sounds = sounds; this.sr = sampleRate; this.warn = warn;
     this.buffers = new Map(); this.pending = new Map(); this.queue = [];
-    this.busy = false; this.seq = 0; this.failed = 0;
+    this.busy = 0; this.lanes = 1; this.seq = 0; this.failed = 0;
   }
   has(name, v) { return this.buffers.has(`${name}:${v}`); }
   get(name, v) { return this.buffers.get(`${name}:${v}`); }
@@ -99,9 +99,9 @@ export class BakeCache {
   }
   _sort() { this.queue.sort((a, b) => b.prio - a.prio || a.seq - b.seq); }
   async _pump() {
-    if (this.busy) return;
-    this.busy = true;
-    while (this.queue.length) {
+    if (this.busy >= this.lanes) return;
+    this.busy++;
+    while (this.queue.length && this.busy <= this.lanes) {
       const job = this.queue.shift();
       try {
         // def.rate: runtime bake rate for band-limited material (music, dark beds): half the memory
@@ -119,6 +119,8 @@ export class BakeCache {
       this.pending.delete(job.key);
       await new Promise((r) => setTimeout(r, 0));   // yield between bakes
     }
-    this.busy = false;
+    this.busy--;
   }
+  /** How many bakes may run side by side. */
+  setLanes(n) { this.lanes = n; for (let i = this.busy; i < n; i++) this._pump(); }
 }
