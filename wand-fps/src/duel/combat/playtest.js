@@ -2,7 +2,7 @@
 // Every scenario is a generator: each `yield` is one tick; what follows it sees the state after that tick.
 import * as THREE from 'three';
 import { DEV } from '../events.js';
-import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO, sweepAt } from '../moves.js';
+import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO } from '../moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
@@ -343,7 +343,9 @@ export default [
     const s0 = ctx.input.sensitivity;
     yield* wait(20);
     k.rest(); k.face(18); yield* wait(3); k.hold('d_aim'); k.tap('d_aim'); yield; let aim = 0; const id0 = act.id; while (act.aim01 < 1 && aim < 60) { yield; aim++; }
-    const sAim = ctx.input.sensitivity / s0; k.free(); yield* wait(60); const sBack = ctx.input.sensitivity / s0;
+    const sAim = ctx.input.sensitivity / s0;
+    ctx.game.setPaused(true); const sPause = ctx.input.sensitivity / s0; ctx.game.setPaused(false); yield; const sAgain = ctx.input.sensitivity / s0;
+    k.free(); yield* wait(60); const sBack = ctx.input.sensitivity / s0;
     // both buttons at once, one click: how long until the shot is out
     k.rest(); k.face(18); yield* wait(3); ev.length = 0; k.hold('d_aim'); k.tap('d_aim', 'd_attack'); const t0 = ctx.time.tick + 1; yield* wait(40);
     const quick = ev.find((e) => e.phase === 'fire'), quickT = quick ? quick.tick - t0 : 99; k.free();
@@ -389,6 +391,7 @@ export default [
       ok('한 번만: 다시 겨누기·늦은 조준·지상에서는 없다', twice.n === 1 && late.n === 0 && ground.n === 0, `${twice.n} ${late.n} ${ground.n}`),
       ok('조준을 풀면 슬로도 바로 끝난다', cancel.n === 1 && cancel.real < 0.15, f2(cancel.real)),
       ok('조준 중 감도는 확대만큼 느려지고 돌아온다', Math.abs(sAim - 0.565) < 0.03 && sBack === 1, `${f2(sAim)} → ${f2(sBack)}`),
+      ok('조준 중에 멈춤 메뉴를 열면 플레이어가 정한 감도가 보인다', sPause === 1 && Math.abs(sAgain - sAim) < 1e-6, `${f2(sPause)}, 다시 ${f2(sAgain)}`),
     );
   }),
 
@@ -485,5 +488,45 @@ export default [
       ok('몸은 겹치지 않는다(1.3 m)', body >= MELEE.bodies - 0.02 && shoved >= MELEE.bodies - 0.08, `밀고 들어감 ${f2(body)}, 밀려남 ${f2(shoved)}`),
     );
   }),
+
+  play('duel_combat_fuzz', '아무 키나 60초: 살아 있는 파수병 앞에서 상태·간격·시계·감도가 끝까지 온전하다', 7600, { ready: 0.2 }, function* (ctx, k, out) {
+    const d = ctx.duel, P = ctx.player, act = d.act, dice = ctx.rng('duel:fuzz'), rng = () => dice.next(), s0 = ctx.input.sensitivity;
+    const bad = [], seen = {}, taps = ['d_attack', 'd_attack', 'd_attack', 'd_parry', 'd_dash', 'd_tether', 'd_flourish', 'd_aim', 'jump', 'crouch'], held = ['d_attack', 'd_aim', 'forward', 'back', 'left', 'right'];
+    const note = (what) => { if (bad.length < 12 && !bad.some((b) => b.startsWith(what))) bad.push(`${what}@${ctx.time.tick} ${act.id}`); };
+    let near = 99, jump = 0, most = 0, slowRun = 0, longest = 0, same = 0, id = '', serial = -1, turns = 0;
+    const last = P.position.clone();
+    yield* wait(40);
+    for (let i = 0; i < 7200; i++) {
+      if (rng() < 0.09) k.tap(taps[(rng() * taps.length) | 0]);
+      if (rng() < 0.03) k.hold(held[(rng() * held.length) | 0], rng() < 0.6);
+      const e = k.foe;
+      if (e && rng() < 0.5) {                                                                  // keep him roughly in view, like a player
+        const want = Math.atan2(P.position.x - e.position.x, P.position.z - e.position.z); let da = ((want - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        da = Math.max(-0.05, Math.min(0.05, da + (rng() - 0.5) * 0.1)); k.look(-da / ctx.input.sensitivity, (rng() - 0.5) * 6);
+      }
+      P.health = P.maxHealth; if (e) e.health = e.maxHealth;
+      last.copy(P.position);
+      yield;
+      if (act.serial !== serial) { if (act.serial < serial || act.serial > serial + 3 && serial >= 0) note('serial'); serial = act.serial; seen[act.id] = (seen[act.id] || 0) + 1; turns++; }
+      if (!MOVES[act.id] || act.def !== MOVES[act.id] || !['idle', 'windup', 'active', 'recover', 'hold'].includes(act.phase)) note('행동 상태');
+      if (![P.position.x, P.position.y, P.position.z, P.eye.y, P.yaw, act.t, act.charge, act.aim01, ctx.input.sensitivity].every(Number.isFinite)) note('NaN');
+      if (Math.abs(P.eye.x - P.position.x) + Math.abs(P.eye.z - P.position.z) > 0.35) note('눈이 몸에서 떨어짐');
+      if (k.foe) near = Math.min(near, flat(P.position, k.foe.position));
+      jump = Math.max(jump, P.position.distanceTo(last)); most = Math.max(most, d.combat.shots.length);
+      if (d.combat.shots.some((x) => !Number.isFinite(x.position.x) || !x.alive && x.age > 1)) note('투사체');
+      slowRun = ctx.time.slow < 0.999 ? slowRun + 1 : 0; longest = Math.max(longest, slowRun);
+      same = act.id === id && act.id !== 'idle' && act.id !== 'lance_aim' ? same + 1 : 0; id = act.id;
+      if (same > 480) note('행동에 갇힘');
+      if (P.position.y < FLOOR - 0.6 || P.position.y > FLOOR + 3) note('바닥을 벗어남');
+    }
+    k.free(); yield* wait(280);
+    const kinds = Object.keys(seen).length;
+    out.push(
+      ok('상태가 깨지지 않는다', bad.length === 0, bad.join(', ') || `행동 ${turns}번`),
+      ok('모든 행동이 나왔다', ['slash1', 'slash2', 'thrust', 'parry', 'dash', 'lance_aim', 'lance_fire', 'tether', 'flourish'].every((x) => seen[x] > 0), `${kinds}종 ${JSON.stringify(seen)}`),
+      ok('몸이 겹치지 않고 순간이동하지 않는다', near >= MELEE.bodies - 0.12 && jump <= 0.62, `최소 간격 ${f2(near)} m, 틱당 최대 이동 ${f2(jump)} m`),
+      ok('투사체가 쌓이지 않고 슬로가 이어 붙지 않는다', most <= 12 && longest <= 260, `동시에 ${most}개, 가장 긴 슬로 ${f2(longest / 120)} s`),
+      ok('손을 떼면 제자리로: 쉬는 자세, 시계 1, 감도 원래대로', act.id === 'idle' && ctx.time.slow === 1 && ctx.input.sensitivity === s0 && act.aim01 === 0, `${act.id} ${ctx.time.slow} ${ctx.input.sensitivity / s0}`),
+    );
+  }),
 ];
-void sweepAt;

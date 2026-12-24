@@ -20,6 +20,7 @@
 // cutT (dash: action time at which the blade reaches him), ranged (sword-light instead of the blade), hitT (action time of the contact), name + auto
 // (flourish), perfect (parry_hit), total (when an action has its own length), strain (tether writes it), fatal (the last blow).
 import * as THREE from 'three';
+import { EV } from '../../engine/events.js';
 import { DEV } from '../events.js';
 import { MOVES, COMBO, MELEE, SLOWMO, COMBO_MEMORY, FINISHER, cutRoll } from '../moves.js';
 import { createBody } from './body.js';
@@ -396,6 +397,8 @@ export function createCombat(ctx, duel) {
     sens.wrote = I.sensitivity = k > 0 ? sens.base * (1 + (z * own - 1) * k) : sens.base;
   }
 
+  // options opened in the middle of aiming must show and store the player's own value (re-scaled on the next tick)
+  ctx.events.on(EV.GAME_PAUSE, () => { if (duel.active && ctx.input.sensitivity === sens.wrote) sens.wrote = ctx.input.sensitivity = sens.base; });
   ctx.events.on(DEV.FOE, (p) => { if (duel.active && (p.phase === 'tell' || p.phase === 'strike' || p.phase === 'end' || p.phase === 'stagger')) S.foe = { phase: p.phase, t: T.t, duration: p.duration || 0 }; });
   ctx.events.on(DEV.TETHER, (p) => { if (duel.active && p.phase === 'latch') clock.stop(MOVES.tether.latchStop); });
 
