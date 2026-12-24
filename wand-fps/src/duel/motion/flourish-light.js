@@ -51,9 +51,9 @@ export function createFlourishLight(ctx, duel) {
       // a stroke of a pen: it swells where the point runs and thins out to both ends; the freshest stretch burns
       const pen = (i) => { const u = i / (m - 1); return smooth(u * 7) * smooth((1 - u) * (r.writing ? 60 : 7)) * (0.62 + 0.38 * Math.sin(Math.PI * u)); };
       const fresh = (i) => (r.writing ? 0.34 + 0.66 * Math.exp(-(m - 1 - i) / 12) : 1);
-      const hot = (r.writing ? 0.5 : 0.2) + 0.85 * shut;
+      const hot = (r.writing ? 0.5 : 0.2) + 0.85 * shut, cool = r.closed < 0 ? 1 : 0.46 + 0.54 * shut;      // closed, it cools from white to blue
       fx.ribbon(fine, m, { kind: K.BEAM, width: 0.017 + 0.011 * shut, color: mul(STEEL, 3.6), strength: (i) => hot * dim * fresh(i) * pen(i), p: 0.2, soft: 0.02 });
-      fx.ribbon(fine, m, { kind: K.LINGER, along: 2.2, width: 0.02 + 0.045 * lost, color: mul(STEEL, 3.2), strength: (i) => dim * fresh(i) * pen(i), p: 0.03 + 0.9 * lost, seed, soft: 0.03 });
+      fx.ribbon(fine, m, { kind: K.LINGER, along: 2.2, width: 0.02 + 0.045 * lost, color: mul(STEEL, 3.2), strength: (i) => cool * dim * fresh(i) * pen(i), p: 0.03 + 0.9 * lost, seed, soft: 0.03 });
       if (r.closed < 0) return;
       // the marks shoot out of the closed line one after another, following the way it was written
       const org2 = _d.copy(c).add(org).add(_f);
@@ -90,6 +90,10 @@ export function createFlourishLight(ctx, duel) {
       fx.sparks.spawn(at, dir, 3 + (i >> 1), { cone: 0.3, speed: [2 + 3 * u, 5 + 8 * u], life: [0.16, 0.34 + 0.3 * u], width: 0.0042, color: mul(STEEL, 6 * duel.opts.flash), end: mul([0.35, 0.5, 0.85], 2 * duel.opts.flash), floor, drag: 3.4, gravity: 7, pre: 0.02 });
       if (VF && i % 2 === 0) {
         fx.lights.quiet(() => VF.smoke(at, 2, { albedo: [0.44, 0.42, 0.39], dir, cone: 0.5, speed: [0.9 + u, 2.4 + 2 * u], size0: [0.02, 0.045], size1: [0.14, 0.3], life: [0.35, 0.8], alpha: 0.3, gravity: 0.5, drag: 4.2, curve: CURVES.dust, soft: { n: UP, d: -floor }, softDist: 0.2 }));
+      }
+      // what was only lying on the steel stays behind where the blade stopped and hangs there for a breath
+      if (VF && i % 2) {
+        fx.lights.quiet(() => VF.smoke(at.addScaledVector(way, -0.1 - 0.12 * u), 1, { albedo: [0.5, 0.48, 0.45], dir: UP, cone: 1, speed: [0.05, 0.3], size0: [0.05, 0.08], size1: [0.2, 0.34], life: [0.7, 1.2], alpha: 0.34, gravity: 0.12, drag: 2, curve: CURVES.dust }));
       }
     }
   }
