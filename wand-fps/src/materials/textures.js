@@ -42,23 +42,24 @@ async function runOnMainThread(jobs, out) {
   for (const j of jobs) out[j.id] = runJob(j).r;
 }
 
-function runPool(jobs, nWorkers, onProgress) {
+/**
+ * ahead(): called when every worker runs. All jobs are then in their queues (balanced by cost), so
+ * they go on while the page is busy; a worker that has not started yet would wait for the page.
+ */
+function runPool(jobs, nWorkers, onProgress, ahead = null) {
   const out = new Array(jobs.length);
   return new Promise((resolve, reject) => {
-    let next = 0, done = 0, failed = false;
+    let next = 0, done = 0, up = 0, failed = false;
     const workers = [];
     const finish = () => { for (const w of workers) w.terminate(); };
-    const feed = (w) => {
-      if (next < jobs.length) {
-        const j = jobs[next++];
-        w.postMessage({ id: j.id, kind: j.kind, name: j.name, q: j.q });
-      }
-    };
+    const post = (w, j) => w.postMessage({ id: j.id, kind: j.kind, name: j.name, q: j.q });
+    const feed = (w) => { if (next < jobs.length) post(w, jobs[next++]); };
     for (let i = 0; i < nWorkers; i++) {
       const w = new Worker(new URL('./gen/worker.js', import.meta.url), { type: 'module' });
       w.onmessage = (e) => {
         if (failed) return;
         const m = e.data;
+        if (m.id < 0) { if (++up === nWorkers) ahead(); return; }
         if (!m.ok) { failed = true; finish(); reject(new Error(`materials: texture job ${jobs[m.id].name} failed\n${m.error}`)); return; }
         out[m.id] = m.r; done++;
         if (onProgress) onProgress(done, jobs.length);
@@ -72,7 +73,14 @@ function runPool(jobs, nWorkers, onProgress) {
       };
       workers.push(w);
     }
-    for (const w of workers) feed(w);
+    if (ahead) {
+      const load = workers.map(() => 0);
+      for (const w of workers) post(w, { id: -1, kind: 'ping' });
+      for (; next < jobs.length; next++) {               // (most expensive first)
+        const k = load.indexOf(Math.min(...load));
+        load[k] += jobs[next].cost; post(workers[k], jobs[next]);
+      }
+    } else for (const w of workers) feed(w);
   });
 }
 
@@ -117,11 +125,14 @@ export async function buildTextures(ctx, setNames, { aniso = 8, anisoMax = aniso
   const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
   const forced = parseInt(ctx.params?.get('texworkers') ?? '', 10);
   const nWorkers = Number.isFinite(forced) && forced > 0 ? Math.min(forced, jobs.length) : Math.max(1, Math.min(4, deferred ? hw - 1 : hw, jobs.length));
-  const res = { sets: new Map(), detail: {}, macro: null, q, workers: nWorkers, ready: null };
+  const res = { sets: new Map(), detail: {}, macro: null, q, workers: nWorkers, ready: null, started: null };
   if (!deferred) { await generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax); return res; }
   for (const j of jobs) place(res, j, j.kind === 'macro' ? { data: null, size: 1 } : { alb: null, nrm: null, w: 1, h: 1 }, aniso, anisoMax);
-  res.ready = generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax);
-  res.ready.catch(() => {});                 // (whoever waits for `ready` gets the error)
+  await new Promise((go) => {
+    res.started = go;
+    res.ready = generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax);
+    res.ready.then(go, go);                  // (whoever waits for `ready` gets the error)
+  });
   return res;
 }
 
@@ -132,7 +143,7 @@ async function generate(ctx, jobs, nWorkers, res, onProgress, aniso, anisoMax) {
     await runOnMainThread(jobs, out);
   } else {
     try {
-      out = await runPool(jobs, nWorkers, onProgress);
+      out = await runPool(jobs, nWorkers, onProgress, res.started);
     } catch (err) {
       if (!err.workerBoot) throw err;
       // workers could not start (e.g. blocked): do the same work inline
