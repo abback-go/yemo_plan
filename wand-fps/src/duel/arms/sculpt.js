@@ -160,6 +160,8 @@ function triangle(A, B, C) {
 const thumbAt = (s) => fromThumb(0, 0, s, [0, 0, 0]);
 const EDGE_T = thumbAt(T_MM.J1 * 0.8), EDGE_I = [-29, -4, -77];
 const FOLD = triangle([-18, -5, -22], EDGE_T, EDGE_I);
+/** Distance (rest pose, mm) to the free edge of the fold between thumb and index. */
+export const foldEdge = (x, y, z) => seg(x, y, z, EDGE_T, EDGE_I);
 /** Points just outside the free edge of the fold: 0 = at the thumb .. 1 = at the index knuckle. */
 const beyondFold = (() => {
   const t = new THREE.Vector3(...EDGE_T), i = new THREE.Vector3(...EDGE_I), e = i.clone().sub(t), l = e.clone().normalize();
@@ -426,5 +428,3 @@ export function sculpt(B, emit) {
     });
   }
 }
-/** Half extents of the palm piece at z (mm) for the cuff that closes over it. */
-export const wristAt = (z) => [HALF_W(z), TOP(z), BOTTOM(z)];

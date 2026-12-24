@@ -5,7 +5,7 @@
 // where two pieces meet. Fine, close kidskin; tonal seams on the fingers; on the back three corded
 // points in silver thread that end in two linked rings, the sign of the sword's guard.
 import { FINGERS, CUFF, GLOVE_ATLAS, fingerSpan, thumbSpan } from './anatomy.js';
-import { chartPoint, FINGER_START, THUMB_START } from './sculpt.js';
+import { chartPoint, foldEdge, FINGER_START, THUMB_START } from './sculpt.js';
 import { vnoise, clamp, smooth, mix } from './tex.js';
 
 const TAU = Math.PI * 2, BIG = 1 << 20;
@@ -76,10 +76,11 @@ export function paintGloveAtlas(seed, detail = 1) {
   { const S = thumbSpan(); digits.push({ rect: GLOVE_ATLAS.thumb, tab: table('thumb', D(60), D(80)), r: 10.6, s0: THUMB_START, J: [S.J1 * 1000, S.J2 * 1000], T: S.T * 1000, i: 4 }); }
   const KN = FINGERS.map((F) => [F.base[0] * 1000, F.base[2] * 1000]), MID = [0, 1, 2].map((k) => [(KN[k][0] + KN[k + 1][0]) / 2, (KN[k][1] + KN[k + 1][1]) / 2]);
   const cz0 = CUFF[0][0] * 1000, cz1 = CUFF[CUFF.length - 1][0] * 1000;
-  const inRect = (R, x, y) => x >= R[0] && x < R[0] + R[2] && y >= R[1] && y < R[1] + R[3];
-  // sRGB tones: smoke-brown kidskin, its rubbed crowns, near-black palm and finger sides, gauntlet and strap
-  const HIDE = [0.285, 0.232, 0.202], PALM = [0.2, 0.172, 0.162], CUFFC = [0.228, 0.184, 0.16], STRAPC = [0.13, 0.108, 0.1];
-  const RUB = [0.45, 0.37, 0.315], TONAL = [0.6, 0.6, 0.62], SILVER = [0.8, 0.82, 0.86];
+  // regions reach 2 px into the gutter, tubes wrap round there: no ridge where a tube closes
+  const inRect = (R, x, y) => x >= R[0] - 2 && x < R[0] + R[2] + 2 && y >= R[1] - 2 && y < R[1] + R[3] + 2;
+  // sRGB tones: smoke-grey kidskin, its rubbed crowns, near-black palm and finger sides, gauntlet and strap
+  const HIDE = [0.250, 0.238, 0.236], PALM = [0.182, 0.176, 0.180], CUFFC = [0.206, 0.190, 0.186], STRAPC = [0.13, 0.108, 0.1];
+  const RUB = [0.42, 0.385, 0.36], TONAL = [0.6, 0.6, 0.62], SILVER = [0.8, 0.82, 0.86];
   const P = [0, 0, 0, 0, 0, 0];
   /** The dark leather begins where the hand turns to its palm side. */
   const under = (ny, y) => smooth(-0.04, -0.2, ny + 0.03 * n2(y * 0.2, 1.5, seed + 90));
@@ -91,19 +92,19 @@ export function paintGloveAtlas(seed, detail = 1) {
 
     let dg = null; for (const q of digits) if (inRect(q.rect, px, py)) { dg = q; break; }
     if (dg) {
-      const R = dg.rect, a = (px - R[0]) / R[2], b = (py - R[1]) / R[3];
+      const R = dg.rect, a = ((px - R[0]) / R[2] + 1) % 1, b = (py - R[1]) / R[3];
       dg.tab(a, b, P);
       const thumb = dg.i === 4, th = a * TAU, sn = Math.sin(th), s = P[4], T = dg.T, r = dg.r;
       const back = smooth(0.0, 0.6, sn), front = smooth(0.0, 0.6, -sn);
       // side seams, turned to the back, closing over the tip
-      const on = smooth(thumb ? 34 : 21, thumb ? 38 : 25, s) * (1 - smooth(T - 3.5, T - 1.5, s));
+      const on = smooth(thumb ? 50 : 21, thumb ? 56 : 25, s) * (1 - smooth(T - 3.5, T - 1.5, s));
       // seam, a strip of the dark leather down the side of the finger, seam
       if (on > 0) for (const side of [0.3, Math.PI - 0.3]) {
         const k = side < 1 ? 1 : -1, w = r * Math.sqrt(clamp((T - s) / 9)), d = wrapA(th - side) * w * k, e = d + 0.95 * w;
         seam(d, on); stitch(d - 0.95, s, { k: on, pitch: 1.75, len: 1.1, w: 0.2 }); seam(e, 0.7 * on);
         tone = Math.max(tone, on * smooth(0.15, -0.15, d) * smooth(-0.15, 0.15, e));
       }
-      if (thumb) { seam(P[3], 1); stitch(P[3] - 1.15, Math.atan2(P[1] + 14, P[0] + 30) * 24, {}); }
+      if (thumb) seam(P[3], 0.8);                       // turned seam: the thread stays inside
       else if (front > 0) { fold(P[3] - 0.3, 0.7, front * 0.9); fold(P[3] - 2.6 - 0.8 * n2(P[0] * 0.3, 3, seed), 0.45, front * 0.45); }
       // joints: two or three soft folds on the back, one sharp and two faint ones in the palm
       dg.J.forEach((J, k) => {
@@ -119,17 +120,16 @@ export function paintGloveAtlas(seed, detail = 1) {
         const kd = Math.hypot(P[0] - KN[dg.i][0], P[2] - KN[dg.i][1]);
         A.wear = Math.max(A.wear, 0.6 * g2(kd, 7) * back);
         // dimmer down between the fingers
-        shade = 1 - 0.3 * smooth(0.55, 1, Math.abs(Math.cos(th))) * (1 - smooth(20, 40, s)) * smooth(2, 12, s);
-        
+        shade = 1 - 0.5 * smooth(0.55, 1, Math.abs(Math.cos(th))) * (1 - smooth(20, 40, s)) * smooth(2, 12, s);
       }
-      tone = Math.max(tone, thumb ? mix(under(P[5], P[2]), smooth(-0.42, -0.5, sn), smooth(24, 40, s)) : smooth(-0.42, -0.5, sn));
+      tone = Math.max(tone, thumb ? mix(under(P[5], P[2]), smooth(-0.42, -0.5, sn), smooth(38, 54, s)) : smooth(-0.42, -0.5, sn));
     } else if (inRect(GLOVE_ATLAS.palm, px, py)) {
       const R = GLOVE_ATLAS.palm, a = (px - R[0]) / R[2], b = (py - R[1]) / R[3];
       palmT(a, b, P);
       const x = P[0], y = P[1], z = P[2], sk = P[4];
       const tg = P[3];
       // the seam round the thumb (own ground of the palm counts from the same line); not at the finger end
-      if (x < -8 && sk < 4) { seam(tg, 1); }
+      if (x < -8 && sk < 4) seam(tg, 0.8);
       if (a < 0.5) {
         if (x < 0) tone = under(P[5], z);
         for (const k of KN) A.wear = Math.max(A.wear, 0.6 * g2(Math.hypot(x - k[0], z - k[1]), 7));
@@ -193,6 +193,8 @@ export function paintGloveAtlas(seed, detail = 1) {
       o.h = -0.35 * groove + 0.12 * petal * (stud < 0.6 ? 1 - stud : 0); o.rough = 0.26 + 0.2 * t; o.metal = 1; return;
     }
     // ---------------- leather
+    // the fold between thumb and index is stretched and creased by every pose: matt, and a little darker
+    if (P[2] < -20 && P[2] > -90) { const e = foldEdge(P[0], P[1], P[2]); shade *= 1 - 0.28 * g2(e, 7); rough += 0.3 * g2(e, 8); A.wear *= 1 - g2(e, 9); }
     const x = P[0], y = P[1], z = P[2], c = cells(x / size, y / size, z / size, seed);
     const plate = smooth(0.02, 0.32, c.f2 - c.f1), soft = n2(x / 9 + y / 11, z / 9 - y / 13, seed + 5), broad = n2(x / 26 + y / 21, z / 26 + 5, seed + 7);
     const pore = smooth(0.62, 0.8, n2(x * 1.9 + y, z * 1.9 - y, seed + 9));
