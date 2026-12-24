@@ -19,7 +19,7 @@ export default ({ BLADE, AIM }) => {
     const a = env.duel.act, ch = a.id === 'lance_aim' ? a.charge : 0, on = clamp((t - 0.16) / 0.1, 0, 1);
     const g = on * (0.1 + 0.9 * ch * ch), r = t;
     const n1 = Math.sin(r * 71) * 0.6 + Math.sin(r * 113 + 1.3) * 0.4, n2 = Math.sin(r * 83 + 0.7) * 0.6 + Math.sin(r * 131) * 0.4;
-    o.x[CH.Rp] += 0.0005 * g * n1; o.x[CH.Rp + 1] += 0.0006 * g * n2 + 0.0007 * on * Math.sin(r * 1.6); o.x[CH.Rp + 2] += 0.006 * ch * on;
+    o.x[CH.Rp] += 0.0011 * g * n1; o.x[CH.Rp + 1] += 0.0013 * g * n2 + 0.0007 * on * Math.sin(r * 1.6); o.x[CH.Rp + 2] += 0.006 * ch * on;
     o.x[CH.Lp] += 0.0012 * g * n2; o.x[CH.Lp + 1] += 0.0014 * g * n1;
     o.x[CH.strain] = 0.55 * ch * on;
   }

@@ -13,7 +13,7 @@ export function createBase(ctx, duel, lib) {
   const still = (P) => { const c = bakeClip({ dur: 0, R: [{ t: 0, ...P.R }], L: [{ t: 0, ...P.L }] }, lib), o = new PoseV(); return sampleClip(c, 0, o); };
   const poses = { guard: still(GUARD), run: still(RUN), air: still(AIR), slide: still(SLIDE) };
   const pose = new PoseV(), tmp = new PoseV();
-  const w = { run: S1(), air: S1(), slide: S1(), near: S1() };
+  const w = { run: S1(), air: S1(), slide: S1(), near: S1(), rise: S1() };
   const _w = V(), _q = Q();
   let t = 0;                                              // s since reset: breathing starts the same way every time
 
@@ -25,11 +25,11 @@ export function createBase(ctx, duel, lib) {
     const br = Math.sin(t * 1.75), b2 = Math.sin(t * 1.75 - 0.7), a = Math.sin(t * 0.83 + 0.4), c = Math.sin(t * 1.31 + 1.9);
     o.copy(poses.guard);
     const x = o.x;
-    x[CH.Rp + 1] += 0.0030 * br; x[CH.Rp] += 0.0016 * a; x[CH.Rp + 2] += 0.0018 * c;
+    x[CH.Rp + 1] += 0.0038 * br; x[CH.Rp] += 0.0022 * a; x[CH.Rp + 2] += 0.0018 * c;
     x[CH.Lp + 1] += 0.0036 * b2 + 0.0015 * c; x[CH.Lp] -= 0.0022 * a; x[CH.Lp + 2] += 0.003 * Math.sin(t * 0.67);
     // in measure the point comes down to threaten and the hand goes forward a little
     const n = w.near.x; x[CH.Rp + 2] -= 0.014 * n; x[CH.Lp + 2] -= 0.008 * n; turn(o.qR, -4 * n * RAD, 1.5 * n * RAD, 0);
-    turn(o.qR, (0.62 * b2 + 0.4 * c) * RAD, (0.85 * a - 0.3 * c) * RAD, 0.7 * b2 * RAD);
+    turn(o.qR, (0.95 * b2 + 0.6 * c) * RAD, (1.35 * a - 0.5 * c) * RAD, 1.1 * b2 * RAD);
     turn(o.qL, 1.3 * b2 * RAD, 0.9 * a * RAD, 1.6 * c * RAD);
     for (let i = 0; i < 4; i++) {
       const s = Math.sin(t * 1.1 - i * 0.55);
@@ -99,12 +99,13 @@ export function createBase(ctx, duel, lib) {
       // close to the enemy the point stays up: a sprint in measure is half a guard
       spring(w.run, ground && P.sprinting ? clamp((fwd - 5.5) / 2.2, 0, 1) * (1 - 0.55 * w.near.x) : 0, 150, 1, dt);
       spring(w.air, !P.grounded && P.state !== 'slide' ? 1 : 0, 170, 0.85, dt);
+      spring(w.rise, P.grounded ? 0 : clamp(P.velocity.y / 6, -1, 1), 260, 0.9, dt);
       spring(w.slide, P.state === 'slide' ? 1 : 0, 240, 0.8, dt);
       guard(pose); habit(pose, dt);
       if (w.run.x > 1e-3) { run(tmp); pose.mix(tmp, clamp(w.run.x, 0, 1)); }
       if (w.air.x > 1e-3) {
         tmp.copy(poses.air);
-        const vy = clamp(P.velocity.y / 6, -1, 1);          // arms trail the body: down while rising, up while falling
+        const vy = w.rise.x;                                // arms trail the body: down while rising, up while falling
         tmp.x[CH.Rp + 1] -= 0.022 * vy; tmp.x[CH.Lp + 1] -= 0.034 * vy;
         turn(tmp.qR, -5 * vy * RAD, 0, 0); turn(tmp.qL, -9 * vy * RAD, 0, 0);
         pose.mix(tmp, clamp(w.air.x, 0, 1));

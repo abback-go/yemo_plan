@@ -11,13 +11,13 @@ export function turned(p, q, u) {
   return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], q: q.clone().multiply(r) };
 }
 
-/** The point runs `turns` rounds of an ellipse from radii r0 to r1 (degrees, [across, up]) about [yaw, pitch]; the forearm rolls with it. */
+/** The blade runs `turns` rounds of an ellipse on the screen, radii r0 -> r1 about `at` (key field `to`: degrees from the crosshair); the forearm rolls with it. */
 function circle({ t0, t1, n, at, r0, r1, from, turns, p0, p1, sway = [0.012, 0.01], roll, rollBy = 0 }) {
   const keys = [];
   for (let i = 0; i <= n; i++) {
     const u = i / n, a = (from + 360 * turns * u) * RAD, x = Math.cos(a), y = Math.sin(a);
     const r = (k) => r0[k] + (r1[k] - r0[k]) * u, p = p0.map((v, k) => v + (p1[k] - v) * u);
-    keys.push({ t: t0 + (t1 - t0) * u, p: [p[0] + sway[0] * x, p[1] + sway[1] * y, p[2]], d: [at[0] + r(0) * x, at[1] + r(1) * y, roll - rollBy * x], f: i % 2 ? 'whip' : 'grip' });
+    keys.push({ t: t0 + (t1 - t0) * u, p: [p[0] + sway[0] * x, p[1] + sway[1] * y, p[2]], to: [at[0] + r(0) * x, at[1] + r(1) * y, roll - rollBy * x], f: i % 2 ? 'whip' : 'grip' });
   }
   return keys;
 }
@@ -29,8 +29,8 @@ export default [
     // the forearm turns out and back: the point runs one wide round over the sword shoulder
     name: 'wrist', flourish: true, order: 1, link: ['thrust', 'parry_hit'], dur: 0.62, out: [0.5, 0.74], in: { t: 0.08, snap: 0.45 },
     R: [
-      { t: 0, p: [0.166, -0.172, -0.4], d: [-19, 40, 54], f: 'soft' },
-      ...circle({ t0: 0.08, t1: 0.46, n: 12, at: [16, 36], r0: [31, 24], r1: [30, 20], from: 165, turns: -1, p0: [0.182, -0.165, -0.4], p1: [0.18, -0.17, -0.4], sway: [0.016, 0.018], roll: 55, rollBy: 46 }),
+      { t: 0, p: [0.166, -0.172, -0.4], to: [-5, 15.5, 54], f: 'soft' },
+      ...circle({ t0: 0.08, t1: 0.46, n: 12, at: [19, 8.5], r0: [23, 18], r1: [21, 14], from: 172, turns: -1, p0: [0.182, -0.165, -0.4], p1: [0.18, -0.17, -0.4], sway: [0.016, 0.018], roll: 48, rollBy: 34 }),
       { t: 0.62, p: [0.168, -0.178, -0.4], d: [-14, 34, 54], f: 'soft' },
     ],
     L: [{ t: 0, p: [-0.18, -0.18, -0.408], d: [24, 26, 62], f: 'ready' }, { t: 0.22, p: [-0.172, -0.168, -0.42], d: [32, 30, 48], f: 'guide' }, { t: 0.6, p: [-0.178, -0.182, -0.41], d: [24, 24, 62], f: 'ready' }],
@@ -40,7 +40,7 @@ export default [
     name: 'circle', flourish: true, order: 2, link: ['lance_fire', 'thrust'], dur: 0.66, out: [0.54, 0.76], in: { t: 0.08, snap: 0.45 },
     R: [
       { t: 0, p: [0.162, -0.168, -0.41], d: [-12, 32, 52], f: 'grip' },
-      ...circle({ t0: 0.07, t1: 0.5, n: 12, at: [-4, 26], r0: [15, 15], r1: [6, 6], from: 100, turns: -1.6, p0: [0.15, -0.15, -0.45], p1: [0.158, -0.166, -0.42], roll: 54 }),
+      ...circle({ t0: 0.07, t1: 0.5, n: 12, at: [-3, 13], r0: [13, 13], r1: [5, 5], from: 75, turns: -1.7, p0: [0.15, -0.15, -0.45], p1: [0.158, -0.166, -0.42], roll: 54 }),
       { t: 0.66, p: [0.168, -0.178, -0.4], d: [-14, 34, 54], f: 'soft' },
     ],
     L: [{ t: 0, p: [-0.18, -0.18, -0.408], d: [22, 26, 62], f: 'ready' }, { t: 0.25, p: [-0.2, -0.176, -0.4], d: [10, 32, 66], f: 'release' }, { t: 0.66, p: [-0.178, -0.182, -0.41], d: [24, 24, 62], f: 'ready' }],
@@ -66,10 +66,10 @@ export default [
     name: 'finish', flourish: true, order: 4, dur: 0.9, out: [0.76, 1.05], in: { t: 0.08, snap: 0.45 },
     R: [
       { t: 0, p: [0.166, -0.17, -0.402], d: [-17, 37, 56], f: 'grip' },
-      { t: 0.09, p: [0.15, -0.14, -0.41], d: [-32, 44, 72], f: 'whip', k: 0.5 },
-      { t: 0.16, p: [0.206, -0.164, -0.43], d: [24, -3, 30], f: 'grip' },
-      { t: 0.21, p: [0.224, -0.176, -0.415], d: [42, -16, 14], f: 'grip', k: 0.2 },
-      { t: 0.32, p: [0.216, -0.17, -0.408], d: [38, -8, 20], f: 'grip' },
+      { t: 0.09, p: [0.116, -0.13, -0.418], to: [-25, 15, 66], f: 'whip', k: 0.5 },
+      { t: 0.165, p: [0.142, -0.13, -0.45], to: [5, 4, 34], f: 'grip' },
+      { t: 0.215, p: [0.176, -0.138, -0.44], to: [34, -10, 16], f: 'grip', k: 0.3 },
+      { t: 0.31, p: [0.182, -0.142, -0.432], to: [35, -8, 18], f: 'grip' },
       { t: 0.54, p: [0.066, -0.15, -0.36], dir: [[-0.06, 1, -0.14], [0.14, 0.14, 1]], f: 'grip' },
       { t: 0.66, p: [0.064, -0.146, -0.356], dir: [[-0.05, 1, -0.12], [0.13, 0.12, 1]], f: 'grip' },
       { t: 0.9, p: [0.166, -0.178, -0.4], d: [-13, 30, 54], f: 'soft' },

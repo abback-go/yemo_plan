@@ -22,6 +22,9 @@ const files = import.meta.glob('./clips/*.js', { eager: true });
 
 /** Coming home when a clip has nothing left to say (sight lowered, binding let go). */
 const HOME = { t: 0.2, snap: 0.12, flow: 1, carry: 1 };
+const RECOIL = 0.045;                                       // s: top of the lance's recoil (clips/lance.js)
+/** A flourish that grows out of a running clip keeps its speed. */
+const HOME_LINK = { t: 0.16, snap: 0.1, flow: 1, carry: 1 };
 const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
 const FLEX = { k: (Math.PI * 2 * 8.5) ** 2, z: 0.34, gain: 0.075, max: 0.12 };   // blade lag: 8.5 Hz, at most 7 degrees
 
@@ -77,7 +80,7 @@ export function createMotion(ctx, duel) {
   const OFF = CH.N + 9;                       // offset channels: scalars, then rotation vectors of qR, qL, qS
   const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, snap: 0 };
   const st = {
-    serial: -1, clip: null, t: 0, tail: false, link: false, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
+    serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
     lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1,
   };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
@@ -159,17 +162,26 @@ export function createMotion(ctx, duel) {
       const from = st.prevAct;
       st.serial = act.serial;
       if (act.id === 'idle') {
-        const link = links.after(from);
-        if (link) play(clips.get(link), 0, { link: true });
+        const link = st.link ? null : links.after(from);
+        if (st.link) { st.t += dtA; off.t += dtA; }
+        else if (link) play(clips.get(link), 0, { link: true });
         else if (st.clip && st.t < st.clip.end && st.clip.dur !== Infinity) { st.tail = true; st.t += dtA; off.t += dtA; }     // let the follow-through finish
         else play(null, 0);
       } else {
         const clip = clipFor(act);
-        play(clip, act.id === 'lance_aim' ? dtA : act.t);
+        st.lead = Math.max(0, dtA - act.t);                    // an action that began in this very tick is already one tick old on screen
+        play(clip, act.t + st.lead);
         off.t = st.t;                                         // the offset is as old as the action
         return;
       }
-    } else if (act.id !== 'idle') { st.t = act.id === 'lance_aim' ? st.t + dtA : act.t; off.t += dtA; } else { st.t += dtA; off.t += dtA; }
+    } else {
+      st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link ? st.t + dtA : act.t + st.lead; off.t += dtA;
+      // the blow is long over and no key is down: the flourish grows out of the way back instead of waiting for the end
+      if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt) {
+        const link = links.after(act.id);
+        if (link) play(clips.get(link), 0, { link: true, how: HOME_LINK });
+      }
+    }
     st.prevAct = act.id;
     if (act.id === 'idle' && st.clip && st.t >= st.clip.end && st.clip.dur !== Infinity) {
       // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
@@ -255,6 +267,8 @@ export function createMotion(ctx, duel) {
 
     update(dtA, dt) {
       if (act.id === 'lance_aim') dtA = dt;                  // the eye and the held breath run in real time: slow motion gives the shot time, not a slow hand
+      // the shot throws the arm before the world stands still: the freeze catches it at the top of the recoil
+      if (act.id === 'lance_fire' && st.serial === act.serial && st.t < RECOIL) { st.lead += dt - dtA; dtA = dt; }
       st.dtA = st.init ? st.dtA : dtA;
       base.tick(dtA);
       choose(dtA);

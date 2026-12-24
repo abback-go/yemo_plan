@@ -3,7 +3,7 @@
 // palm turns up on the way in; the left hand is thrown back against it.
 export default [
   {
-    name: 'thrust', dur: 0.55, out: [0.3, 0.66], in: { t: 0.055, snap: 0.45, carry: 0.5 },
+    name: 'thrust', dur: 0.55, linkAt: 0.3, out: [0.3, 0.66], in: { t: 0.055, snap: 0.45, carry: 0.5 },
     R: [
       { t: 0, p: [0.194, -0.1, -0.386], to: [25, 30, 156], f: 'whip' },
       { t: 0.018, p: [0.204, -0.11, -0.352], to: [10, 29, 116], f: 'whip' },

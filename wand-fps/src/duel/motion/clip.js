@@ -17,6 +17,7 @@
 //     R: [ key, … ],  L: [ key, … ],                    right hand with sword, left hand
 //     S: [ key, … ],                                    sword in the air (needs free > 0)
 //     x: { strain: [[t, v], …], flip: …, free: …, scope: … },   scalar tracks, 0 when absent
+//     linkAt: 0.3,                  s: from here an automatic flourish may grow out of this clip (else when the act ends)
 //     lag: 0.008 }                  s between one finger and the next (index first)
 //
 //   key = { t,                      s
@@ -139,7 +140,7 @@ const attitude = (k, side, outer) => (k.q ? k.q.clone() : k.dir ? swordDir(k.dir
 
 /** resolve(f) → finger array. guard: base key used for whatever a clip leaves out. */
 export function bakeClip(def, { resolve, guard, poles, outer }) {
-  const c = { ...def, in: { t: 0.07, snap: 0.3, flow: 0, carry: 1, ...def.in }, lag: def.lag ?? 0.008, tracks: {} };
+  const c = { ...def, in: { t: 0.07, snap: 0.3, flow: 0, carry: 1, ...def.in }, lag: def.lag ?? 0.008, linkAt: def.linkAt ?? Infinity, tracks: {} };
   c.out = def.out || [def.dur, def.dur + 0.001];
   c.end = Math.max(def.dur, def.out ? c.out[1] : 0);
   for (const side of ['R', 'L', 'S']) {

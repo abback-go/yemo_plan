@@ -20,7 +20,7 @@ export default [
     ],
   },
   {
-    name: 'parry_hit', dur: 0.4, out: [0.25, 0.56], in: { t: 0.05, snap: 0.6, carry: 0.3 },
+    name: 'parry_hit', dur: 0.4, linkAt: 0.3, out: [0.25, 0.56], in: { t: 0.05, snap: 0.6, carry: 0.3 },
     R: [
       { t: 0, p: [0.172, -0.012, -0.422], to: [-33, 22, 66], f: 'grip' },
       { t: 0.02, p: [0.166, -0.046, -0.37], to: [-36, 13, 62], f: 'grip', k: 0.3 },

@@ -25,8 +25,8 @@ function kickFor(peak, { k, z }) {
  * `hit` is added when the blade really meets something.
  */
 export const KICK = {
-  slash1: { on: { yaw: -0.22, roll: -0.35 }, go: { yaw: 0.85, pitch: 0.4, roll: 0.9, x: -0.006, z: -0.01 }, hit: { yaw: 0.35, pitch: 0.25, roll: 0.5, z: 0.006 } },
-  slash2: { on: { yaw: 0.2, pitch: 0.15, roll: 0.35 }, go: { yaw: -0.95, pitch: -0.45, roll: -1.0, x: 0.007, z: -0.01 }, hit: { yaw: -0.35, pitch: -0.3, roll: -0.5, z: 0.006 } },
+  slash1: { on: { yaw: -0.22, pitch: 0.15, roll: -0.35 }, go: { yaw: 0.85, pitch: -0.42, roll: 0.9, x: -0.006, z: -0.01 }, hit: { yaw: 0.35, pitch: -0.25, roll: 0.5, z: 0.006 } },
+  slash2: { on: { yaw: 0.2, pitch: -0.12, roll: 0.35 }, go: { yaw: -0.95, pitch: 0.45, roll: -1.0, x: 0.007, z: -0.01 }, hit: { yaw: -0.35, pitch: 0.3, roll: -0.5, z: 0.006 } },
   thrust: { on: { pitch: 0.2, fov: 0.9, z: 0.012 }, go: { pitch: -0.3, roll: 0.5, fov: -2.6, z: -0.034, y: -0.012 }, hit: { pitch: 0.95, roll: -0.7, fov: 1.6, z: 0.02 } },
   parry: { on: { yaw: 0.3, pitch: 0.35, roll: 0.6, z: -0.006 } },
   parry_hit: { on: { pitch: -1.3, yaw: 0.55, roll: 1.5, fov: 1.4, z: 0.03, y: -0.006 } },

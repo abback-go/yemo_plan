@@ -35,7 +35,7 @@ export function createLayers(ctx, duel) {
         spring(s.yL, wy * 0.0112 * k, 105, 0.55, dt); spring(s.pL, -wp * 0.0095 * k, 105, 0.55, dt);
         const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), v = P.velocity;
         const lat = P.dashing ? 0 : (v.x * cy - v.z * sy) / 8, ahead = P.dashing ? 0 : (-v.x * sy - v.z * cy) / 8.5;
-        spring(s.side, clamp(lat, -1.2, 1.2) * k, 90, 0.7, dt);
+        spring(s.side, clamp(lat, -1.2, 1.2) * k, 110, 0.5, dt);
         spring(s.fwd, clamp(ahead, -1, 1.2) * k, 60, 0.9, dt);
         spring(s.fall, P.grounded ? 0 : clamp(P.velocity.y / 7, -1, 1) * k, 120, 0.8, dt);
         spring(s.land, 0, 210, 0.42, dt);
@@ -52,7 +52,7 @@ export function createLayers(ctx, duel) {
         rR.x += 0.55 * RAD * a * y2; rR.z -= 0.9 * RAD * a * x2; rL.x += 0.9 * RAD * a * y2; rL.z -= 1.2 * RAD * a * x2;
       }
       // ---- strafe lean, flight, landing
-      R.x -= 0.011 * s.side.x; L.x -= 0.015 * s.side.x; rR.z -= 3.2 * RAD * s.side.x; rL.z -= 3.8 * RAD * s.side.x; rR.y += 1.6 * RAD * s.side.x;
+      R.x -= 0.011 * s.side.x; L.x -= 0.015 * s.side.x; rR.z += 2.6 * RAD * s.side.x; rL.z += 3 * RAD * s.side.x; rR.y += 1.9 * RAD * s.side.x;   // hands and points stay behind the body
       R.z += 0.008 * s.fwd.x; L.z += 0.01 * s.fwd.x;
       R.y -= 0.013 * s.fall.x; L.y -= 0.017 * s.fall.x; rR.x -= 2.4 * RAD * s.fall.x;
       R.y += s.land.x; L.y += s.land.x * 1.25; rR.x += s.land.x * 1.5; rL.x += s.land.x * 2;

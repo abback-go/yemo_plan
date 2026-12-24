@@ -1,8 +1,9 @@
 // OWNER: duel/motion. When a flourish plays by itself, and which one the key plays next.
 //
 // Auto link: after the third beat of the dance, after a lance shot and after a perfect parry, if
-// nothing is pressed, a short flourish carries the hand home. duel.act stays 'idle' meanwhile, so
-// every key works at once and cuts it through the ordinary inertial transition. Announced as
+// nothing is pressed, a short flourish carries the hand home. It starts when the act ends, or already
+// inside its recovery when that clip has `linkAt`. duel.act is not touched, so every key works as it
+// would without the flourish and cuts it through the ordinary inertial transition. Announced as
 // DEV.FLOURISH { name, serial, auto: true }.
 // Which clips: every flourish whose `link` lists the act (motion/clips/flourish*.js), never the
 // same one twice in a row.
@@ -21,7 +22,7 @@ export function createLinks(ctx, duel, clips) {
   return {
     /** Order of the flourish key (combat steps through it). Clips with `hidden` are left out. */
     names: names.filter((c) => !c.hidden).map((c) => c.name),
-    /** Called on the tick an action gives way to idle: the clip to go on with, or null. */
+    /** Called on the tick an action gives way to idle (or its clip reaches linkAt): the clip to go on with, or null. */
     after(id) {
       if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won') return null;
       if (id === 'parry_hit' && !perfect) return null;

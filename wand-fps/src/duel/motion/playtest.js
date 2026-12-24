@@ -1,8 +1,10 @@
 // OWNER: duel/motion. The promises of the hand animation: nothing ever pops, every key answers on the
-// first frame, the hilt stays on screen, the sight stands on the axis.
+// first frame, the hilt stays on screen, the sight stands on the axis, the drawn blade goes where combat looks for contact.
 import * as THREE from 'three';
-import { logQ, V, Q } from './math.js';
-import { CH, FN } from './clip.js';
+import { sweepAt } from '../moves.js';
+import { logQ, V, Q, RAD } from './math.js';
+import { CH, FN, WIDEN } from './clip.js';
+import { outerThird } from './index.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const DEG = 180 / Math.PI;
@@ -161,6 +163,38 @@ export default [
         ok('손 이동 ≤ 0.25 m', R.reach <= 0.25, `${R.reach.toFixed(3)} m ${R.reachIn}`),
         ok('찌른 칼끝이 조준점 6° 안에 머무는 시간 < 0.12초', R.near < 14.4, `${(R.near / 0.12).toFixed(0)} ms`),
         ok('별창 고리 중심이 화면 중심에서 8 px 안(떨림 포함)', R.ring === 0 && R.ringMax <= 8, `${R.ringMax.toFixed(1)} px`),
+      ];
+    },
+  },
+  {
+    name: 'duel_blade_follows_sweep',
+    desc: '그려진 검(바깥 1/3)이 판정이 훑는 화면 경로(moves.js sweep)를 9도 안에서 따라가고, 찌르기는 다 뻗었을 때 조준점 3도 안에 있다',
+    maxTicks: 1200, renderEvery: 0,
+    setup(ctx) { R = { off: {}, seen: {}, thrust: 0, stabs: 0 }; ctx.duel.start(FAR); R.t0 = ctx.time.tick; },
+    script(tick, s) {
+      const n = tick - R.t0; s.clear();
+      for (const k of [100, 121, 142, 400, 421, 442]) if (n === k) s.tap('d_attack');       // the dance from rest, twice
+      s.hold('forward', n > 620 && n < 900); for (const k of [760, 781, 802]) if (n === k) s.tap('d_attack');   // and out of a sprint
+    },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, D = ctx.duel, a = D.act, def = a.def;
+      if (n < 60) return false;
+      if (def.sweep || def.stab) ctx.duel.preRender(1 / 120);
+      const A = D.arms.anchorsView, k = outerThird(D.arms.BLADE) / D.arms.BLADE.gripToTip;
+      _r.copy(D.motion.pose.R.p).lerp(A.tip, k);
+      const az = Math.atan2(_r.x * WIDEN, -_r.z) / RAD, el = Math.atan2(_r.y * WIDEN, Math.hypot(_r.x * WIDEN, _r.z)) / RAD;
+      if (def.sweep && a.t >= def.sweep[0][0] && a.t <= def.sweep[2][0]) {
+        const w = sweepAt(def, a.t), e = Math.hypot(az - w[0], el - w[1]);
+        R.seen[a.id] = (R.seen[a.id] || 0) + 1;
+        if (e > (R.off[a.id] || [0])[0]) R.off[a.id] = [e, `${(a.t * 1000).toFixed(0)} ms, 검 ${az.toFixed(0)}/${el.toFixed(0)} 판정 ${w.map((v) => v.toFixed(0)).join('/')}`];
+      }
+      if (def.stab && Math.abs(a.t - def.stab[1]) < 0.005) { R.thrust = Math.max(R.thrust, Math.hypot(az, el)); R.stabs++; }
+      return n >= 1000;
+    },
+    assert() {
+      return [
+        ...['slash1', 'slash2'].map((id) => ok(`${id}: 판정 경로와의 차이 ≤ 9°`, (R.seen[id] || 0) >= 18 && R.off[id][0] <= 9, `${R.off[id] && R.off[id][0].toFixed(1)}° (${R.off[id] && R.off[id][1]}), ${R.seen[id]}틱`)),
+        ok('thrust: 다 뻗은 검이 조준점에서 ≤ 3°', R.stabs > 0 && R.thrust <= 3, `${R.thrust.toFixed(1)}°, ${R.stabs}틱`),
       ];
     },
   },
