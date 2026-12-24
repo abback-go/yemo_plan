@@ -20,8 +20,8 @@
 
 ### 1단계 작업
 - [x] 코드 조사, 설계 계약서
-- [ ] A. 뼈대와 훅(core), 도구(tools)
-- [ ] B. 모듈: motion, arms, combat, foe, fx, arena, sound, ui, tether
+- [x] A. 뼈대와 훅(core), 도구(tools)
+- [ ] B. 모듈: 완료 motion, arms, combat, foe, fx, arena, sound / 첫 버전 병합 뒤 마무리 중 ui, tether
 - [ ] C. 묘기, 통합, 시연 봇, 측정 테스트
 - [ ] D. 비평 라운드(모두 9점 이상, 3라운드 연속 무상승이면 중지)
 - [ ] E. 단일 HTML, 전투 영상 전달 → **사용자 확인 대기**
