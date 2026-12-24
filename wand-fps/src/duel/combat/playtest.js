@@ -558,7 +558,7 @@ ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄�
     );
   }),
 
-  play('duel_combat_fuzz', '아무 키나 60초: 살아 있는 파수병 앞에서 상태·간격·시계·감도가 끝까지 온전하다', 7600, { ready: 0.2 }, function* (ctx, k, out) {
+  play('duel_combat_fuzz', '아무 키나 60초: 살아 있는 파수병 앞에서 상태·간격·시계·감도가 끝까지 온전하다', 8400, { ready: 0.2 }, function* (ctx, k, out) {
     const d = ctx.duel, P = ctx.player, act = d.act, dice = ctx.rng('duel:fuzz'), rng = () => dice.next(), s0 = ctx.input.sensitivity;
     const bad = [], seen = {}, taps = ['d_attack', 'd_attack', 'd_attack', 'd_parry', 'd_dash', 'd_tether', 'd_flourish', 'd_aim', 'jump', 'crouch'], held = ['d_attack', 'd_aim', 'forward', 'back', 'left', 'right'];
     const note = (what) => { if (bad.length < 12 && !bad.some((b) => b.startsWith(what))) bad.push(`${what}@${ctx.time.tick} ${act.id}`); };
@@ -588,14 +588,18 @@ ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄�
       if (same > 480) note('행동에 갇힘');
       if (P.position.y < FLOOR - 0.6 || P.position.y > FLOOR + 3) note('바닥을 벗어남');
     }
-    k.free(); yield* wait(280);
+    // hands off. His brain stops choosing, but what he has begun runs out, and a blow that lands is a new reason to
+    // move: the 280 ticks count from the release or the last blow, whichever is later.
+    k.free(); d.lastOpts = { ...d.lastOpts, foe: 'idle' };
+    const blows = k.on(DEV.PLAYER_HIT); let from = ctx.time.tick, n = 0;
+    do { yield; if (blows.length) from = Math.max(from, blows[blows.length - 1].tick); } while (n++ < 900 && (ctx.time.tick - from < 280 || d.foe.attacks && d.foe.attacks.id));
     const kinds = Object.keys(seen).length;
     out.push(
       ok('상태가 깨지지 않는다', bad.length === 0, bad.join(', ') || `행동 ${turns}번`),
       ok('모든 행동이 나왔다', ['slash1', 'slash2', 'thrust', 'parry', 'dash', 'lance_aim', 'lance_fire', 'tether', 'flourish'].every((x) => seen[x] > 0), `${kinds}종 ${JSON.stringify(seen)}`),
       ok('몸이 겹치지 않고 순간이동하지 않는다', near >= MELEE.bodies - 0.12 && jump <= 0.62, `최소 간격 ${f2(near)} m, 틱당 최대 이동 ${f2(jump)} m`),
       ok('투사체가 쌓이지 않고 슬로가 이어 붙지 않는다', most <= 12 && longest <= 260, `동시에 ${most}개, 가장 긴 슬로 ${f2(longest / 120)} s`),
-      ok('손을 떼면 제자리로: 쉬는 자세, 시계 1, 감도 원래대로', act.id === 'idle' && ctx.time.slow === 1 && ctx.input.sensitivity === s0 && act.aim01 === 0, `${act.id} ${ctx.time.slow} ${ctx.input.sensitivity / s0}`),
+      ok('손을 떼면 제자리로: 쉬는 자세, 시계 1, 감도 원래대로', n < 900 && act.id === 'idle' && ctx.time.slow === 1 && ctx.input.sensitivity === s0 && act.aim01 === 0, `${act.id} ${ctx.time.slow} ${ctx.input.sensitivity / s0}, 손을 뗀 뒤 맞은 횟수 ${blows.length}, 그 뒤 ${ctx.time.tick - from}틱`),
     );
   }),
 ];

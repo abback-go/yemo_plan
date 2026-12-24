@@ -283,19 +283,22 @@ export function createFx(ctx, duel) {
     const rr = ring().r * 1.15;
     pop(0.075, (u) => { vm.bill(ringAt(), rr * (1.15 + 1.1 * u), rr * (1.15 + 1.1 * u), 0, KIND.RING, mul(hot, 1.7 + 0.8 * c), (1 - u) * (1 - u) * flash(), 0.15 + 0.5 * u, seed); }, { vm: true });
     star(() => viewPoint(arms.anchorsView.tip, crossW), 0.6, 0.05 + 0.06 * c, mul(hot, 3), 1, 0.05, 1, null, 'vm');
-    // ---- the trail that stays in the air and breaks into motes
+    // ---- the trail that stays in the air and breaks into motes. On the line of aim the shooter would see it as a
+    // point; it hangs from beside the sword hand to the place it hit, so it reads as a line that left the blade.
+    const H = A.clone().addScaledVector(X, 0.5).addScaledVector(Y, -0.34), HD = V().subVectors(B, H), HL = HD.length(); HD.multiplyScalar(1 / HL);
+    const hang = pts.map((p) => V().copy(H).addScaledVector(HD, p.distanceTo(A) * HL / L));
     const wisps = [];
     for (let i = 0; i < (c < 0.3 ? 0 : 8); i++) {
-      const d = rng.float(1.8, 5.5), n = Math.min(12, Math.floor((L - d - 0.6) / 0.7)); if (n < 4) continue;
-      wisps.push({ a: i * 0.785 + rng.float(-0.3, 0.3), r: (0.34 + 0.5 * rng.next()) * (0.55 + 0.45 * c), d, turn: rng.next() < 0.7 ? 1 : -1, k: rng.float(0.5, 1.1), P: Array.from({ length: Math.max(5, n - (rng.next() * 4 | 0)) }, () => V()) });
+      const d = rng.float(0.9, 3.6), n = Math.min(12, Math.floor((HL - d - 0.6) / 0.7)); if (n < 4) continue;
+      wisps.push({ a: i * 0.785 + rng.float(-0.3, 0.3), r: 0.07 + 0.22 * rng.next() * c, d, turn: rng.next() < 0.7 ? 1 : -1, k: rng.float(0.5, 1.1), P: Array.from({ length: Math.max(5, n - (rng.next() * 4 | 0)) }, () => V()) });
     }
-    spears.push({ pts, L, t0: ctx.time.t, life: 0.7 + 0.5 * c, w, c, seed, A, D, X, Y, wisps });
+    spears.push({ pts: hang, L: HL, t0: ctx.time.t, life: 0.7 + 0.5 * c, w, c, seed, A: H, D: HD, X, Y, wisps });
     if (spears.length > 4) spears.shift();
     const nm = Math.round(10 + 26 * c);
     for (let i = 0; i < nm; i++) {
-      const u = Math.pow(rng.next(), 1.5), p = V().lerpVectors(A, B, u * Math.min(1, 22 / L)).addScaledVector(X, rng.float(-0.05, 0.05)).addScaledVector(Y, rng.float(-0.05, 0.05));
+      const u = Math.pow(rng.next(), 1.5), p = V().lerpVectors(H, B, u * Math.min(1, 22 / L)).addScaledVector(X, rng.float(-1, 1) * (0.05 + 0.2 * c)).addScaledVector(Y, rng.float(-1, 1) * (0.05 + 0.2 * c));
       if (p.distanceTo(eye) < 1.4) continue;
-      VF.motes(p, 1, { t: ctx.time.t + 0.12 + rng.float(0, 0.5), color: mul(tint, 3.5), speed: [0.05, 0.35], size: [0.006, 0.014], life: [0.5, 1.1], gravity: 0.12, drag: 1.2, cell: CELL.diamond, curve: CURVES.mote, twinkle: true, flow: 0.35 });
+      VF.motes(p, 1, { t: ctx.time.t + 0.12 + rng.float(0, 0.5), color: mul(tint, 3.5), speed: [0.05, 0.35], size: [0.008, 0.014 + 0.012 * c], life: [0.5, 1.1], gravity: 0.12, drag: 1.2, cell: CELL.diamond, curve: CURVES.mote, twinkle: true, flow: 0.35 });
     }
     // ---- the air it drags along: threads beside the shaft, all running to the point it hit
     const threads = [], nt = Math.round(10 + 34 * c);
@@ -409,9 +412,9 @@ export function createFx(ctx, duel) {
       const x = clamp(u, 0, 1), k = (0.55 + 0.75 * s.c) * Math.pow(1 - x, 1.3) * flash();
       // a strip seen along its own length folds into a flat plate of light in front of the foe: fade it by the view angle
       const off = _q.subVectors(eye, s.A).cross(s.D).length();
-      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, width: (s.w * 2 + 0.16 * Math.sqrt(x)) * 1.6, color: mul(DRAWN.lance, 2.6), strength: (j) => { const d = s.pts[j].distanceTo(eye); return k * smooth(0.6, 3.2, d) * smooth(0.05, 0.22, off / Math.max(d, 0.01)); }, p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
-      // a charged shot leaves the air torn along its way: a few long wisps around the shaft, never on it.
-      // From behind the shaft itself is only a point; these are what the shooter sees of it, and the foe stays clear.
+      world.ribbon(s.pts, s.pts.length, { kind: KIND.LINGER, /* seen almost end-on: long patches, or they look like ribs */ along: 0.2, width: (j) => (s.w * 1.8 + 0.25 * Math.sqrt(x)) * clamp(0.3 + s.pts[j].distanceTo(eye) * 0.09, 0, 1), color: mul(DRAWN.lance, 2.6), strength: (j) => { const d = s.pts[j].distanceTo(eye); return k * smooth(1.7, 4, d) * smooth(0.05, 0.22, off / Math.max(d, 0.01)); }, p: 0.06 + 0.86 * x, seed: s.seed, soft: 0.05 });
+      // a charged shot leaves the air torn along its way: a few long wisps beside the shaft, brightest near the
+      // shooter and out well before the far end, so they never tangle around a distant foe.
       const open = 1 - (1 - x) * (1 - x);
       for (const w of s.wisps) {
         const P = w.P, n = P.length;
@@ -419,7 +422,7 @@ export function createFx(ctx, duel) {
           const d = w.d + j * 0.7, a = w.a + 0.07 * w.turn * (d - w.d) + 0.3 * w.turn * open, r = w.r * (1 + 0.3 * open) + (0.02 + 0.07 * open) * Math.sin(d * 1.1 + w.a * 5);
           P[j].copy(s.A).addScaledVector(s.D, d + 0.5 * open).addScaledVector(s.X, Math.cos(a) * r).addScaledVector(s.Y, Math.sin(a) * r);
         }
-        world.ribbon(P, n, { kind: KIND.LINGER, width: 0.016 + 0.034 * open, color: mul(DRAWN.lance, 4.6), strength: (j) => w.k * k * Math.sin(Math.PI * j / (n - 1)) * smooth(1.2, 3, P[j].distanceTo(eye)), p: 0.03 + 0.85 * x, seed: s.seed + w.a, soft: 0.05 });
+        world.ribbon(P, n, { kind: KIND.LINGER, along: 0.3, width: 0.016 + 0.034 * open, color: mul(DRAWN.lance, 4.6), strength: (j) => w.k * k * Math.sin(Math.PI * Math.pow(j / (n - 1), 0.5)) * smooth(0.9, 2, P[j].distanceTo(eye)), p: 0.03 + 0.85 * x, seed: s.seed + w.a, soft: 0.05 });
       }
     }
   }
