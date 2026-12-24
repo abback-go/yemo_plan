@@ -7,14 +7,15 @@
 //   await stage('world')          next stage: its text and its start fraction appear
 //   step('textures', 0.4)         progress inside the current stage (no yield)
 const STAGES = {
-  // id: [text, start, end]  (fractions follow the measured share of the boot, see NOTES.md)
-  textures: ['돌과 나무의 결을 새기는 중', 0.02, 0.42],
-  world: ['대도서관을 세우는 중', 0.42, 0.48],
-  props: ['책장과 촛불을 놓는 중', 0.48, 0.58],
-  light: ['달빛과 불빛을 드리우는 중', 0.58, 0.66],
-  shaders: ['마법의 빛을 벼리는 중', 0.66, 1],
+  // id: [text, [start, end] in a duel, [start, end] otherwise]  (measured shares of the boot; a duel
+  // paints its textures behind the other stages and only waits for the rest of them)
+  textures: ['돌과 나무의 결을 새기는 중', [0.42, 0.56], [0.02, 0.42]],
+  world: ['대도서관을 세우는 중', [0.02, 0.1], [0.42, 0.48]],
+  props: ['책장과 촛불을 놓는 중', [0.1, 0.42], [0.48, 0.58]],
+  light: ['달빛과 불빛을 드리우는 중', [0.56, 0.62], [0.58, 0.66]],
+  shaders: ['마법의 빛을 벼리는 중', [0.62, 1], [0.66, 1]],
 };
-let current = null;
+let current = null, share = 2;
 
 const nextPaint = () => new Promise((resolve) => {
   let done = false;
@@ -29,7 +30,8 @@ export async function stage(id, duel) {
   const s = STAGES[id];
   if (!s) return;
   current = id;
-  show(s[0], s[1], duel);
+  if (duel !== undefined) share = duel ? 1 : 2;
+  show(s[0], s[share][0], duel);
   await nextPaint();
 }
 
@@ -50,5 +52,5 @@ export function step(id, f) {
   const show = typeof window !== 'undefined' && window.__load;
   if (!show || id !== current) return;
   const s = STAGES[id];
-  show(s[0], s[1] + (s[2] - s[1]) * Math.min(1, Math.max(0, f)));
+  show(s[0], s[share][0] + (s[share][1] - s[share][0]) * Math.min(1, Math.max(0, f)));
 }
