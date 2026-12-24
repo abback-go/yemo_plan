@@ -27,7 +27,6 @@ export { fingerRadius, thumbRadius };
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const g2 = (d, s) => Math.exp(-(d * d) / (s * s));
 const TAU = Math.PI * 2;
 const pw = (v, e) => (v < 0 ? -Math.pow(-v, e) : Math.pow(v, e));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -66,7 +65,7 @@ class Part {
   }
 }
 const _uv = [0, 0];
-const _pt = new THREE.Vector3(), _sh = { x: 0, y: 0 };
+const _pt = new THREE.Vector3();
 
 /** Skin charts from sculpt.js -> one part each: back / palm (tags 1 / 2), finger0..3 (10..), thumb (20). */
 const BONES = { ...BI, finger: fingerBone, fingerH: fingerHelper, thumb: thumbBone, thumbH: thumbHelper };
@@ -340,7 +339,8 @@ export function gloveMaterial(params) {
       .replace('#include <common>', '#include <common>\nvarying float vShade;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.indirectDiffuse *= vShade; reflectedLight.indirectSpecular *= vShade * vShade;
-        reflectedLight.directDiffuse *= mix( 1.0, vShade, 0.62 ); reflectedLight.directSpecular *= mix( 1.0, vShade, 0.8 );`);
+        float inFist = smoothstep( 0.08, 0.72, vShade );             // lamps do not shine through the fingers
+        reflectedLight.directDiffuse *= inFist; reflectedLight.directSpecular *= mix( 0.42, 1.0, metalnessFactor ) * inFist;`);
   };
   m.customProgramCacheKey = () => 'duel_glove_1';
   return m;
