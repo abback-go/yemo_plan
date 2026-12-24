@@ -87,7 +87,8 @@ export function createPropMaterials(ctx) {
   const aniso = Math.min(8, ctx.render?.renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const propU = { uPropTime: { value: 0 }, uPropSway: { value: 0.055 } };
   const tex = {
-    foliage: toTextures(foliageAtlas(q), 'props:foliage', aniso, false, [[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5], [0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1]]),
+    // (no leaf is ever seen from the hall of a duel)
+    foliage: toTextures(foliageAtlas(ctx.duelBoot ? Math.min(q, 0.125) : q), 'props:foliage', aniso, false, [[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5], [0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1]]),
     cobweb: toTextures(cobweb(q), 'props:cobweb', aniso, true),
     bark: toTextures(bark(q), 'props:bark', aniso),
     coals: toTextures(coals(q), 'props:coals', aniso),

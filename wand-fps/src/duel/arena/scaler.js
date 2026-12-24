@@ -5,7 +5,8 @@
 //   d = null (nothing to do) | { scale } | { starved: true } (still too slow at the smallest step)
 //
 // Rules, in the order they matter for the eye:
-//   - judge windows of 30 frames without their slowest tenth: a single hitch changes nothing, but
+//   - judge windows of 30 frames (0.8 s when they are that slow: a struggling machine gets help within
+//     two seconds) without their slowest tenth: a single hitch changes nothing, but
 //     frames that miss their refresh again and again (4 % of the last 120) count as too slow;
 //   - too slow: go straight to the step that should fit (cost = fixed part + part ~ pixels);
 //   - fast enough: wait `patience` seconds before one step up, watch it closely, go back if it does
@@ -14,7 +15,7 @@
 export const STEPS = [1, 0.9, 0.8, 0.72, 0.64, 0.55];
 export const BUDGET = 1000 / 60;
 
-const WINDOW = 30, SETTLE = 12, FIXED = 0.3, PATIENCE = 6;
+const WINDOW = 30, SHORT = 10, SPAN = 800, SETTLE = 12, FIXED = 0.3, PATIENCE = 6;
 
 export class Scaler {
   constructor({ steps = STEPS, budget = BUDGET, start = 1 } = {}) {
@@ -46,17 +47,19 @@ export class Scaler {
 
   push(ms, gpuMs = null) {
     if (!(ms > 0)) return null;
-    if (ms > 90 && ++this.long < 12) { this.buf.length = 0; this.gpu.length = 0; this.skip = SETTLE; return null; }    // tab switch, breakpoint
-    if (ms <= 90) this.long = 0;                      // (twelve in a row: no hitch, a machine that slow)
-    if (this.skip > 0) { this.skip--; return null; }
+    if (ms > 90) {
+      if (++this.long < 5) { this.buf.length = 0; this.gpu.length = 0; this.skip = SETTLE; return null; }    // tab switch, breakpoint
+      if (this.long === 5) this.skip = 0;             // (five in a row: no hitch, a machine that slow)
+    } else this.long = 0;
+    if (this.skip > 0) { this.skip -= ms > 40 ? 3 : 1; return null; }
     this.buf.push(ms);
     if (gpuMs !== null) this.gpu.push(gpuMs);
-    if (this.buf.length < WINDOW) return null;
+    if (this.buf.length < WINDOW && (this.buf.length < SHORT || this.buf.reduce((a, b) => a + b, 0) < SPAN)) return null;
 
     const B = this.budget, last = this.steps.length - 1;
     const mean = (list) => { const l = list.slice().sort((a, b) => a - b); l.length = Math.ceil(l.length * 0.9); return l.reduce((a, b) => a + b, 0) / l.length; };
     const avg = this.avg = mean(this.buf);
-    const gpu = this.gpuAvg = this.gpu.length > WINDOW / 2 ? mean(this.gpu) : null;
+    const gpu = this.gpuAvg = this.gpu.length > SHORT / 2 ? mean(this.gpu) : null;
     const seconds = this.buf.reduce((a, b) => a + b, 0) / 1000;
     this.lates.push(this.buf.filter((x) => x > B * 1.3).length);
     if (this.lates.length > 4) this.lates.shift();

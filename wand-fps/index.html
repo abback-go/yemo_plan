@@ -96,7 +96,7 @@
       setTimeout(function () { box.remove(); }, 900);
       return;
     }
-    requestAnimationFrame(watch);
+    if (w && w.status === 'running') requestAnimationFrame(watch); else setTimeout(watch, 100);     // (no frames of its own during the boot)
   })();
 })();
 </script>
