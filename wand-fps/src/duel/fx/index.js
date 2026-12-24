@@ -208,8 +208,8 @@ export function createFx(ctx, duel) {
       pop(0.15, (u) => { const r = 0.045 + 0.12 * (1 - (1 - u) * (1 - u) * (1 - u)); vm.bill(atV(), r, r, 0, KIND.RING, mul(hot, 2.6), (1 - u) * flash(), u, seed); }, { vm: true });
       pop(0.16, () => {}, { screen: (u) => { R.exposureBias += 0.42 * (1 - u) * (1 - u) * flash(); } });
     }
-    const i = (perfect ? 6.5 : 1.8) * flash();
-    lights.flash(at.clone().addScaledVector(fwd, 0.55).addScaledVector(UP, 0.12), mixc(tint, WHITE, 0.1), i, perfect ? 11 : 7, perfect ? 0.04 : 0.016, perfect ? 0.065 : 0.04);
+    const i = (perfect ? 3.6 : 1.5) * flash();
+    lights.flash(at.clone().addScaledVector(fwd, 0.55).addScaledVector(UP, 0.12), mixc(tint, WHITE, 0.1), i, perfect ? 11 : 7, perfect ? 0.03 : 0.016, perfect ? 0.05 : 0.04);
     last.parry = { tick: ctx.time.tick, perfect, light: i };
   }
 
@@ -417,7 +417,7 @@ export function createFx(ctx, duel) {
           const d = w.d + j * 0.7, a = w.a + 0.07 * w.turn * (d - w.d) + 0.3 * w.turn * open, r = w.r * (1 + 0.3 * open) + (0.02 + 0.07 * open) * Math.sin(d * 1.1 + w.a * 5);
           P[j].copy(s.A).addScaledVector(s.D, d + 0.5 * open).addScaledVector(s.X, Math.cos(a) * r).addScaledVector(s.Y, Math.sin(a) * r);
         }
-        world.ribbon(P, n, { kind: KIND.LINGER, width: 0.012 + 0.03 * open, color: mul(DRAWN.lance, 3), strength: (j) => w.k * k * Math.sin(Math.PI * j / (n - 1)) * smooth(1.2, 3, P[j].distanceTo(eye)), p: 0.03 + 0.85 * x, seed: s.seed + w.a, soft: 0.05 });
+        world.ribbon(P, n, { kind: KIND.LINGER, width: 0.016 + 0.034 * open, color: mul(DRAWN.lance, 4.6), strength: (j) => w.k * k * Math.sin(Math.PI * j / (n - 1)) * smooth(1.2, 3, P[j].distanceTo(eye)), p: 0.03 + 0.85 * x, seed: s.seed + w.a, soft: 0.05 });
       }
     }
   }

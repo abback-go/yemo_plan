@@ -19,7 +19,7 @@ export default [
       if (n === 240) s.tap('d_parry');
       if (n === 246) blow(ctx);
       if (n === 340) s.tap('d_dash');
-      s.hold('back', n > 400 && n < 520);
+      s.hold('back', n > 330 && n < 350);   // the dash goes straight back, so the lance that follows meets the foe
       s.hold('d_aim', n > 500 && n < 700);
       s.hold('d_attack', n > 550 && n < 671);
     },
