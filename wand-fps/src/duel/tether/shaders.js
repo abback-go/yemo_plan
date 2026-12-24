@@ -62,7 +62,7 @@ float noise2(vec2 p) {
 }
 float linearDepth(float z) { float n = uDepthInfo.x, f = uDepthInfo.y; return 2.0 * n * f / (f + n - (z * 2.0 - 1.0) * (f - n)); }
 void main() {
-  vec3 col = vCol.rgb, hot = mix(col, vec3(max(col.r, max(col.g, col.b))), 0.40);
+  vec3 col = vCol.rgb, hot = mix(col, vec3(max(col.r, max(col.g, col.b))), 0.27);
   float a = vCol.a, seed = vMisc.y, heat = vMisc.z;
   float px = max(vDepth * uPx, 1e-5);
   float behind = 1e3;                               // metres of air between the strand and what is behind it
@@ -80,6 +80,7 @@ void main() {
     float wander = (noise2(vec2(s * 4.0 - uTime * 11.0, seed * 9.0)) - 0.5) * 0.010 * (1.0 - 0.6 * uTaut);
     float xc = x - wander, fine = smoothstep(0.011, 0.0035, px);
     float w = max(0.0034 * (1.0 + 0.9 * knot + 0.35 * heat), 0.62 * px);
+    float thin = sqrt(clamp(0.0034 / w * (1.0 + 0.9 * knot + 0.35 * heat), 0.0, 1.0));      // thinner than a pixel: drawn a pixel wide, but with less of its light
     float core = exp(-sq(xc / w));
     // three threads, never alike: each swells, tightens and dies away on its own, so they read as torn light and not as a spring
     float wf = max(0.0019, 0.42 * px), plait = 0.0;
@@ -91,7 +92,8 @@ void main() {
     }
     plait *= fine;
     float edge = max(0.0, 1.0 - sq(x / hw)), ax = abs(xc);
-    float sheath = (exp(-ax / 0.013) * mix(0.80, 0.42, fine) + exp(-ax / 0.034) * 0.24 * (1.0 + knot)) * edge;      // close by, where the plait can be seen, the glow makes room for it
+    float n1 = max(0.013, 0.6 * px), n2 = max(0.034, 1.1 * px);
+    float sheath = (exp(-ax / n1) * mix(0.80, 0.42, fine) * sqrt(0.013 / n1) + exp(-ax / n2) * 0.24 * (0.034 / n2) * (1.0 + knot)) * edge;      // close by, where the plait can be seen, the glow makes room for it
     sheath *= smoothstep(-0.04, 0.05, behind) * mix(0.25, 1.0, face);
     // ---- light on the stone right behind it
     float spill = 0.0;
@@ -104,8 +106,8 @@ void main() {
     float keep = 1.0;
     if (a < 0.995) { float n = noise2(vec2(s * 13.0 + seed * 31.0, 3.0)) * 0.7 + noise2(vec2(s * 41.0, seed * 7.0)) * 0.3; keep = smoothstep(1.0 - a - 0.12, 1.0 - a + 0.12, n * 0.86 + 0.07) * (0.35 + 0.65 * a); }
     float c = core * keep;
-    vec3 e = hot * c * (2.3 + 2.4 * knot + 1.4 * heat) + col * keep * (plait * (1.5 + 1.2 * knot + 0.8 * heat) + sheath * (1.0 + 1.1 * knot + 0.6 * heat) + spill * (0.34 + 0.5 * knot + 0.3 * heat));
-    float cover = clamp(c * 0.92, 0.0, 0.92);
+    vec3 e = hot * c * thin * mix(0.55, 1.0, face) * (2.3 + 2.4 * knot + 0.9 * heat) + col * keep * (plait * (1.5 + 1.2 * knot + 0.8 * heat) + sheath * (1.0 + 1.1 * knot + 0.3 * heat) + spill * (0.34 + 0.5 * knot + 0.3 * heat));
+    float cover = clamp(c * 0.92 * mix(1.0, thin, 0.5), 0.0, 0.92);
     if (cover + max(e.r, max(e.g, e.b)) < 0.003) discard;
     fragColor = vec4(e, cover);
   } else if (vKind == 1) {

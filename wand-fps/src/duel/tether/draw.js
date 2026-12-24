@@ -5,7 +5,7 @@ import { Batch } from '../fx/batch.js';
 import { KIND, VERT, FRAG } from './shaders.js';
 
 const V = () => new THREE.Vector3();
-const CAP = 1300;                             // quads: two strands of up to 330 pieces each way round him, arcs, glows
+const CAP = 1300;                             // quads: two strands of up to 340 + 70 pieces, arcs, glows
 
 export function createDraw(core) {
   const uniforms = {
@@ -21,7 +21,7 @@ export function createDraw(core) {
   const host = new THREE.LOD(), at = V(); let repaint = null;
   host.name = 'duel:tether:host'; host.add(B.mesh);
   host.update = (camera) => { if (repaint && B.mesh.visible && at.setFromMatrixPosition(camera.matrixWorld).distanceToSquared(B.eye) > 1e-6) repaint(camera); };
-  const MAX = 260, W = new Float32Array(MAX), view = V(), t = V(), s0 = V(), s1 = V(), a0 = V(), b0 = V(), a1 = V(), b1 = V();
+  const MAX = 340, W = new Float32Array(MAX), view = V(), t = V(), s0 = V(), s1 = V(), a0 = V(), b0 = V(), a1 = V(), b1 = V();
   return {
     host, mesh: B.mesh, batch: B, uniforms,
     /** fn(camera) writes and flushes the whole batch for that camera; it must not change any state. */
