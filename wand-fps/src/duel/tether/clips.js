@@ -17,6 +17,7 @@ export default [
   clip('slash', '감긴 채 3연격', { dist: 3.8, ms: 2300, press: undefined, script(t, s, ctx) { ctx.flags.godMode = true; if (t === E) s.tap('d_tether'); if (t === E + 50) foe(ctx).force('combo'); } }),
   clip('charge', '감긴 채 돌진 베기', { dist: 11, ms: 2000, press: undefined, script(t, s, ctx) { ctx.flags.godMode = true; if (t === E) s.tap('d_tether'); if (t === E + 50) foe(ctx).force('dash'); } }),
   clip('strafe', '플레이어가 옆으로 달리며 버티기', { dist: 5, foe: 'fight', ms: 1700, press: undefined, script(t, s, ctx) { legs(ctx, 5, -1); s.hold('right', t > 30); if (t > 30) s.look(-5, 0); if (t === E) s.tap('d_tether'); } }),
+  clip('slow', '느린 시간(0.15배) 속의 감김, 석상은 3연격', { dist: 5, ms: 2600, press: undefined, script(t, s, ctx) { ctx.flags.godMode = true; if (t === E) { s.tap('d_tether'); foe(ctx).force('combo'); } if (t === E + 9) ctx.duel.clock.slow(0.15, 1.6, 'clip'); } }),
   clip('miss', '허공에 던짐', { foe: false, ms: 700 }),
   clip('release', '한 번 더 눌러 놓기', { dist: 5, ms: 1500, pre: 0, press: undefined, script(t, s) { if (t === E || t === E + 110) s.tap('d_tether'); } }),
   clip('cancel', '순보로 끊기', { dist: 5, ms: 1300, press: undefined, script(t, s) { if (t === E) s.tap('d_tether'); s.hold('right', t > E + 85); if (t === E + 90) s.tap('d_dash'); } }),
