@@ -24,7 +24,7 @@ export function createQuality(ctx, optimizer) {
   const live = ctx.mode === 'play';
   const listeners = new Set();
   const base = { sharpen: R.settings.sharpen, moon: null, spots: [] };
-  let setting = live ? 'auto' : 'high', tier = 'high', scaler = null, timer = null, ready = false;
+  let setting = live ? 'auto' : 'high', tier = 'high', scaler = null, timer = null, ready = false, pending = null;
   const stats = { fps: 0, ms: 0, gpuMs: null, scale: 1, tier, auto: live };
 
   // ------------------------------------------------------------ memory between visits
@@ -150,6 +150,7 @@ export function createQuality(ctx, optimizer) {
       const auto = name === 'auto';
       const t = auto ? (live ? guess() : 'high') : name;
       scaler = auto && live ? new Scaler({ start: 1 }) : null;
+      pending = null;
       apply(t, 1);
       save();
       return true;
@@ -173,7 +174,10 @@ export function createQuality(ctx, optimizer) {
       if (live) timer = gpuTimer();
       report();
     },
-    beginFrame() { if (timer) timer.begin(); },
+    beginFrame() {
+      if (pending) { const f = pending; pending = null; f(); }
+      if (timer) timer.begin();
+    },
     endFrame() {
       if (!live) return;
       if (timer) timer.end();
@@ -187,9 +191,8 @@ export function createQuality(ctx, optimizer) {
         const next = ORDER[ORDER.indexOf(tier) + 1];
         if (!next) return;
         scaler = new Scaler({ start: 0.72 });
-        apply(next, scaler.scale);
-      } else { R.setQuality({ scale: d.scale }); report(); }
-      save();
+        pending = () => { apply(next, scaler ? scaler.scale : 1); save(); };
+      } else pending = () => { R.setQuality({ scale: d.scale }); report(); save(); };      // before the next picture, not after this one
     },
   };
   return api;

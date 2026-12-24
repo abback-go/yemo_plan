@@ -104,6 +104,7 @@ export default [
     renderEvery: 15,
     setup(ctx) {
       R = { t0: ctx.time.tick, progs: ctx.render.renderer.info.programs.length, late: 0, max: [], lights: lightsOf(ctx.render.scene), view: -1, lean: true };
+      ctx.render.setQuality({ scale: 0.3 });           // (counts do not depend on the resolution, the time of this test does)
       const V = THREE.Vector3;
       R.views = [
         { playerAt: { position: new V(0, 0.6, -50), yaw: 0, pitch: 0 }, foeAt: { position: new V(0, 0.6, -55), yaw: Math.PI } },
@@ -128,6 +129,7 @@ export default [
     },
     assert(ctx) {
       const O = ctx.duel.arena.optimizer, loose = [];
+      ctx.render.setQuality({ scale: 1 });
       ctx.render.scene.traverse((o) => { if (o.isMesh && o.castShadow && !(o.layers.mask & ((1 << 29) | (1 << 30)))) loose.push(o.name); });
       const seen = R.max.map((m) => `${m.calls}번/${(m.tris / 1e6).toFixed(2)}M`).join(', ');
       return [

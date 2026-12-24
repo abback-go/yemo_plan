@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { createPipeline, DEFAULTS, BLOOM_LEVELS, MAX_DISTORTIONS } from './pipeline.js';
 import { GRADE, LUT_SIZE, bakeGradeLUT } from './lut.js';
 import { linearizeDisplayReferred } from './compat.js';
+import { stage, watchPrograms } from '../duel/arena/loading.js';
 
 export default function createRender(ctx) {
   const capture = ctx.deterministic;
@@ -118,12 +119,15 @@ export default function createRender(ctx) {
     beforePrewarm: [],
     stats: { samples: pipe.samples, lutSize: LUT_SIZE, bloomLevels: BLOOM_LEVELS, maxDistortions: MAX_DISTORTIONS, passCalls: 0 },
 
-    resize() {
+    /** canvas = false: only the internal targets change (touching the canvas would blank it for a frame). */
+    resize(canvas = true) {
       const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
       api.cssWidth = w; api.cssHeight = h;
-      const pr = pixelRatio();
-      if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
-      renderer.setSize(w, h, false);
+      if (canvas) {
+        const pr = pixelRatio();
+        if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
+        renderer.setSize(w, h, false);
+      }
       renderer.getDrawingBufferSize(_size);
       const W = Math.max(1, Math.round(_size.x * Q.scale)), H = Math.max(1, Math.round(_size.y * Q.scale));
       api.width = W; api.height = H;
@@ -141,9 +145,10 @@ export default function createRender(ctx) {
     setQuality(q) {
       if (q.samples !== undefined && pipe.setSamples(q.samples)) api.stats.samples = pipe.samples;
       if (q.fxaa !== undefined) Q.fxaa = q.fxaa;
-      let size = false;
-      for (const k of ['scale', 'maxPixels']) if (q[k] !== undefined && q[k] !== Q[k]) { Q[k] = q[k]; size = true; }
-      if (size) { api.renderScale = Q.scale; api.resize(); }
+      const scale = q.scale !== undefined && q.scale !== Q.scale, canvas = q.maxPixels !== undefined && q.maxPixels !== Q.maxPixels;
+      if (scale) api.renderScale = Q.scale = q.scale;
+      if (canvas) Q.maxPixels = q.maxPixels;
+      if (scale || canvas) api.resize(canvas);
     },
 
     render() {
@@ -161,7 +166,9 @@ export default function createRender(ctx) {
      * full pipeline frame (shadow-depth programs, AO, bloom, composite, viewmodel phase).
      */
     async prewarm() {
+      await stage('shaders');
       for (const f of api.beforePrewarm) await f();
+      watchPrograms(renderer, () => ctx.game.status === 'booting');
       const shim = linearizeDisplayReferred(scene);
       if (shim.length) api.stats.linearized = (api.stats.linearized || []).concat(shim);
       const prev = renderer.getRenderTarget();

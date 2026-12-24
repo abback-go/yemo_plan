@@ -8,12 +8,11 @@
 //   step('textures', 0.4)         progress inside the current stage (no yield)
 const STAGES = {
   // id: [text, start, end]  (fractions follow the measured share of the boot, see NOTES.md)
-  textures: ['돌과 나무의 결을 새기는 중', 0.02, 0.4],
-  world: ['대도서관을 세우는 중', 0.4, 0.5],
-  props: ['책장과 촛불을 놓는 중', 0.5, 0.56],
-  light: ['달빛과 불빛을 드리우는 중', 0.56, 0.72],
-  foe: ['석조 파수꾼을 깨우는 중', 0.72, 0.78],
-  shaders: ['마법의 빛을 벼리는 중', 0.78, 1],
+  textures: ['돌과 나무의 결을 새기는 중', 0.02, 0.42],
+  world: ['대도서관을 세우는 중', 0.42, 0.48],
+  props: ['책장과 촛불을 놓는 중', 0.48, 0.58],
+  light: ['달빛과 불빛을 드리우는 중', 0.58, 0.66],
+  shaders: ['마법의 빛을 벼리는 중', 0.66, 1],
 };
 let current = null;
 
@@ -32,6 +31,19 @@ export async function stage(id, duel) {
   current = id;
   show(s[0], s[1], duel);
   await nextPaint();
+}
+
+/** While the graphics card compiles in the background: the share of programs that are ready. */
+export function watchPrograms(renderer, booting) {
+  if (typeof window === 'undefined' || !window.__load) return;
+  (function poll() {
+    if (!booting()) return;
+    const list = renderer.info.programs;
+    let n = 0;
+    for (const p of list) if (p.isReady()) n++;
+    step('shaders', 0.92 * n / Math.max(40, list.length));
+    setTimeout(poll, 120);
+  })();
 }
 
 export function step(id, f) {

@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { ARENA } from './boot.js';
 import { createOptimizer } from './optimize.js';
 import { createQuality } from './quality.js';
-import { stage } from './loading.js';
 
 const BODY = 0.34;                  // player capsule radius: the limits in ARENA are for the body's axis
 
@@ -32,11 +31,10 @@ export function createArena(ctx) {
     const out = [...W.viewmodel.rig.children, ...vm.children.filter((o) => o.name === 'vm:sprites'), ...R.scene.children.filter((o) => o.name === 'weapons:ward')];
     for (const o of out) if (!o.visible && !o.isLight) { shelved.push([o.parent, o]); o.parent.remove(o); }
   }
-  R.beforePrewarm.push(async () => {
+  R.beforePrewarm.push(() => {
     shelve();
     optimizer.build();
     quality.start();
-    await stage('shaders');
   });
   const draw = R.render;
   R.render = () => {
