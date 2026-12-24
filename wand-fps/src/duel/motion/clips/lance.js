@@ -40,7 +40,7 @@ export default ({ BLADE, AIM }) => {
       ],
     },
     {
-      name: 'lance_fire', dur: 0.62, linkAt: 0.47, out: [0.42, 0.86], in: { t: 0.045, snap: 0.8, carry: 0.2 },
+      name: 'lance_fire', dur: 0.62, linkAt: 0.17, out: [0.42, 0.86], in: { t: 0.045, snap: 0.8, carry: 0.2 },
       R: [
         { t: 0, p: ringAt(0, 0.004, SIGHT - 0.03, 2), d: [0, 3, 0], f: 'grip' },
         { t: 0.016, p: ringAt(0.004, 0.02, SIGHT - 0.082, 14), d: [0.6, 14, 2], f: 'grip' },

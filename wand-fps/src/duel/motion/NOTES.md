@@ -11,7 +11,11 @@
 | `layers.js` | 더하기만 하는 무게 층: 시점 따라 끌림, 걸음, 옆걸음 기울기, 착지, 부딪친 뒤의 울림, 히트스톱의 떨림 |
 | `arm.js` | 어깨–손목 두 뼈: 팔꿈치 위치와 손목 한계(굽힘 70°, 꺾임 30°) |
 | `camera.js` | `KICK` 표와 스프링. `player.frameHooks` 로 카메라가 다 정해진 뒤에만 얹는다 |
-| `links.js` | 묘기 순서와 자동 연결 규칙 |
+| `links.js` | 묘기 순서, 변형 고르기, 자동 연결 규칙, 박자 사건 `BEAT` |
+| `clips/flourish.js` | 묘기 전부: 손목 회전 3가지, 원 그리기 3가지, 역수 전환 2가지, 마무리 예, 저절로 이어지는 것 6가지 |
+| `clips/flourish-kit.js` | 묘기를 쓰는 도구(클립 없음): 검의 원뿔 회전 `cone`, 손안에서 뒤집기 `reversal`, 역수 자세 `heldReversed`, 손가락 섞기 `fingersOf`, 곡선 |
+| `flourish-light.js` | 묘기가 남기는 빛: 검끝이 쓴 고리, 마지막 떨침의 불꽃과 돌먼지. fx 의 공개 함수로만 그린다 |
+| `playtest-flourish.js` | 묘기 시나리오 둘 |
 
 ## 결정
 - **좌표**: 키의 `d: [yaw, pitch, roll]` 은 화면 기준 도(度). roll 0 = 손바닥 위, 90 = 악수 쥠, 180 = 손바닥 아래.
@@ -27,21 +31,32 @@
 - **순보는 네 갈래**: 빈 순보(`dash`·`dash_back`), 적을 스치는 순보(`dash_pass_r`·`dash_pass_l`: 검을 그쪽에 날 먼저 내밀어 두면 지나가는 속도가 벤다. 닿은 뒤 바깥으로 끌려 나갔다 풀린다), 겨눈 순보(`dash_charge`: 칼끝을 가슴에 내민 채 들어가고 닿으면 팔이 접힌다). 닿는 프레임은 클립의 `meet.at` 키이고 `act.cutT`(겨눈 순보는 순보가 끝나는 시각)에 맞춰진다. 시간이 남으면 `meet.hold` 자세로 기다리고, 모자라면 클립이 중간에서 시작한다. 검이 향하는 방위는 베는 순간 적이 보이는 방위로 돌린다. 시나리오 `duel_dash_blade_meets` 가 피해가 들어가는 순간 검이 적의 몸 위에 있는지 잰다.
 - **속박은 네 동작**: 뻗기(`tether`) → 물림(`latch`: 두 팔이 끌려 나갔다가 손과 칼끝이 한 바퀴 감는다, `tether_hold`) → 팽팽함(`taut`·`strain`: 주먹을 쥐고 끌어당겨 버틴다, `tether_taut`) → 풀림(`release`·`break`: `tether_slack`). `DEV.TETHER` 를 듣고 스스로 넘어가며, 이 클립들은 `act.t` 가 아니라 제 시계로 돈다(`own: true`). 묶여 있는 동안 다른 행동을 하면 그 행동이 먼저고, 끝나면 버티는 자세로 돌아온다.
 - 손이 움직이는 범위는 가드에서 0.25 m 안. 찌르기의 나머지 길이는 카메라의 앞으로 나감과 시야각이 만든다.
-- 검을 거꾸로 쥐는 회전(`x.flip`)은 검의 X 축, `GRIP.flipAt` 을 중심으로 돈다. 손은 제자리에 있고 검만 도는 키는 `turned(p, q, u)` 로 만든다.
+- **손안의 검(`S`)**: 트랙 `S: [{t, p, q}]` 는 닫은 주먹에 대한 검의 *상대* 자세다(없으면 쥔 그대로). 손가락 사이로 도는 동작은 모두 이것으로 쓴다: 강철이 갈 길을 먼저 정하고, 그중 손목이 맡을 몫을 떼어 손에 주고, 나머지가 `S` 가 된다. 화면에 보이는 검은 언제나 `R∘S`. 오른손 손가락만 따로 움직이는 트랙은 `F`.
+- **풀린 검을 끊을 때**: 손과 손안의 검을 따로 되돌리면 두 회전이 더해져 칼끝이 한 틱에 0.69 m 를 돈다(재 봄). 그래서 *보이는 검*을 새 동작까지 가장 짧은 길로, 고른 빠르기로 돌리고(`WHIP`, `EVEN`) 손은 제 길로 가서 거기서 쥔다. 베기는 검 경로가 몸통 폭에 들어오는 시각(`clip.lands`)까지 검이 제 길 위에 있다. 한 틱에 38° 를 넘는 몫은 다음 틱으로 미룬다(`leash`).
 
-## 묘기를 더하는 법
-`clips/flourish*.js` 에 `{ name, flourish: true, order, link: [...], dur, out, in, R, L }` 을 넣는다(형식은 `clip.js` 머리 주석). 키를 누르면 `order` 순서로 돌고, `link` 에 적힌 동작(`thrust` 검무 3타, `lance_fire` 별창, `parry_hit` 완벽한 쳐내기) 뒤에 아무 키도 눌려 있지 않으면 저절로 이어진다(같은 것이 연달아 나오지 않는다). `hidden: true` 면 자동 연결에만 쓴다.
-- 앞 동작의 클립에 `linkAt: 0.3` 이 있으면 회수가 끝나기를 기다리지 않고 그 시각부터 이어진다. 끊김 없이 자라 나오는 것처럼 보이는 까닭이다.
-- 이때 `duel.act` 는 그대로(회수 또는 `idle`)라 어떤 키든 즉시 끊고, `DEV.FLOURISH { auto: true }` 로 알린다. combat 의 `LINKS` 는 쓰지 않는다: 연결은 모양일 뿐 규칙이 아니다.
-- 원을 그리는 묘기는 `to` 로 쓰면 화면에서 진짜 원이 된다(`clips/flourish.js` 의 `circle`). 첫 화면에 칼끝이 8 px 넘게 움직여야 하고(`duel_first_frame`), 손목 규칙을 지킨다.
-- 길이는 클립의 `dur` 이고, `duel.motion.FLOURISH_TIME[name]`·`SALUTE_TIME` 으로 combat 에 알린다.
+## 묘기
+네 가지 모두 느리게–빠르게–느리게, 칼끝은 되짚어 가지 않고, 조준점 6° 안을 비운다. 정지는 작은 넘침 하나로 끝난다.
+1. **손목 회전**(`wrist`): 검끝이 손 옆에서 한 바퀴 크게, 한 바퀴 작게 돌고 딱 멈춘다. 손목이 앞서고 손가락이 뒤따르며, 바퀴마다 약지·새끼가 폼멜을 놓았다 받는다. `wrist_b` 는 오른쪽으로 떨어뜨렸다가 거꾸로, `wrist_c` 는 팔을 더 뻗어 나사처럼 죄어 든다.
+2. **검끝으로 원 그리기**(`circle`): 팔을 반쯤 뻗어 조준점 오른쪽 위에 지름 약 16° 의 고리를 쓴다. 고리가 닫히면 번쩍이고, 왼손 두 손가락이 짚으면 흩어진다. `circle_b` 는 반대로, `circle_c` 는 작은 것에서 큰 것으로 두 겹.
+3. **역수 전환**(`reverse`): 새끼손가락부터 놓고, 손잡이가 엄지를 축으로 손바닥 위를 구르고, 검지부터 다시 쥔다. 0.23초 머문 뒤 돌아온다(돌아올 때는 폼멜이 엄지 자리를 지나므로 엄지가 먼저 비킨다). `reverse_b` 는 검을 화면 아래에 빗장처럼 가로로 눕힌다.
+4. **마무리**(`salute`): 왼쪽 위로 끌어 둔 검을 오른쪽 아래로 후려쳐 멈추면 빛과 돌먼지가 날아간다. 가드를 턱까지 올려 검을 세우고, 한 호흡, 옆으로 내리며 왼손을 편다. 처음부터 끝까지 칼날의 *면*이 눈을 향한다(모서리로 서면 검이 사라져 보인다). `stay: 'won'` 이라 이긴 뒤에는 그 자세로 남아 숨 쉰다.
+
+- **G 키**: combat 이 `FLOURISHES`(셋)를 차례로 부르고, 그 가족(`family`) 안의 어느 모양인지는 `links.variant` 가 고른다. 첫 번째는 기본형, 그 뒤로는 바로 전에 본 것을 빼고 뽑는다(`ctx.rng('duel:motion')`).
+- **저절로 이어지는 것**: 검무 3타 뒤 `roll`·`roll_b`(0.44 s), 별창 뒤 `arc`·`arc_b`(0.45·0.42 s, 반동의 꼭대기에서 반원으로 흘러 내려온다), 완벽한 쳐내기 뒤 `snap`·`snap_b`(0.34·0.30 s). 앞 동작의 클립에 있는 `linkAt` 부터, 아무 키도 눌려 있거나 버퍼에 남아 있지 않을 때만. `duel.act` 는 그대로라 어떤 키든 즉시 끊는다. combat 의 `LINKS` 는 쓰지 않는다: 연결은 모양일 뿐 규칙이 아니다.
+- **사건**: 시작은 `DEV.FLOURISH { name, serial, auto }`(자동 연결은 motion 이, 키는 combat 이 낸다). 그 안의 박자는 `'duel:flourish_beat' { name(가족), clip, phase, serial, auto, position }`. phase 는 `gather whirl stop` / `write close answer` / `release catch` / `whirl shed raise salute lower` / `flick` / `settle`. 계약의 `duel:flourish {name, phase}` 대신 따로 둔 까닭: sound 가 `DEV.FLOURISH` 를 받을 때마다 소리 한 줄을 처음부터 다시 틀기 때문이다.
+
+### 더하는 법
+`clips/flourish*.js` 에 `{ name, flourish: true, order, dur, out, in, beats, R, L, S, F }` 를 넣는다(형식은 `clip.js` 머리 주석). `family: 'wrist', hidden: true` 면 그 묘기의 변형, `link: ['thrust'], hidden: true` 면 자동 연결용이다. 길이는 `dur` 이고 `duel.motion.FLOURISH_TIME[name]`·`SALUTE_TIME` 으로 combat 에 알린다.
+- 첫 화면에 칼끝이 8 px 넘게 움직여야 하고(`duel_first_frame`), 손목 규칙을 지키고, 손가락 관절은 한 틱에 40° 를 넘지 않는다(붙잡는 동작은 0.04초 이상).
+- 뒤집는 동안 손잡이는 손바닥에서 23 mm 떠야 가드 고리와 폼멜이 손가락을 지나지 않는다. 엄지는 `ASIDE` 로 비킨다(그냥 `release` 면 폼멜이 8 mm 파고든다).
 
 ## 들어온 요청에 대한 답
 - [tools] 숨쉬기 위상: `reset()` 뒤로 흐른 시간만 쓴다. 다시 시작하면 언제나 같은 숨에서 시작한다.
 - [core] 끊을 때의 속도 연속: 위의 관성 오프셋. 2타→3타의 770 px 튐은 없어졌다(넘어가는 첫 화면이 약 200 px/프레임, 베기의 정점 약 320 px 보다 작다).
 - [core] 1타 여운에서 소매가 화면을 가리던 것: 손을 화면 아래 가운데에 두고 손바닥이 위인 채로 멈춘다(손목 규칙). 소매는 오른쪽 아래 구석에만 남는다.
-- [core] 묘기 4가지: 초안 4가지가 `clips/flourish.js` 에 있다. 다음 담당이 바꾸고 늘린다.
+- [motion → flourish] 초안을 새 안무로 모두 바꿨다(위 "묘기"). 옛 초안의 네 번째 키 묘기 `finish` 는 뺐다: 네 번째는 승리의 예이고 키는 셋을 돈다. `duel_motion_continuity`(이제 손안의 검까지 합쳐서 잰다)와 `duel_guard_on_screen` 통과.
 - [core] 쓰러질 때: `clips/body.js` 의 `fall`. 손이 풀리고 검이 놓여 떨어진다.
 
 ## 확인하는 법
-`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`, `duel_dash_blade_meets`.
+`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`, `duel_dash_blade_meets`, `duel_flourish_cancel`(변형까지 14가지를 모든 틱에서 끊는다), `duel_flourish_auto`.
+묘기는 `m_flourish1`·`1b`·`1c`, `2`·`2b`·`2c`, `3`·`3b`, `m_salute`, 자동 연결만 모은 `m_links_all`, 실제 흐름은 `m_links`, 키 여섯 번은 `m_flourish_key`.

@@ -15,8 +15,14 @@
 //                                   flow 0 = the clip starts at its own speed (attacks), 1 = speed is
 //                                   continuous (returns), carry = share of the old speed kept
 //     R: [ key, … ],  L: [ key, … ],                    right hand with sword, left hand
-//     S: [ key, … ],                                    sword in the air (needs free > 0)
+//     S: [ key, … ],                                    finger play: the sword as seen from the hand. p, q = where the sword
+//                                   stands in the frame R describes (the sword of a closed fist). p 0 and no turn = held;
+//                                   anything else = the hilt runs through the fingers, R moves only the hand
+//     F: [ { t, f, k }, … ],        fingers of the right hand on their own times (else the `f` of the R keys)
 //     x: { strain: [[t, v], …], flip: …, free: …, scope: … },   scalar tracks, 0 when absent
+//     family: 'wrist',              a variant of that flourish: the key draws one of them each time (with `hidden: true`)
+//     beats: [[0.2, 'catch'], …],   moments announced as 'duel:flourish_beat' (links.js BEAT) and lit by flourish-light.js
+//     stay: 'won',                  the last pose holds while duel.state is this
 //     linkAt: 0.3,                  s: from here an automatic flourish may grow out of this clip (else when the act ends)
 //     own: true,                    runs on its own clock instead of act.t (started by index.js from an event inside an act)
 //     meet: { hold: 0.025, at: 0.055 },   the key at `at` falls on the tick the act touches (act.cutT): with time to spare the
@@ -24,7 +30,7 @@
 //     lag: 0.008 }                  s between one finger and the next (index first)
 //
 //   key = { t,                      s
-//           p: [x, y, z],           R: centre of the grip, L: centre of the palm, S: grip of the free sword (view space, m)
+//           p: [x, y, z],           R: centre of the grip, L: centre of the palm (view space, m)
 //           d: [yaw, pitch, roll],  degrees, see math.js swordAt / handAt.  Or  q: Quaternion  or  dir: [tip, edge]
 //           to: [az, el, roll],     instead of d (R only): degrees right / up of the crosshair at which the outer third
 //                                   of the blade is SEEN. Same measure as moves.js sweepAt(): cuts are written with it.
@@ -40,7 +46,10 @@
 import { V, Q, RAD, swordAt, handAt, swordDir, yawPitchTo, deltaQ, rotSegment, rotSpline } from './math.js';
 
 // ------------------------------------------------------------------ pose vector
-/** Scalar channels of a pose; attitudes are kept apart as quaternions. */
+/**
+ * Scalar channels of a pose; attitudes are kept apart as quaternions. Sp and qS are the sword RELATIVE to the
+ * closed fist that R describes: zero and identity while it is held (the fall alone uses them in view space).
+ */
 export const CH = { Rp: 0, Lp: 3, Rf: 6, Lf: 28, Re: 50, Le: 53, flip: 56, free: 57, strain: 58, Sp: 59, N: 62 };
 export const SCALARS = ['flip', 'free', 'strain'];
 export const FN = 22;                                    // 4 fingers x [mcp, pip, dip, spread], thumb x 5, cup
@@ -115,7 +124,7 @@ export function trackAt(K, c, t) {
   const h = b.t - a.t, u = (t - a.t) / h, u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * a.x[c] + (u3 - 2 * u2 + u) * h * a.m[c] + (3 * u2 - 2 * u3) * b.x[c] + (u3 - u2) * h * b.m[c];
 }
-function bakeRot(keys) {
+export function bakeRot(keys) {
   const n = keys.length, w = [];
   const span = (i) => deltaQ(keys[i].q, keys[i + 1].q, V()).divideScalar(Math.max(1e-6, keys[i + 1].t - keys[i].t)).toArray();
   for (let i = 0; i < n; i++) {
@@ -153,7 +162,7 @@ export function bakeClip(def, { resolve, guard, poles, outer }) {
     const Rr = bakeRot(keys.map((k) => ({ t: k.t, q: attitude(k, side, outer), k: k.kq ?? k.k })));
     const T = { P, Q: Rr };
     if (side !== 'S') {
-      const fk = keys.filter((k) => k.f !== undefined);
+      const fk = side === 'R' && def.F ? def.F : keys.filter((k) => k.f !== undefined);
       T.F = bakeTrack((fk.length ? fk : [{ t: 0, f: guard[side].f }]).map((k) => ({ t: k.t, x: [...resolve(k.f, side)], k: k.kf ?? 1 })));
       const ek = keys.filter((k) => k.e);
       T.E = bakeTrack((ek.length ? ek : [{ t: 0, e: poles[side] }]).map((k) => ({ t: k.t, x: [...k.e], k: 1 })));
@@ -171,10 +180,10 @@ export function sampleClip(c, t, out) {
   for (let k = 0; k < 3; k++) {
     x[CH.Rp + k] = trackAt(R.P, k, t); x[CH.Lp + k] = trackAt(L.P, k, t);
     x[CH.Re + k] = trackAt(R.E, k, t); x[CH.Le + k] = trackAt(L.E, k, t);
-    x[CH.Sp + k] = S ? trackAt(S.P, k, t) : x[CH.Rp + k];
+    x[CH.Sp + k] = S ? trackAt(S.P, k, t) : 0;
   }
   rotAt(R.Q, t, out.qR); rotAt(L.Q, t, out.qL);
-  if (S) rotAt(S.Q, t, out.qS); else out.qS.copy(out.qR);
+  if (S) rotAt(S.Q, t, out.qS); else out.qS.identity();
   for (let k = 0; k < FN; k++) {
     const d = FINGER_OF[k] * c.lag;
     x[CH.Rf + k] = trackAt(R.F, k, t - d); x[CH.Lf + k] = trackAt(L.F, k, t - d * 1.4);
