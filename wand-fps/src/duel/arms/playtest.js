@@ -2,7 +2,7 @@
 // sleeve may enter the sight or cover the picture).
 import * as THREE from 'three';
 import { measureGrip } from './hands.js';
-import { BLADE, BOW } from './rapier.js';
+import { BLADE, BOW, SOLID } from './rapier.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const V = () => new THREE.Vector3();
@@ -18,16 +18,21 @@ function* skin(mesh, out = V()) {
     yield out.applyMatrix4(mesh.matrixWorld);
   }
 }
+/** How deep (m) a point lies in a turned solid: rows { z, r, ry } from the tip side back. */
+function inside(rows, p) {
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = rows[i], b = rows[i + 1]; if (p.z > a.z || p.z < b.z || a.z === b.z) continue;
+    const t = (a.z - p.z) / (a.z - b.z), rx = a.r + (b.r - a.r) * t, k = (a.ry ?? 1) + ((b.ry ?? 1) - (a.ry ?? 1)) * t;
+    return (1 - Math.hypot(p.x / rx, p.y / (rx * k))) * rx * k;
+  }
+  return 0;
+}
 /** Deepest reach (mm) of the hand into the solid parts of the hilt behind and beside the handle. */
 function hiltPenetration(A) {
   const inv = A.rapier.group.matrixWorld.clone().invert(), bow = BOW.getSpacedPoints(80), d = { pommel: 0, guard: 0, bow: 0 };
-  // radius of the pommel and of the guard block along the handle (m)
-  const pommel = (z) => (z > 0.053 && z < 0.099 ? (z < 0.066 ? 0.0096 : z < 0.0815 ? 0.0118 : 0.0118 - (z - 0.0815) * 0.62) : 0);
-  const guard = (z) => (z < -0.0735 && z > -0.112 ? 0.0112 : 0);
   for (const p of skin(A.hands.right.mesh)) {
     p.applyMatrix4(inv);
-    const r = Math.hypot(p.x, p.y);
-    d.pommel = Math.max(d.pommel, pommel(p.z) - r); d.guard = Math.max(d.guard, guard(p.z) - r);
+    d.pommel = Math.max(d.pommel, inside(SOLID.collar, p), inside(SOLID.pommel, p)); d.guard = Math.max(d.guard, inside(SOLID.guard, p));
     for (const b of bow) { const q = p.distanceTo(b); if (q < 0.0026) d.bow = Math.max(d.bow, 0.0026 - q); }
   }
   for (const k in d) d[k] = +(d[k] * 1000).toFixed(2);
@@ -58,6 +63,8 @@ export default [
         out.push(ok(`${label}: 폼멜·가드·너클 보와 겹침 1.5 mm 이하`, Math.max(h.pommel, h.guard, h.bow) <= 1.5, JSON.stringify(h)));
       }
       pose.R.flip = keep; pose.R.fingers = fingers;
+      let tris = 0, calls = 0; A.rig.traverse((o) => { if (o.isMesh) { calls++; tris += (o.geometry.index || o.geometry.attributes.position).count / 3; } });
+      out.push(ok('검과 두 팔: 삼각형 90,000 이하, 드로 콜 12 이하', tris <= 90000 && calls <= 12, `${tris}, ${calls}`));
       return out;
     },
   },

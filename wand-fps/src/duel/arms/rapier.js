@@ -112,6 +112,13 @@ function bud(F, p, along, { bone = 0, k = 1 } = {}) {
   F.add(g, 'gold', bone, basisYZ(p, along, V(0.03, 0.02, 1)));
 }
 
+/** Turned solids before and behind the handle: rows { z, r, ry } (ry = height / width). Drawn by the hilt, measured by the playtest. */
+export const SOLID = {
+  collar: [{ z: 0.0665, r: 0.0074 }, { z: 0.063, r: 0.0088 }, { z: 0.0605, r: 0.0102 }, { z: 0.058, r: 0.0088 }, { z: 0.0555, r: 0.0104 }, { z: 0.0525, r: 0.0102 }],
+  pommel: [{ z: 0.0935, r: 0.0046 }, { z: 0.0895, r: 0.0088 }, { z: 0.0815, r: 0.0122 }, { z: 0.073, r: 0.0112 }, { z: 0.066, r: 0.0072 }],
+  guard: [{ z: -0.063, r: 0.0098 }, { z: -0.0645, r: 0.0112 }, { z: -0.0665, r: 0.0115 }, { z: -0.0685, r: 0.0102 }, { z: -0.0705, r: 0.0098 }, { z: -0.0735, r: 0.0114, ry: 0.93 }, { z: -0.0785, r: 0.0136, ry: 0.86 },
+    { z: -0.0845, r: 0.0146, ry: 0.8 }, { z: -0.0905, r: 0.014, ry: 0.76 }, { z: -0.096, r: 0.0126, ry: 0.68 }, { z: -0.1015, r: 0.0128, ry: 0.56 }, { z: -0.1075, r: 0.0131, ry: 0.42 }, { z: -0.1115, r: 0.0126, ry: 0.36 }, { z: -0.1118, r: 0.0002 }],
+};
 /** Knuckle bow: out of the guard, around the fingers (they reach 49 mm), back into the pommel. */
 export const BOW = new THREE.CatmullRomCurve3([[-0.006, -0.002, -0.086], [-0.029, -0.004, -0.0885], [-0.052, -0.007, -0.078], [-0.0640, -0.009, -0.052], [-0.0660, -0.009, -0.018], [-0.0590, -0.007, 0.018], [-0.043, -0.004, 0.046], [-0.022, -0.001, 0.0615], [-0.0055, 0, 0.065]].map((p) => V(...p)), false, 'centripetal');
 
@@ -124,8 +131,8 @@ function hiltParts(F) {
   for (const o of [-0.0004, 0.0004]) F.add(sweep(wire(o), turns * 11, 0.00042, { radial: 4, caps: false, ref: V(0, 0, 1), cav: (t, a) => 0.6 + 0.4 * Math.abs(Math.cos(a)) }), 'wire');
 
   // ---- pommel: cut drop held by four gold leaves, a small gem in its foot
-  F.add(lathe([{ z: 0.0665, r: 0.0074 }, { z: 0.063, r: 0.0088 }, { z: 0.0605, r: 0.0102 }, { z: 0.058, r: 0.0088 }, { z: 0.0555, r: 0.0104 }, { z: 0.0525, r: 0.0102 }], { radial: 24, uTile: 0.05, vTile: 0.05 }), 'silver');
-  F.add(facet(lathe([{ z: 0.0935, r: 0.0046 }, { z: 0.0895, r: 0.0088 }, { z: 0.0815, r: 0.0122 }, { z: 0.073, r: 0.0112 }, { z: 0.066, r: 0.0072 }], { radial: 8, uTile: 0.05, vTile: 0.05 })), 'silver');
+  F.add(lathe(SOLID.collar, { radial: 24, uTile: 0.05, vTile: 0.05 }), 'silver');
+  F.add(facet(lathe(SOLID.pommel, { radial: 8, uTile: 0.05, vTile: 0.05 })), 'silver');
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (PI / 2), o = V(Math.cos(a), Math.sin(a), 0);
     F.add(leaf(0.0205, 0.0044, { curl: 0.0016, thick: 0.0007, wrap: 0.3 }), 'gold', 0, basisYZ(V(0, 0, 0.0655).addScaledVector(o, 0.0088), V(0, 0, 1).addScaledVector(o, 0.17), o));
@@ -134,8 +141,7 @@ function hiltParts(F) {
   F.add(gem, 'gem', 0, mat([0, 0, 0.0945]));
 
   // ---- guard block: collar, waist, the lozenge boss the blade rises from
-  F.add(lathe([{ z: -0.063, r: 0.0098 }, { z: -0.0645, r: 0.0112 }, { z: -0.0665, r: 0.0115 }, { z: -0.0685, r: 0.0102 }, { z: -0.0705, r: 0.0098 }, { z: -0.0735, r: 0.0114, ry: 0.93 }, { z: -0.0785, r: 0.0136, ry: 0.86 },
-    { z: -0.0845, r: 0.0146, ry: 0.8 }, { z: -0.0905, r: 0.014, ry: 0.76 }, { z: -0.096, r: 0.0126, ry: 0.68 }, { z: -0.1015, r: 0.0128, ry: 0.56 }, { z: -0.1075, r: 0.0131, ry: 0.42 }, { z: -0.1115, r: 0.0126, ry: 0.36 }, { z: -0.1118, r: 0.0002 }], { radial: 32, uTile: 0.05, vTile: 0.05 }), 'silver');
+  F.add(lathe(SOLID.guard, { radial: 32, uTile: 0.05, vTile: 0.05 }), 'silver');
   // two gold beads round the collar, gold chape leaves up both flats of the blade
   for (const [z, r] of [[-0.0697, 0.0102], [-0.0632, 0.0103]]) F.add(sweep(circle(r, 0, TAU, [0, 0, z]), 40, 0.0011, { radial: 7, closed: true }), 'gold');
   for (const s of [1, -1]) {
@@ -232,7 +238,7 @@ function metalMaterial(env, detail, runeMap) {
   m.name = 'duel_rapier';
   const U = {
     uRuneMap: { value: runeMap }, uLit: { value: 0 }, uPower: { value: 1 }, uColor: { value: new THREE.Color(0.75, 0.88, 1) },
-    uFloor: { value: 0.022 }, uSheen: { value: 0.16 }, uEmber: { value: 0.085 },
+    uFloor: { value: 0.075 }, uSheen: { value: 0.3 }, uEmber: { value: 0.085 },
   };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
@@ -247,9 +253,11 @@ function metalMaterial(env, detail, runeMap) {
         float runeCell = 0.0, runeD = 9.0;
         if ( vRune.x < 50.0 ) runeD = runeDist( vRune, runeCell );
         float runeCut = 1.0 - smoothstep( -0.10, 0.14, runeD );
-        diffuseColor.rgb *= 1.0 - 0.78 * runeCut;`)
+        // the fuller is blackened, the runes are bright silver laid into it: signs read lit or unlit
+        float channel = vRune.x < 50.0 ? 1.0 : 0.0;
+        diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.20, 0.215, 0.25 ), vec3( 1.0 ), runeCut ), channel );`)
       .replace('#include <roughnessmap_fragment>', `vec4 wear = texture2D( roughnessMap, vRoughnessMapUv );
-        float roughnessFactor = clamp( vMat.x * ( 0.82 + 0.5 * wear.g ) + 0.28 * ( 1.0 - cavity ) * vMat.y + 0.3 * runeCut, 0.05, 1.0 );`)
+        float roughnessFactor = clamp( vMat.x * ( 0.82 + 0.5 * wear.g ) + 0.28 * ( 1.0 - cavity ) * vMat.y + 0.16 * channel, 0.05, 1.0 );`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if ( runeD < 0.6 ) {                                        // walls of the engraving
@@ -268,14 +276,16 @@ function metalMaterial(env, detail, runeMap) {
           float ndv = clamp( abs( dot( normal, V0 ) ), 0.0, 1.0 );
           float steel = vMat.y * cavity;
           // never black in the dark nave: a cool sheen toward the outline and a trace of the hall's light on the metal
-          totalEmissiveRadiance += diffuseColor.rgb * steel * ( uFloor * ( 0.55 + 0.45 * normal.y ) + uSheen * pow( 1.0 - ndv, 3.2 ) * vec3( 0.62, 0.78, 1.0 ) );
+          totalEmissiveRadiance += diffuseColor.rgb * steel * ( uFloor * ( 0.72 + 0.28 * normal.y ) + uSheen * pow( 1.0 - ndv, 3.2 ) * vec3( 0.62, 0.78, 1.0 ) );
           float on = clamp( uLit * ${RUNES.toFixed(1)} - runeCell, 0.0, 1.0 );
           float lead = on * ( 1.0 - on ) * 4.0;                      // the rune being written flares
           if ( vRune.x < 50.0 && runeCell >= 0.0 && runeCell < ${RUNES.toFixed(1)} ) {
             float core = 1.0 - smoothstep( -0.16, 0.06, runeD );
-            float halo = exp( - max( runeD, 0.0 ) * 1.5 );
-            vec3 hot = mix( uColor, vec3( 1.0 ), 0.35 * on );
-            totalEmissiveRadiance += uPower * ( uColor * uEmber * ( core + 0.12 * halo ) + on * ( 1.0 + 0.9 * lead ) * ( hot * 3.4 * core + uColor * 0.34 * halo ) );
+            float along = vRune.y - runeCell * ${RUNE_PITCH.toFixed(1)};
+            float cell = smoothstep( 0.0, 1.6, along ) * smoothstep( 0.0, 1.6, abs( along - 20.0 ) ) * smoothstep( 0.0, 1.4, 29.0 - along );
+            float halo = mix( 0.3, exp( - max( runeD, 0.0 ) * 0.9 ), cell );      // the channel itself glows, brighter round the strokes
+            vec3 hot = mix( uColor, vec3( 1.0 ), 0.12 * on );
+            totalEmissiveRadiance += uPower * ( uColor * uEmber * ( core + 0.05 * halo ) + on * ( 1.0 + 0.9 * lead ) * ( hot * 3.6 * core + uColor * 0.85 * halo ) );
           }
           totalEmissiveRadiance += vMat.w * uColor * uPower * ( 0.10 + 0.55 * uLit ) * ( 0.35 + 0.65 * pow( ndv, 2.0 ) );
         }`);
