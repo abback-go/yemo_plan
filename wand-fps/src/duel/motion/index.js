@@ -1,5 +1,5 @@
 // OWNER: duel/motion (stub by core, to be replaced). Turns duel.act into a viewmodel pose and
-// camera recoil: keyed clips (arcs by slerp), offsets carried across every change of action so
+// camera recoil: keyed clips (monotone cubic through the keys), offsets carried across every change of action so
 // nothing pops, a little sway and stride. Reads duel.act, ctx.player; writes only its own pose,
 // player.viewPunch and player.fovScale.
 import * as THREE from 'three';
@@ -79,8 +79,26 @@ const L_KEYS = {
 };
 L_KEYS.parry_hit = L_KEYS.parry;
 
-const bakeR = (list) => list.map(([t, p, tip, edge]) => ({ t, p: V(...p), q: swordQuat(tip, edge) }));
-const bakeL = (list) => list.map(([t, p, f, b, name]) => ({ t, p: V(...p), q: handQuat(f, b), name }));
+/**
+ * Clips run through their keys without stopping: nine numbers per key (position and two unit
+ * directions), monotone cubic in time (Fritsch-Carlson: speed is continuous, nothing overshoots
+ * a held key). The first key is already moving, the last one arrives at rest.
+ */
+const unit = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+function bake(list, quat) {
+  const K = list.map(([t, p, a, b, name]) => ({ t, x: [...p, ...unit(a), ...unit(b)], m: new Array(9).fill(0), name }));
+  for (let c = 0; c < 9; c++) {
+    const d = (i) => (K[i + 1].x[c] - K[i].x[c]) / (K[i + 1].t - K[i].t);
+    for (let i = 0; i < K.length - 1; i++) {
+      if (i === 0) { K[0].m[c] = d(0); continue; }
+      const a = d(i - 1), b = d(i);
+      if (a * b > 0) { const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; K[i].m[c] = (w0 + w1) / (w0 / a + w1 / b); }
+    }
+  }
+  return { keys: K, quat };
+}
+const bakeR = (list) => bake(list, swordQuat), bakeL = (list) => bake(list, handQuat);
+const _n = new Array(9);
 
 export function createMotion(ctx, duel) {
   const { arms, act } = duel;
@@ -106,14 +124,18 @@ export function createMotion(ctx, duel) {
 
   function spring(s, k, z, dt, target = 0) { const n = 3, h = dt / n; for (let i = 0; i < n; i++) { s.v += (k * (target - s.x) - 2 * z * Math.sqrt(k) * s.v) * h; s.x += s.v * h; } return s.x; }
 
-  function sample(keys, t, out) {
+  function sample(clip, t, out) {
+    const K = clip.keys;
     let i = 0;
-    while (i < keys.length - 1 && t >= keys[i + 1].t) i++;
-    const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
-    const u = b === a ? 0 : smooth((t - a.t) / Math.max(1e-6, b.t - a.t));
-    out.p.lerpVectors(a.p, b.p, u);
-    out.q.slerpQuaternions(a.q, b.q, u);
-    return { a, b, u };
+    while (i < K.length - 1 && t >= K[i + 1].t) i++;
+    const a = K[i], b = K[Math.min(i + 1, K.length - 1)], h = b.t - a.t;
+    const u = h > 0 ? clamp((t - a.t) / h, 0, 1) : 0, u2 = u * u, u3 = u2 * u;
+    for (let c = 0; c < 9; c++) {
+      _n[c] = (2 * u3 - 3 * u2 + 1) * a.x[c] + (u3 - 2 * u2 + u) * h * a.m[c] + (3 * u2 - 2 * u3) * b.x[c] + (u3 - u2) * h * b.m[c];
+    }
+    out.p.set(_n[0], _n[1], _n[2]);
+    clip.quat([_n[3], _n[4], _n[5]], [_n[6], _n[7], _n[8]], out.q);
+    return { a, b, u: smooth(u) };
   }
   /** One turn of the wrist: the tip draws a circle around the resting line. */
   function flourish(t, dur) {
