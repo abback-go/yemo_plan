@@ -15,6 +15,7 @@
 import { SOUNDS, CATEGORY_ORDER } from './sounds/index.js';
 import { bakeChannels, bakePreview, BakeCache } from './bake.js';
 import { AudioEngine } from './engine.js';
+import { irBufferFor } from './dsp.js';
 import { Music } from './music.js';
 import { Director } from './director.js';
 
@@ -26,6 +27,11 @@ const PREBAKE = [
   ['fs_stone_walk', 'fs_stone_sprint', 'fs_stone_crouch', 'mv_jump', 'mv_land_soft', 'mv_land_hard', 'mv_slide', 'mv_mantle', 'imp_stone', 'imp_flesh', 'imp_ethereal'],
   ['amb_wind', 'amb_torch', 'mus_bed'],
   null, // everything else, catalogue order
+];
+// duel boots: the duel's own sounds first, then what its hall and legs need; wands and other enemies are never heard there
+const PREBAKE_DUEL = [
+  Object.keys(SOUNDS).filter((n) => n.startsWith('duel_')),
+  ['fs_stone_walk', 'fs_stone_sprint', 'mus_combat', 'mus_bed', 'mv_jump', 'mv_land_soft', 'mv_land_hard', 'mv_slide', 'pl_heartbeat', 'pl_death', 'mus_fail', 'amb_library', 'amb_torch'],
 ];
 
 export default function createAudio(ctx) {
@@ -41,13 +47,20 @@ export default function createAudio(ctx) {
   // ---------------------------------------------------------------- engine
   const canRun = () => live && !!ctx.flags.audio && !disposed;
 
+  /** The seeded choice, or any variation that is ready: a cue is never late because its third take still bakes. */
+  function bakedVariation(name, def) {
+    const v = director.pickVariation(name, def);
+    if (!cache.has(name, v)) for (let k = 0; k < (def.vars || 1); k++) if (cache.has(name, k)) return k;
+    return v;
+  }
+
   /** Create (first time) and resume the realtime context. Call from a user gesture. */
   function unlock() {
     if (!canRun()) return false;
     gestureSeen = true;
     if (!engine) {
       try {
-        engine = new AudioEngine(SOUNDS, cache, { pickVariation: (n, d) => director.pickVariation(n, d), occluded, warn });
+        engine = new AudioEngine(SOUNDS, cache, { pickVariation: bakedVariation, occluded, warn });
         music = new Music(engine);
         music.setMood(director.mood);
         director.onEngineStart();
@@ -76,15 +89,17 @@ export default function createAudio(ctx) {
     try { return !ph.lineOfSight(_a, _b); } catch (e) { return false; }
   }
 
+  director.occluded = occluded;
+
   function startPrebake() {
     if (!cache || !ctx.flags.audio) return;
     // pass 1: one variation of everything (priority groups first); pass 2: the rest
     const seen = new Set();
     let prio = -1;
-    for (const group of PREBAKE) {
+    for (const group of ctx.duelBoot ? PREBAKE_DUEL : PREBAKE) {
       const names = (group || listSounds()).filter((n) => !seen.has(n) && SOUNDS[n] && (ctx.duelBoot || !n.startsWith('duel_')));
       names.forEach((n) => seen.add(n));
-      for (const n of names) cache.bake(n, 0, prio).catch(() => {});
+      for (const n of names) for (let v = 0; v < (SOUNDS[n].early || 1); v++) cache.bake(n, v, prio).catch(() => {});
       prio--;
     }
     for (const n of seen) for (let v = 1; v < (SOUNDS[n].vars || 1); v++) cache.bake(n, v, prio).catch(() => {});
@@ -132,6 +147,8 @@ export default function createAudio(ctx) {
     get mood() { return director.mood; },
     get zone() { return director.zone ? director.zone.id : null; },
     get reverb() { return director.reverb; },
+    /** Is this variation rendered already? (play mode only) */
+    baked(name, v = 0) { return !!cache && cache.has(name, v); },
     /** true once the realtime context is running (play mode only). */
     get ready() { return !!(engine && engine.running); },
     get context() { return engine ? engine.ac : null; },
@@ -152,10 +169,12 @@ export default function createAudio(ctx) {
     },
 
     start() {
-      if (live) ctx.events.once(ctx.EV.GAME_READY, () => setTimeout(startPrebake, 50));
+      if (live && ctx.duelBoot) { startPrebake(); irBufferFor('hall', OFFLINE_RATE); }        // behind the loading screen
+      else if (live) ctx.events.once(ctx.EV.GAME_READY, () => setTimeout(startPrebake, 50));
     },
     update() { director.update(); },
     preRender() {
+      if (director.tape) { updateListener(); director.tape.frame(listener); }
       if (!engine) return;
       if (!ctx.flags.audio) { if (engine.running) engine.suspend(); return; }
       if (!engine.running) {
