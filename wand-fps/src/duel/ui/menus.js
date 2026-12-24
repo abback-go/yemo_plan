@@ -68,13 +68,13 @@ export function createMenus(U, S) {
     /** The picture quality belongs to the arena: its tiers, its labels, its own memory. */
     function quality(row) {
       const Q = duel.arena.quality, seg = el('div', 'wd-seg', row), info = el('span', 'wd-opt-v wd-q', row, '');
-      const cells = Q.tiers.map((t) => { const n = el('span', '', seg, Q.labels[t]); press(n, () => Q.set(t)); return [t, n]; });
+      const cells = Q.tiers.map((t) => { const n = el('span', '', seg, TEXT.tiers[t] || Q.labels[t]); press(n, () => Q.set(t)); return [t, n]; });
       const go = (d) => { const i = Q.tiers.indexOf(Q.setting) + d; if (i >= 0 && i < Q.tiers.length) Q.set(Q.tiers[i]); };
       add(row, { left: () => go(-1), right: () => go(1) });
       draw.push(() => {
         for (const [t, n] of cells) n.classList.toggle('on', t === Q.setting);
         const s = Q.stats, fps = ctx.mode === 'play' && s.fps > 0 ? Math.round(s.fps) : 0;
-        txt(info, Q.setting === 'auto' ? TEXT.auto(Q.labels[s.tier], Math.round(s.scale * 100), fps) : '');
+        txt(info, Q.setting === 'auto' ? TEXT.auto(TEXT.tiers[s.tier] || Q.labels[s.tier], Math.round(s.scale * 100), fps) : '');
       });
     }
     add(back, { enter: defaults });

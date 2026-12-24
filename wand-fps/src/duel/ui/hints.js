@@ -71,10 +71,11 @@ export function createHints(U, A) {
     show, done,
     draw(dt) {
       if (duel.act.id === 'lance_aim') { aimT += dt; if (aimT > 0.3 && duel.act.charge < 0.3 && !cur) show('charge'); if (cur && cur.id === 'charge' && duel.act.charge > 0.3) until = Math.min(until, U.now + 0.1); }
+      else { aimT = 0; if (cur && cur.id === 'charge') until = Math.min(until, U.now); }        // the sight is down: nothing to charge
       const playing = (duel.state === 'ready' || duel.state === 'fight') && ctx.player.alive;
       if (cur && (U.now > until + FADE || !playing)) { if (!RULES[cur.id].now) rest = U.now + REST; cur = null; }
       if (!cur && playing && !U.cardUp()) { const id = quiet(); if (id) show(id); }
-      if (!cur) { fade(box, 0); return; }
+      if (!cur || U.blind) { fade(box, 0); return; }
       const a = smooth(0, FADE, U.now - t0) * (1 - smooth(until, until + FADE, U.now));
       fade(box, a);
       css(box, 'transform', `translateY(${(5 * (1 - smooth(0, FADE, U.now - t0))).toFixed(2)}px)`);

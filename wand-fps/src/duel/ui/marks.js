@@ -152,8 +152,8 @@ export function createMarks(U, A) {
   const wounds = [];
   for (let i = 0; i < 4; i++) {
     const g = svg('g', { style: 'display:none' }, pic);
-    svg('path', { d: bow(252, 27, 30), fill: '#b0140a', opacity: 0.42 }, g);
-    svg('path', { d: bow(252, 24, 11), fill: '#ff3a20', opacity: 0.95 }, g);
+    svg('path', { d: bow(252, 27, 20), fill: '#b0140a', opacity: 0.42 }, g);
+    svg('path', { d: bow(252, 24, 9), fill: '#ff3a20', opacity: 0.95 }, g);
     svg('path', { d: bow(252, 17, 3), fill: '#ffd0bd' }, g);
     wounds.push({ g, on: false, t0: -9, k: 1, src: new THREE.Vector3(), of: null });
   }

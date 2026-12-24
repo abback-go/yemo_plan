@@ -49,17 +49,21 @@ function* states(ctx) {
   // ---------------------------------------------------------------- opening: the card never holds the keys
   d.start();
   yield* wait(10);
-  R.s.tap('d_attack');
+  R.s.tap('d_parry');
   yield; yield;
-  check('제목 카드가 떠 있는 동안에도 누른 즉시 벤다', d.act.id === 'slash1' && st().card, `${d.act.id}, 카드 ${st().card}`);
+  check('제목 카드가 떠 있는 동안에도 누른 즉시 움직인다', d.act.id === 'parry' && st().card, `${d.act.id}, 카드 ${st().card}`);
   const cardT = yield* until(() => !st().card, 600);
   check('제목 카드는 2~3초 안에 물러난다', cardT > 0 && (cardT + 12) / HZ >= 1.5 && (cardT + 12) / HZ <= 3, `${((cardT + 12) / HZ).toFixed(2)}초`);
-  yield* until(() => st().foe.shown, 240); yield* wait(30);
+  yield* wait(60);
   const old = ['.wh-mm', '.wh-wpn', '.wh-cmp', '.wh-xh', '.wh-hm', '.wh-dmg', '.wh-obj', '.wh-feed', '.wh-warn'].filter(shown);
   check('옛 HUD는 하나도 보이지 않는다', old.length === 0, old.join(' ') || '없음');
   check('결투 HUD가 보인다(이름, 체력, 체간, 내 체력)', shown('.wd-foe-n') && shown('.wd-fb') && shown('.wd-poise') && shown('.wd-hp-b'), '');
   d.stop();
   check('결투가 끝나면 결투 HUD도 사라진다', !shown('.wd-root'), '');
+  d.start(); yield* wait(40); R.s.tap('d_attack');
+  const early = yield* until(() => !st().card, 200);
+  check('첫 타격이 들어가면 카드는 바로 비켜 준다', early > 0 && early / HZ < 1.2 && st().run.hits > 0, `누른 뒤 ${(early / HZ).toFixed(2)}초`);
+  d.stop();
 
   // ---------------------------------------------------------------- dot and sight
   sandbag(2.6);
@@ -138,6 +142,9 @@ function* states(ctx) {
   check('첫 예고에 쳐내기 [F]를 알리고, 해내면 사라져 다시 나오지 않는다', h1 === 'parry' && h2 !== 'parry' && st().hint.id !== 'parry', `${h1} → ${h2} → ${st().hint.id}`);
   tell('end'); tell('tell', 'beam'); yield* wait(6);
   check('광선의 첫 예고에는 순보를 알린다', st().hint.id === 'beam', st().hint.id);
+  tell('end', 'beam'); sandbag(5); R.hold.d_aim = true; yield* wait(60);
+  const c1 = st().hint.id; R.hold.d_aim = false; yield* wait(12);
+  check('조준하고 가만히 있으면 충전을 알리고, 조준을 풀면 바로 거둔다', c1 === 'charge' && st().hint.id !== 'charge', `${c1} → ${st().hint.id}`);
 
   // ---------------------------------------------------------------- record panel
   sandbag(2.6); yield* wait(20);
@@ -209,9 +216,9 @@ function* optionsApply(ctx) {
   O.reset(); const K = d.ui.key; K('ArrowDown'); K('ArrowDown'); K('ArrowDown'); K('ArrowLeft'); K('ArrowLeft');
   check('키보드로도 고르고 바꾼다', O.get('shake') === 90, O.get('shake'));
   const Q = d.arena.quality, was = Q.setting, seg = [...document.querySelectorAll('.wd-seg span')];
-  down(seg.find((n) => n.textContent === Q.labels.low)); yield; yield;
+  down(seg[Q.tiers.indexOf('low')]); yield; yield;
   const low = Q.setting; Q.set(was);
-  check('화질: 단계와 이름은 arena의 것을 그대로 쓴다', seg.length === Q.tiers.length && low === 'low' && Q.setting === was, `${seg.map((n) => n.textContent).join(' ')} / ${low}`);
+  check('화질: 자동, 높음, 중간, 낮음이 arena의 단계를 바꾼다', seg.map((n) => n.textContent).join(' ') === '자동 높음 중간 낮음' && low === 'low' && Q.setting === was, `${seg.map((n) => n.textContent).join(' ')} / ${low}`);
   down(document.querySelector('.wd-reset')); yield;
   check('기본값으로', O.untouched, JSON.stringify(O.values));
   Q.set(was); ctx.hud.menu(null); ctx.flags.menus = false;

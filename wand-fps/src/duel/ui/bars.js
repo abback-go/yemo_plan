@@ -65,6 +65,7 @@ export function createFoeBar(U, A) {
       const age = U.now - st.t0;
       if (!st.card || age >= CARD.hold) return;
       if (age < CARD.in) { st.card = false; st.t0 = U.now; } else st.t0 = U.now - CARD.hold;
+      U.cardGone();
     },
     stagger(seconds) { st.stagger = { t0: U.now, dur: Math.max(0.3, seconds) }; for (const t of tiles) t.t0 = U.now; },
     draw(dt) {
@@ -173,6 +174,8 @@ export function createPlayerBar(U, A) {
   return {
     reset(withCard) { Object.assign(st, { t0: U.now, card: withCard, hurtT: -9, f: 1 }); L.set(1); dash.reset(); tether.reset(); },
     hurt() { st.hurtT = U.now; },
+    /** The card gave way early: do not wait for its time. */
+    arrive() { if (st.card) st.t0 = Math.min(st.t0, U.now - 0.9); },
     deny(action) { if (action === 'dash') dash.deny(); else if (action === 'tether') tether.deny(); },
     draw(dt) {
       const P = ctx.player, f = clamp(P.health / (P.maxHealth || 100), 0, 1), age = U.now - st.t0;
@@ -183,6 +186,7 @@ export function createPlayerBar(U, A) {
       css(fill, 'width', `${r2(f * 100)}%`);
       css(ghost, 'width', `${r2(g * 100)}%`);
       css(fill, 'background', f <= 0.3 ? 'linear-gradient(90deg, #c4361f, #ff8258)' : P.regenerating ? 'linear-gradient(90deg, #c3d3ee, #f4f7ff)' : 'linear-gradient(90deg, #cfc6b0, #f8f3e6)');
+      css(ghost, 'background', low > 0.5 ? '#ffe9d6' : '#ff8a66');
       css(flame, 'color', low > 0.5 ? '#ff7a50' : '#efe7d3');
       css(flame, 'opacity', String(r2(low > 0.5 ? 0.72 + 0.28 * Math.cos(U.now * 5.2) : 0.9)));
       css(row, 'transform', `translateX(${r2(hurt > 0 ? 3.5 * Math.sin((U.now - st.hurtT) * 62) * hurt * hurt : 0)}px)`);

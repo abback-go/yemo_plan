@@ -8,10 +8,11 @@ export const TEXT = {
   resume: '계속하기', again: '처음부터 다시 겨루기', title: '타이틀로',
   controls: '조작', options: '설정', defaults: '기본값으로',
   lockFailed: '마우스를 아직 잡지 못했습니다. 잠시 뒤 다시 클릭하세요.',
-  unlocked: '화면을 클릭하면 마우스로 시점을 돌립니다',
+  unlocked: '화면을 눌러 마우스로 시점 돌리기',
   won: '석상이 무너졌다', wonKicker: '결투 기록', wonSub: '대도서관에 다시 고요가 내린다',
   retry: '다시 하기', lost: '쓰러졌다', lostSub: (left) => `석상에게 남은 체력 ${left}%`, lostRetry: '다시 도전',
   stats: ['걸린 시간', '적중', '정확한 쳐내기', '최장 연격', '받은 피해'],
+  tiers: { auto: '자동', high: '높음', medium: '중간', low: '낮음' },
   auto: (tier, scale, fps) => `지금 ${tier} · 해상도 ${scale}%${fps ? ` · 초당 ${fps}장` : ''}`,
 };
 

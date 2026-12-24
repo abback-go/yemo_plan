@@ -115,7 +115,7 @@ export default function createHud(ctx) {
   const bottom = createBottom(S, A);
   const overlay = createOverlay(S, A);
   const duelUi = ctx.duelBoot && ctx.duel.ui && ctx.duel.ui.attach ? ctx.duel.ui : null;   // a duel boot: src/duel/ui draws its own HUD and layers
-  if (duelUi) duelUi.attach(S);
+  if (duelUi) { S.lock = lock; duelUi.attach(S); }
   const menus = createMenus(S);
 
   // ------------------------------------------------------------------ menus
@@ -164,7 +164,7 @@ export default function createHud(ctx) {
       else if (action === 'restart' || action === 'checkpoint' || action === 'continue') {
         if (S.menu === null || S.menu === 'title') return;
         setMenu(null); setPaused(false);
-        if (!ctx.input.locked) lock();
+        if (!ctx.input.locked) { S.resumed = true; lock(); }
         ctx.duel.restart(duelUi ? duelUi.again() : undefined);
         return;
       } else if (action === 'title') {

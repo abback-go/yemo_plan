@@ -15,7 +15,7 @@
 //   duel.ui.showResults()  open the record panel now (it opens by itself only when flags.menus is on)
 //   duel.ui.hud            false hides the duel's HUD (menus stay)
 //   duel.ui.options        see options.js      duel.ui.state()   snapshot for playtests
-import { el, css } from '../../hud/dom.js';
+import { el, css, fade, keycap } from '../../hud/dom.js';
 import { DEV } from '../events.js';
 import { EXTRA } from '../combat/index.js';
 import { CSS } from './style.js';
@@ -24,22 +24,27 @@ import { createFoeBar, createPlayerBar } from './bars.js';
 import { createHints } from './hints.js';
 import { createOptions } from './options.js';
 import { createMenus } from './menus.js';
+import { TEXT } from './text.js';
 
 const COMBO_GAP = 2;                // s without a hit after which a string of hits is over
 const FALL = 0.3;                   // s from the last blow taken to the retry screen
 const AGAIN = 0.8;                  // s until the foe acts in every fight after the first
 const NOTHING = Object.freeze({});  // key map while the record or the fall is on the screen
+const LEGS = new Set(['forward', 'back', 'left', 'right']);
 
 export function createUi(ctx, duel) {
   const U = { ctx, duel, S: null, root: null, now: 0, last: null, options: null };
   let marks = null, foe = null, me = null, hints = null, menus = null, style = null;
   let fresh = true;                 // the next fight opens with the title card
   let run = null, held = null, wonAt = -1;
+  let free = null, freeT = 0, caught = false;       // line for a mouse that is not caught; it has been caught before
+  const fingers = new Set();        // keys that are down (play mode)
 
   const alive = () => (duel.foe.enemy && duel.foe.enemy.alive ? duel.foe.enemy : null);
   U.foeDistance = () => { const e = alive(); return e ? Math.hypot(e.position.x - ctx.player.position.x, e.position.z - ctx.player.position.z) : Infinity; };
   U.near = (m) => U.foeDistance() <= m;
   U.cardUp = () => foe.cardUp;
+  U.cardGone = () => me.arrive();
   U.record = () => ({ time: duel.fightT, hits: run.hits, perfect: run.perfect, combo: run.best, taken: Math.round(run.taken) });
   const freshRun = () => ({ hits: 0, perfect: 0, combo: 0, best: 0, taken: 0, lastHit: -9 });
   run = freshRun();
@@ -63,9 +68,16 @@ export function createUi(ctx, duel) {
     const I = ctx.input;
     if (yes && I.bindings !== NOTHING) { held = I.bindings; duel.input.flush(); I.bindings = NOTHING; } else if (!yes && held) { if (I.bindings === NOTHING) I.bindings = held; held = null; }
   }
+  /** A walking key held through a menu goes on walking: the browser reports no second press. */
+  function walkOn() { for (const c of fingers) { const a = ctx.input.bindings[c]; if (LEGS.has(a)) ctx.input.raw[a] = true; } }
   function listen() {
     if (ctx.mode !== 'play') return;
     const S = U.S, over = () => S.menu === 'death' || S.menu === 'results';
+    window.addEventListener('keydown', (e) => { fingers.add(e.code); });
+    window.addEventListener('keyup', (e) => { fingers.delete(e.code); });
+    window.addEventListener('blur', () => fingers.clear());
+    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) caught = true; });
+    window.addEventListener('mousedown', () => { if (duel.active && S.menu === null && !document.pointerLockElement) S.lock(); });
     // with the mouse still locked, presses arrive at the canvas and not at the layer
     window.addEventListener('mousedown', (e) => { if (over() && !e.button && document.pointerLockElement) menus.answer(); });
     window.addEventListener('keydown', (e) => { if (!e.repeat || /^Arrow/.test(e.code)) { if (S.menu && menus.key(e.code)) e.preventDefault(); } });
@@ -84,7 +96,9 @@ export function createUi(ctx, duel) {
       marks = createMarks(U, A); foe = createFoeBar(U, A); me = createPlayerBar(U, A); hints = createHints(U, A);
       U.options = createOptions(ctx, duel);
       U.options.apply();
-      S.onMenu = (name) => { hold(name === 'death' || name === 'results'); if (menus) menus.opened(name); };
+      S.onMenu = (name) => { hold(name === 'death' || name === 'results'); if (name === null && duel.active) walkOn(); if (menus) menus.opened(name); };
+      free = el('div', 'wd-hint', A.bc);
+      keycap('클릭', el('span', 'wd-hint-k', free)); el('span', '', free, TEXT.unlocked); fade(free, 0);
       css(U.root, 'display', 'none');
       listen();
     },
@@ -100,7 +114,7 @@ export function createUi(ctx, duel) {
       U.now += 1;                                    // nothing of the last fight is still "a moment ago"
       run = freshRun(); wonAt = -1;
       const card = fresh && duel.withFoe; fresh = false;
-      marks.reset(); foe.reset(card); me.reset(card); hints.reset();
+      marks.reset(); foe.reset(card); me.reset(card); hints.reset(); walkOn();
       css(U.root, 'display', api.hud ? '' : 'none');
     },
     stop() { hold(false); ctx.hudRoot.classList.remove('duel'); css(U.root, 'display', 'none'); },
@@ -119,10 +133,13 @@ export function createUi(ctx, duel) {
           if (duel.stateT > 0.9 + (duel.motion.SALUTE_TIME || 1.6) + 1 || (wonAt > 0 && duel.act.id !== 'salute' && duel.stateT > wonAt + 0.15)) api.showResults();
         }
         // the browser refused the mouse after a pause: back to the menu instead of a blind fight
-        if (S.lockError && S.resumed && ctx.mode === 'play' && !ctx.input.locked) { ctx.hud.menu('pause'); ctx.game.setPaused(true); S.lockError = true; S.resumed = false; }
+        if (S.lockError && S.resumed && caught && !ctx.input.locked) { ctx.hud.menu('pause'); ctx.game.setPaused(true); S.lockError = true; S.resumed = false; }
       }
       css(U.root, 'display', api.hud ? '' : 'none');
       if (!api.hud || !S.hudOn()) return;
+      freeT = ctx.mode === 'play' && !ctx.input.locked ? freeT + dt : 0;
+      U.blind = freeT > 0.6;
+      fade(free, U.blind ? 1 : 0);
       marks.draw(dt); foe.draw(dt); me.draw(dt); hints.draw(dt);
     },
     get fallDelay() { return FALL; },
