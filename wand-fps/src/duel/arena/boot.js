@@ -45,7 +45,7 @@ export const DUEL_FILLS = [];
 for (let k = 0; k < 8; k++) for (const s of [-1, 1]) {
   DUEL_FILLS.push({ p: [s * 12.5, 2.8, -47 - 6 * k], c: [2.1, 3.2, 6.1], range: 9.5, dmin: 1.8, skipEnd: 0.4 });
 }
-for (let k = 0; k < 6; k++) DUEL_FILLS.push({ p: [0, 2.9, -47 - 7.4 * k], c: [2.3, 1.9, 1.55], range: 9, dmin: 2.4, skipEnd: 0.4 });
+for (let k = 0; k < 6; k++) DUEL_FILLS.push({ p: [0, 2.9, -47 - 7.4 * k], c: [2.9, 2.4, 1.95], range: 9, dmin: 2.4, skipEnd: 0.4 });
 
 /**
  * Texture sets nothing in the hall shows (gardens, cobbles, roofs, ivy). A duel boot
