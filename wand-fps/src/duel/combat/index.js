@@ -337,6 +337,19 @@ export function createCombat(ctx, duel) {
   }
 
   // ------------------------------------------------------------------ blows taken
+  const BLADE_FROM = 0.18, BLADE_TO = 0.8;                          // stretch of the blade that may take a blow (0 guard, 1 tip)
+  /** Where the blow meets the steel: the point of the blade nearest to the foe's own blade, or to the stone that came. */
+  function onBlade(b) {
+    const A = anchors(), own = V().subVectors(A.tip, A.base), F = duel.foe.anchors;
+    let q = b.shard && b.shard.position ? b.shard.position : b.position || A.guard;
+    if (b.source === 'melee' && F && F.blade && F.tip) {            // nearest points of two segments
+      const theirs = V().subVectors(F.tip, F.blade), w = V().subVectors(A.base, F.blade);
+      const a = own.dot(own), k = own.dot(theirs), c = theirs.dot(theirs), d = own.dot(w), e = theirs.dot(w), den = a * c - k * k;
+      const u = den > 1e-6 * a * c ? clamp((k * e - c * d) / den, BLADE_FROM, BLADE_TO) : 0.35;
+      q = F.blade.clone().addScaledVector(theirs, clamp((e + k * u) / Math.max(c, 1e-6), 0, 1));
+    }
+    return A.base.clone().addScaledVector(own, clamp(V().subVectors(q, A.base).dot(own) / own.dot(own), BLADE_FROM, BLADE_TO));
+  }
   function incoming(b) {
     const none = { parried: false, perfect: false, dodged: false, hit: false, chain: false, applied: 0, result: 'none' };
     if (!duel.active || !P.alive || duel.state === 'won') return none;
@@ -348,7 +361,7 @@ export function createCombat(ctx, duel) {
     const chain = !guard && b.source === 'shard' && T.t <= S.volleyUntil;      // the rest of the same volley
     if (canParry && (guard || chain)) {
       const perfect = guard ? S.full01 && act.t <= def.perfect + EPS : S.volleyPerfect;
-      const A = anchors(), position = V().lerpVectors(A.base, A.tip, 0.35);
+      const position = onBlade(b);
       const n = face.clone(), direction = way.clone().addScaledVector(n, -2 * way.dot(n)).normalize();       // thrown off the blade
       if (!chain) {
         if (perfect) { clock.stop(def.perfectStop); clock.slow(SLOWMO.parryK, SLOWMO.parryTime, 'parry', { afterStop: true }); S.riposteUntil = T.tick + Math.round(FINISHER.parry * HZ); }
@@ -360,7 +373,7 @@ export function createCombat(ctx, duel) {
       if (b.source === 'shard') {
         if (perfect) {
           const kick = V(-Math.cos(P.yaw), 0, Math.sin(P.yaw)).multiplyScalar(0.55 - ((shots.list.length * 0.37) % 1) * 1.1).setY(0.9);
-          shots.sendBack((b.shard && b.shard.position) || b.position || position, b.shard, kick);
+          shots.sendBack(position.clone().addScaledVector(face, 0.16), b.shard, kick);                 // it turns round on the steel, not in the air before the chest
         }
       } else if (duel.foe.parried) duel.foe.parried({ attack: b.attack, perfect, poise: perfect ? def.perfectPoise : 0, position: position.clone(), direction: direction.clone() });
       if (guard || act.id === 'parry_hit') begin('parry_hit', { perfect });
