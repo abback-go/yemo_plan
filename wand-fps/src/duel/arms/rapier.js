@@ -1,6 +1,7 @@
 // OWNER: duel/arms (stub by core, to be replaced). A plain but proportioned
 // rapier, built from code. Sword frame: origin = centre of the grip, -Z = tip,
-// +-X = edges, +-Y = flats, metres.
+// +X = edge on the wrist side, -X = edge on the knuckle side (knuckle bow), +-Y = flats
+// (+Y carries the sight ring), metres.
 import * as THREE from 'three';
 import { lathe, merge, place, torusArc } from '../../weapons/geo.js';
 
@@ -11,6 +12,14 @@ export const BLADE = {
   scopeRadius: 0.034,
 };
 const RUNES = 7;
+
+/** Mirror a part in X (keeps the faces pointing outward: a negative scale turns the winding around). */
+function mirrorX(g) {
+  g.scale(-1, 1, 1);
+  const i = g.index;
+  for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, a); }
+  return g;
+}
 
 /** Blade: flat hexagonal section with a narrow fuller, tapering to the point. */
 function bladeGeometry() {
@@ -67,12 +76,12 @@ function hiltGeometry() {
   ];
   // crossguard: two slim quillons that curl toward the blade
   for (const s of [1, -1]) {
-    const q = torusArc(0.05, 0.0036, 1.15, 18, 8);
-    parts.push(place(q, { p: [s * 0.004, 0, gz - 0.054], r: [Math.PI / 2, 0, 0], s: [s, 1, 1] }));
+    const q = place(torusArc(0.05, 0.0036, 1.15, 18, 8), { p: [0.004, 0, gz - 0.054], r: [Math.PI / 2, 0, 0] });
+    parts.push(s < 0 ? mirrorX(q) : q);
   }
-  // knuckle bow on the +X side (inner radius clears the fingers) and two tilted side rings
+  // knuckle bow on the -X side, in front of the fingers (inner radius clears them) and two tilted side rings
   const bow = torusArc(0.074, 0.0032, 2.5, 34, 8);
-  parts.push(place(bow, { p: [0.0, 0, -0.004], r: [Math.PI / 2, 0, 0], s: [0.86, 1, 1] }));
+  parts.push(mirrorX(place(bow, { p: [0, 0, -0.004], r: [Math.PI / 2, 0, 0], s: [0.86, 1, 1] })));
   for (const s of [1, -1]) {
     const ring = torusArc(0.03, 0.0027, Math.PI * 2, 36, 7);
     parts.push(place(ring, { p: [0.004, s * 0.029, gz - 0.012], r: [s * 0.62, 0, 0], s: [1, 0.86, 1] }));
@@ -114,7 +123,7 @@ void main(){ float on = clamp( uLit * ${RUNES}.0 - vR, 0.0, 1.0 ); gl_FragColor 
   add(hiltGeometry(), M.silver, 'hilt');
   add(gripGeometry(), M.wrap, 'grip');
 
-  // sight ring: folded flat against the guard, swings up when aiming
+  // sight ring: folded it frames the root of the blade like part of the guard, aiming swings it up
   const scope = new THREE.Group(); scope.name = 'duel:scope';
   scope.position.set(0, 0.012, BLADE.guardZ - 0.012);
   const rel = BLADE.scopeCenter.clone().sub(scope.position);
@@ -131,6 +140,7 @@ void main(){ float on = clamp( uLit * ${RUNES}.0 - vR, 0.0, 1.0 ); gl_FragColor 
 
   return {
     group, scope, runeU, ringLight, materials: { blade, runes },
-    setScope(k) { scope.rotation.x = (1 - k) * 1.05; const s = 0.82 + 0.18 * k; arm.scale.setScalar(s); },
+    /** 0 = folded forward, flat along the root of the blade; 1 = upright sight. */
+    setScope(k) { scope.rotation.x = -(1 - k) * 1.52; const s = 0.8 + 0.2 * k; arm.scale.set(s, s, 1); },
   };
 }

@@ -147,6 +147,7 @@ export default function createAI(ctx) {
 
   /** Run the animation a few steps without moving (springs settle). */
   function settle(e, steps = 20) {
+    if (e.ctrl && e.ctrl.settle) { e.ctrl.settle(e, steps); return; }
     const dt = 1 / 120;
     for (let i = 0; i < steps; i++) animate(e, dt);
   }
