@@ -16,7 +16,7 @@ export default [
   { name: 'combat_riposte', desc: '3연격의 첫 타를 정확히 쳐내고 되찌르기', dist: 3.4, ms: 900, setup: contact.setup, track: contact.track, script(t, s, ctx) { if (t === 17) ctx.duel.foe.force('combo'); if (t === 61) s.tap('d_parry'); if (t === 88) s.tap('d_attack'); } },
   { name: 'combat_hold_string', desc: '3연격을 타마다 막아 내기(보통 쳐내기)', dist: 3.4, ms: 1300, pre: 0, script(t, s, ctx) { if (t === 29) ctx.duel.foe.force('combo'); if (t === 61 || t === 109 || t === 171) s.tap('d_parry'); } },
   { name: 'combat_volley', desc: '파편 세 발을 한 번에 걷어 내 되돌리기', dist: 7, ms: 1300, pre: 0, script(t, s, ctx) { if (t === 1) ctx.duel.foe.force('shards'); if (t === 84) s.tap('d_parry'); } },
-  { name: 'combat_through', desc: '내리치는 첫 타 속으로 순보: 옆을 스치며 피하고 돌아서 베기', dist: 3.4, ms: 700, ...contact, script(t, s, ctx) { if (t === 15) ctx.duel.foe.force('combo'); s.hold('forward', t >= 61 && t < 80); if (t === 61) s.tap('d_dash'); } },
+  { name: 'combat_through', desc: '내리치는 첫 타 속으로 순보: 옆을 스치며 베고 피한다', dist: 3.4, ms: 700, ...contact, script(t, s, ctx) { if (t === 15) ctx.duel.foe.force('combo'); s.hold('forward', t >= 61 && t < 80); if (t === 61) s.tap('d_dash'); } },
   { name: 'combat_lance_dash', desc: '순보 뒤 조준(슬로) → 충전 → 관통', dist: 14, ms: 2200, script(t, s) { if (t === 61) s.tap('d_dash'); s.hold('right', t >= 61 && t < 82); s.hold('d_aim', t >= 84 && t < 240); s.hold('d_attack', t >= 100 && t < 225); } },
   { name: 'combat_hurt', desc: '맞는 순간: 짧은 움찔임, 곧바로 반격', dist: 2.4, ms: 500, script(t, s, ctx) { if (t === 61) blow(ctx, { damage: 24 }); if (t === 72) s.tap('d_attack'); } },
 ];
