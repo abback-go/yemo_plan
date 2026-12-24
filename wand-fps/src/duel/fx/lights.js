@@ -46,6 +46,12 @@ export function createLights(ctx) {
       s.i = e.peak * (e.age <= e.hold ? 1 : Math.exp(-(e.age - e.hold) / e.tau));
       if (s.i < e.peak * 0.012) { s.i = 0; s.env = null; }
     },
+    /** Run fn as if our lights were off: dust and stone take the light of the hall when they are born, not of the flash beside them. */
+    quiet(fn) {
+      const was = [];
+      for (const k in slots) { const l = mine(slots[k]) ? slots[k].l : null; if (l) { was.push([l, l.intensity, l.userData.peak]); l.intensity = 0; l.userData.peak = 0; } }
+      try { fn(); } finally { for (const [l, i, p] of was) { l.intensity = i; l.userData.peak = p; } }
+    },
     /** Write everything to the scene (after lighting.preRender). */
     frame() { for (const k in slots) push(slots[k]); },
     get held() { let n = 0; for (const k in slots) if (mine(slots[k])) n++; return n; },
