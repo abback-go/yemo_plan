@@ -164,7 +164,7 @@ export function createAttacks(B) {
 
   /** Second part of the dash: the ground between them, then the cut. */
   function travel() {
-    const A = ATTACKS.dash, brake = 0.27, stop = 1.9, slide = 2.1, d = dist();
+    const A = ATTACKS.dash, brake = 0.2, stop = 1.85, slide = 2.1, d = dist();      // three quarters of the brake is over when the blade comes round (lead): the cut lands at ~2.4 m
     // fast enough to be there within `reach`, never slower than the dash speed
     const lead = 0.1, v = clamp((d - stop - slide) / (A.reach - 0.03 - lead), A.speed, A.top);
     let done = false;
