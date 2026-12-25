@@ -1,6 +1,7 @@
 // OWNER: duel/foe. Clips for tools/strip.mjs: every attack, reaction and gait of the sentinel, forced
 // at the press tick (100 ms = frame 6). The player stands still unless a clip says otherwise.
 import * as THREE from 'three';
+import { FOE } from './tuning.js';
 
 const PRESS = 61;
 const foe = (ctx) => ctx.duel.foe;
@@ -15,6 +16,8 @@ function strikeAt(ctx, { dir, h, x = 0, z = -0.35, part = 'body', kind = 'slash1
   if (hit) position.copy(hit.point);
   ctx.spells.dealDamage(e, amount, { part: hit ? hit.part : part, kind, position, direction, normal: direction.clone().negate(), attacker: ctx.player, multiplied: true, poise, strength });
 }
+/** A blow met with the rapier: combo from 3.4 m or dash from 10 m, forced on tick 61; `taps` = the presses, the last one is 0 ms. The next blows go past an invulnerable player. */
+const met = (name, desc, id, taps, ms = 900) => ({ name: 'foe_parry' + name, desc: '쳐냄: ' + desc, dist: id === 'dash' ? 10 : 3.4, foe: 'idle', pressTick: taps[taps.length - 1], pre: 200, ms, track, script(t, s, ctx) { ctx.flags.godMode = true; if (t === PRESS) foe(ctx).force(id); if (taps.includes(t)) s.tap('d_parry'); } });
 const stroll = (name, desc, dist, set, ms = 1600) => ({ name, desc, dist, foe: 'fight', ms, pre: 50, track, script(t, s, ctx) { const b = foe(ctx).brain; b.state.rest = 99; b.state.since = 0; set(ctx, b.state, t, s); } });
 
 export default [
@@ -49,7 +52,7 @@ export default [
     name: 'foe_bound', desc: '두 줄기에 묶임: 팔이 끌려가고 몸을 뒤로 버티다가 뜯어내며 되친다', dist: 6, foe: 'fight', ms: 2600, pre: 50, track,
     script(t, s, ctx) { const b = foe(ctx).brain; ctx.flags.godMode = true; if (t < PRESS + 20) { b.state.rest = 99; b.state.quiet = 0; } if (t === PRESS) s.tap('d_tether'); s.hold('back', t > PRESS + 60 && t < PRESS + 170); },
   },
-  { name: 'foe_stagger', desc: '체간 붕괴 1.4초', dist: 2.6, foe: 'idle', ms: 1700, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.3, 1], h: 1.8, x: 0.1, kind: 'slash2', strength: 0.8, poise: 120 }); } },
+  { name: 'foe_stagger', desc: '체간 붕괴 1.4초', dist: 2.6, foe: 'idle', ms: 1700, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.3, 1], h: 1.8, x: 0.1, kind: 'slash2', strength: 0.8, poise: FOE.poise * 1.05 }); } },
   { name: 'foe_death', desc: '마지막 일격: 무너지며 산산조각', dist: 3, foe: 'idle', ms: 2200, pre: 50, track, script(t, s, ctx) { if (t === PRESS) strikeAt(ctx, { dir: [0.5, 1], h: 1.75, x: 0.2, kind: 'slash2', strength: 0.6, amount: 9999 }); } },
   ...[0, 1, 2].map((i) => ({
     name: 'foe_recoil' + (i + 1), desc: `정확한 쳐내기: ${i + 1}타가 튕겨 나감`, dist: 3.2, foe: 'idle', ms: [1500, 1900, 2400][i], pre: 0, track,
@@ -60,5 +63,7 @@ export default [
       if (t === at + 1) F.parried({ attack: 'combo', perfect: true, poise: 40, position: F.anchors.tip.clone(), direction: ctx.player.forward(new THREE.Vector3()) });
     },
   })),
+  met('1', '1타, 보통', 'combo', [94], 1700), met('2', '2타, 보통', 'combo', [94, 142], 1300), met('3', '3타, 보통', 'combo', [94, 142, 204], 1200), met('_dash', '돌진 베기, 보통', 'dash', [162], 1200),
+  met('1_perfect', '1타, 정확', 'combo', [106], 1300), met('2_perfect', '2타, 정확', 'combo', [94, 154], 1300), met('3_perfect', '3타, 정확', 'combo', [94, 142, 216], 1300), met('_dash_perfect', '돌진 베기, 정확', 'dash', [174], 1300),
   { name: 'foe_fight', desc: '두뇌가 고른 결투 6초(플레이어는 옆걸음)', dist: 9, foe: 'fight', ms: 6000, pre: 0, track, script(t, s, ctx) { ctx.flags.godMode = true; s.hold('right', t % 300 < 130); s.hold('left', t % 300 >= 150 && t % 300 < 280); } },
 ];
