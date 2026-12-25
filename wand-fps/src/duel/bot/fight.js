@@ -43,7 +43,7 @@ export function film(r) {
     '놀지 않는 손': mark(c.idle <= F.idle, 1 - c.still * 10),
     '무너지면 때린다': mark(c.kneel <= F.kneel, 1 - c.kneel),
     '조준한 별창': mark(c.shots.length && c.shots.every((s) => s.hit && s.off <= F.aim), 1),
-    '온전한 광선': mark(c.beams.some(whole), c.beams.some((b) => whole(b) && b.at >= F.mid[0] && b.at <= F.mid[1]) ? 1 : 0),
+    '온전한 광선': mark(c.beams.some(whole), c.beams.some((b) => whole(b) && !b.hurt && b.at >= F.mid[0] && b.at <= F.mid[1]) ? (c.beams[0].at > 20 ? 1 : 0.67) : 0),       // best: the turn of the fight, and not seen before
     '깨끗한 막타': mark(e && /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean && e.off <= F.killAim && e.most <= F.killHold && e.swings === 0, 1),
   };
 }
@@ -90,11 +90,11 @@ export function watch(ctx) {
     const b = beams[beams.length - 1]; if (b && now() - b.t < 2.2) b.answer = true;
     if (p.killed) end = { t: now(), with: p.id === 'lance_fire' && p.charge >= 0.99 ? 'spear' : p.id === 'thrust' && p.variant === 'riposte' ? 'riposte' : p.id, clean: +Math.min(99, now() - struck).toFixed(2), off: +lost().toFixed(1) };
   });
-  on(DEV.PLAYER_HIT, () => { struck = now(); });
+  on(DEV.PLAYER_HIT, (p) => { struck = now(); if (p.attack === 'beam' && beams.length) beams[beams.length - 1].hurt++; });
   on(DEV.DASH, () => { const b = beams[beams.length - 1]; if (b && b.burn === 0 && now() - b.t < 1) b.dash = true; });
   on(DEV.FOE, (p) => {
     const b = beams[beams.length - 1];
-    if (p.attack === 'beam') { if (p.phase === 'strike') beams.push({ t: now(), at: +duel.fightT.toFixed(1), burn: 0, dash: false, answer: false }); else if (p.phase === 'end' && b && b.burn === 0) b.burn = +(now() - b.t).toFixed(2); }
+    if (p.attack === 'beam') { if (p.phase === 'strike') beams.push({ t: now(), at: +duel.fightT.toFixed(1), burn: 0, dash: false, answer: false, hurt: 0 }); else if (p.phase === 'end' && b && b.burn === 0) b.burn = +(now() - b.t).toFixed(2); }
     if (p.phase === 'kneel') knees.push({ t: now(), at: +duel.fightT.toFixed(1), after: null });
   });
   function spectator() {

@@ -26,7 +26,7 @@ export const LAG = 9;                          // ticks (75 ms): age of what the
 /** From the leap of the dash to its cut, by the distance he leaps from: learnt, like the rhythm of the string. */
 const DASH_TELL = 0.55, DASH_FLY = [[2.5, 0.1], [4, 0.14], [5, 0.21], [6, 0.28], [7, 0.35], [8, 0.41], [14, 0.41]];
 const STRING_AT = [0.43, 0.83, 1.35];
-const BEAM_AT = 0.9;
+const BEAM_AT = 0.9, BEAM_FOR = 1.5;
 const LAST = 185;                              // health a spear with all its runes lit takes for certain
 const RIPOSTE = 66;                            // ... and the thrust after a perfect parry
 const IDLE = [0.3, 0.42];                      // s the hand stays empty before it finds itself something to do
@@ -42,6 +42,8 @@ export function createMind(ctx, duel, rng, note) {
     ahead: null,                                // where his own feet will be in a moment: { p, until }
     him: null,                                  // where the foe will be in a moment: { p, until }
     idle: 0, patience: 0.4, fire: 0,
+    sentBack: 0,                                // volleys he has turned back on the foe
+    turned: 0,                                  // degrees the picture has turned of late (it fades in a third of a second), + to the left
   };
   const inbox = [];                             // events on their way to his mind
   const foe = () => (duel.foe.enemy && duel.foe.enemy.alive && !duel.foe.dying ? duel.foe.enemy : null);
@@ -83,7 +85,8 @@ export function createMind(ctx, duel, rng, note) {
   function goal() {
     if (!duel.foe.enemy || !trail.length) return null;
     const c = him(), e = M.ahead && M.t <= M.ahead.until ? M.ahead.p : P.eye, k = 1 - 0.85 * M.precise;
-    const dx = c.x - e.x, dy = c.y + 0.1 * k - e.y, dz = c.z - e.z, d = Math.max(0.9, Math.hypot(dx, dz));
+    const lift = duel.foe.dying || last() ? 0 : 0.1 * k;                // between his collar and his eyes; the last blow and the fall belong to the breast
+    const dx = c.x - e.x, dy = c.y + lift - e.y, dz = c.z - e.z, d = Math.max(0.9, Math.hypot(dx, dz));
     return { yaw: Math.atan2(-dx, -dz) + M.drift.x * k, pitch: Math.atan2(dy, d) + M.drift.y * k };
   }
 
@@ -108,10 +111,11 @@ export function createMind(ctx, duel, rng, note) {
       L.flip -= dt; L.rest -= dt;
       const sx = -uz * L.side, sz = ux * L.side;
       // the other way round: he stops first. A picture that is thrown from left to right makes nobody dizzy but the audience
-      if (duel.arena.room(P.position, sx, sz) < 1.7) { L.side *= -1; L.rest = 0.34; L.flip = rng.float(1.8, 3.2); } else if (L.flip <= 0) { L.flip = rng.float(1.8, 3.4); if (rng.chance(0.5)) { L.side *= -1; L.rest = 0.38; } }
+      const wall = duel.arena.room(P.position, sx, sz) < 1.7, skirt = L.mode === 'skirt';       // skirt: running from the fire he never turns back into it; where the hall ends he runs at the man
+      if (wall && !skirt) { L.side *= -1; L.rest = 0.34; L.flip = rng.float(1.8, 3.2); } else if (L.flip <= 0 && !skirt) { L.flip = rng.float(1.8, 3.4); if (rng.chance(0.5)) { L.side *= -1; L.rest = 0.38; } }
       const r = L.mode === 'close' ? 1 : L.mode === 'away' ? -1 : L.mode === 'face' ? (d > L.want + 0.25 ? 1 : d < L.want - 0.45 ? -1 : 0) : clamp((d - L.want) * 0.9, -1, 1);
-      const t = L.rest > 0 || L.mode === 'face' ? 0 : L.mode === 'close' ? (d > 5 ? 0.3 : 0) : L.mode === 'swing' ? 0.8 : (L.mode === 'away' ? 0.55 : 0.9) * clamp((d - 3) / 1.6, 0, 1);
-      const back = r < 0 && duel.arena.room(P.position, -ux, -uz) < 1.4 ? 0 : L.mode === 'swing' ? 0.8 : r;
+      const t = skirt ? (wall ? 0 : 0.95) : L.rest > 0 || L.mode === 'face' ? 0 : L.mode === 'close' ? (d > 5 ? 0.3 : 0) : (L.mode === 'away' ? 0.55 : 0.9) * clamp((d - 3) / 1.6, 0, 1);
+      const back = r < 0 && duel.arena.room(P.position, -ux, -uz) < 1.4 ? 0 : skirt ? (wall ? (d > 3.5 ? 1 : 0) : 0.3) : r;
       x = ux * back - uz * L.side * t; z = uz * back + ux * L.side * t;
     }
     const s = Math.sin(P.yaw), c = Math.cos(P.yaw), f = -x * s - z * c, r = x * c - z * s, l = Math.hypot(f, r);
@@ -170,7 +174,7 @@ export function createMind(ctx, duel, rng, note) {
    * the one after which he stands at most 45 degrees off, with ground under it and air between the two. The eyes
    * set out first, a breath before the feet, for the place where he will be seen from there.
    */
-  const step = function* ({ at = null, far = 5.5, wide = 0 } = {}) {
+  const step = function* ({ at = null, far = 5.5, wide = 0, on = 0 } = {}) {
     const e = foe(); if (!e) return false;
     const c = at || e.position, s = Math.sin(P.yaw), k = Math.cos(P.yaw), D = duel.MOVES.dash.distance;
     let best = null;
@@ -181,8 +185,9 @@ export function createMind(ctx, duel, rng, note) {
       const swing = wrapA(Math.atan2(-(c.x - nx), -(c.z - nz)) - P.yaw), turn = Math.abs(swing) / DEG, d = Math.hypot(c.x - nx, c.z - nz);
       // how near the way passes him
       const ex = e.position.x - P.position.x, ez = e.position.z - P.position.z, u = clamp(ex * x + ez * z, 0, go), near = Math.hypot(ex - x * u, ez - z * u), side = Math.abs(ex * z - ez * x) / Math.max(0.5, Math.hypot(ex, ez)) * go;
-      const cost = Math.max(0, turn - 42) * 0.12 + Math.max(0, 2.1 - near) * 4 * (u > 0.4 ? 1 : 0) + Math.max(0, 4.6 - go) * 1.2 + Math.abs(d - far) * 0.16 + Math.max(0, (wide || 3) - side) * 0.8 + rng.float(0, 0.5)
-        + Math.max(0, -Math.sign(swing) * hand.state.turn) / 25;       // and not against the way the picture is turning already
+      const cost = Math.max(0, turn - 42) * 0.12 + Math.max(0, 2.1 - near) * 4 * (u > 0.4 ? 1 : 0) + Math.max(0, 4.6 - go) * 1.2 + Math.abs(d - far) * 0.16 + Math.max(0, (wide || 3) - side) * 0.8 + (on ? Math.max(0, on - duel.arena.room(V(nx, P.position.y, nz), x, z)) * 0.5 : 0) + rng.float(0, 0.5)
+        + Math.max(0, -Math.sign(swing) * hand.state.turn) / 25       // and not against the way the picture is turning already, or has just turned
+        + Math.max(0, -Math.sign(swing) * M.turned - 3) / 6 * Math.min(1, turn / 15);
       if (!best || cost < best.cost) best = { cost, f, r, x, z, go, p: V(nx, P.eye.y, nz), turn };
     }
     M.ahead = { p: best.p, until: M.t + 30 };
@@ -234,7 +239,7 @@ export function createMind(ctx, duel, rng, note) {
       let r = yield* parryAt(th, lead);
       while (th.id === 'combo' && r !== 'perfect' && M.threat === th && th.hit < 2) { th.hit++; r = yield* parryAt(th, lead); }
       if (r === 'perfect' && th.id !== 'shards') yield* riposte();
-      else if (r === 'perfect') { M.threat = null; yield* wait(0.3); if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
+      else if (r === 'perfect') { M.threat = null; M.sentBack++; yield* wait(0.3); if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
     },
     /** Hold the string off blow by blow, the last one with the edge. */
     *guard(th) {
@@ -264,28 +269,29 @@ export function createMind(ctx, duel, rng, note) {
       yield* charge(last() ? 1 : rng.float(0.5, 0.75), 0.9);
     },
     /**
-     * The furnace opens. He has nine tenths of a second and uses them: runs across, leaves the line in one step as the
-     * floor catches fire where he stood, cuts at him over the burning furrow and is on him before it has gone out.
+     * The furnace opens. He has nine tenths of a second and uses them: gives him the ground for it, one cut of light, and
+     * leaves the line in one step as the floor catches fire where he stood. He runs on the way the step took him, for who
+     * stops is caught again, cuts across the burning furrow, and is on him before it has gone out.
      */
     *beam(th) {
-      legs('orbit', Math.max(8.5, dist())); roomy(); M.legs.flip = 9;
+      // straight before him: run aside now and the step has to throw the picture back. Without the step he has to run at once
+      if (duel.combat.cooldowns.dash.left > due(th) - 0.05) { roomy(); legs('skirt'); } else legs('face', clamp(dist(), 9, 10.5));
       yield* until(() => due(th) <= 0.64, 0.8);
       yield* light(1);
       yield* until(() => due(th) <= 0.015 || M.threat !== th, 1.2);
       if (M.threat !== th) return;
-      // it rakes in from three metres before him: three quarters of a second are his. Not on his feet again yet, he cuts once more
-      const lit = () => -due(th);
+      // it rakes in from three metres before him: three quarters of a second are his. Not on his feet again yet, he runs
+      const lit = () => -due(th), burns = () => M.threat === th && lit() < BEAM_FOR;
       if (duel.combat.cooldowns.dash.left > 0.25) yield* light(1);
       const quick = yield* until(() => ready('dash'), 0.85 - lit());
-      if (quick) yield* step({ wide: 6, far: 8 });
-      legs('swing'); M.legs.flip = 9;
-      if (last()) { keys.tap('d_flourish'); yield* until(() => M.threat !== th, 1.2); yield* plays.finish.run(); return; }
+      if (quick) yield* step({ wide: 6, far: 8, on: 3.5 });
+      legs('skirt');
+      if (last()) { keys.tap('d_flourish'); yield* until(() => !burns(), 1.2); yield* plays.finish.run(); return; }
       if (quick) yield* until(() => lit() > 0.5 && off() < 10, 0.45);
       yield* light(2);
-      if (dist() < 3) legs('face', 2.3); else legs('close');
-      if (dist() > 3.2) yield* until(() => lit() > 1.06, 0.5);
-      keys.tap('d_attack'); yield* wait(0.3);
-      yield* until(() => dist() < 3.1, 0.6); legs('face', 2.3); yield* strikes(3);
+      yield* until(() => !burns() || lit() > 1.06, 0.6);
+      if (burns()) { keys.tap('d_attack'); yield* wait(0.2); yield* until(() => !burns(), 0.5); }
+      legs('close'); yield* until(() => dist() < 3.1, 0.6); legs('face', 2.3); yield* strikes(3);
     },
   };
   const riposte = function* () {
@@ -295,8 +301,6 @@ export function createMind(ctx, duel, rng, note) {
     keys.tap('d_attack'); yield* wait(last() ? 0.12 : 0.2);
     if (last()) {
       yield* until(() => act.id === 'thrust' && act.t > 0.16, 0.3);
-      // on his knees with a little life left: one more cut, and then the spear
-      const e = foe(); if (e && M.foeDown > 0 && e.health > 62) { keys.tap('d_attack'); yield* until(() => act.id === 'slash1' && act.t > 0.12, 0.3); }
       yield* plays.finish.run(); return;
     }
     legs('face', 2.3);
@@ -309,7 +313,7 @@ export function createMind(ctx, duel, rng, note) {
     const d = dist(), D = ready('dash'), F = last();
     if (th.id === 'combo') return [['perfect', 3], ['guard', F ? 0 : 1.6], ['aside', D && !F ? 1 : 0]];
     if (th.id === 'dash') return [['perfect', 2.6], ['aside', D && !F ? 2 : 0]];
-    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', d > 4 ? 2.6 : 1.2], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : 1]];
+    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', (d > 4 ? 2.6 : 1.2) * (M.sentBack ? 1 : 3)], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : 1]];
     return [['beam', 1]];
   }
 
@@ -317,7 +321,7 @@ export function createMind(ctx, duel, rng, note) {
   const ready = (k) => duel.combat.cooldowns[k].left <= 0;
   const calm = () => !M.threat;
   /** He wants to see the furnace once: in the middle of the fight he gives him the distance for it. */
-  const waitingForFire = () => M.fire < 33 && duel.fightT > 35 && duel.fightT < 58 && !hurt() && !last();
+  const waitingForFire = () => M.fire < 39 && duel.fightT > 37 && duel.fightT < 57 && !hurt() && !last();
   const plays = {
     ranged: { w: (d) => (d > 5.5 ? 1 : 0), *run() { legs('orbit', 7); yield* until(() => facing() < 4, 0.3); yield* strikes(3); yield* wait(0.2); } },
     melee: {
@@ -350,7 +354,7 @@ export function createMind(ctx, duel, rng, note) {
       *run() { if (!(yield* step({ wide: 4.2, far: 7 }))) return; legs('orbit', 8); yield* charge(rng.pick([0.6, 0.8, 1]), 1.3); yield* wait(0.25); },
     },
     airLance: {
-      w: (d) => (d > 5 && P.grounded && lanceOk() ? 0.8 : 0),
+      w: (d) => (d > 5 && P.grounded && lanceOk() ? 1.2 : 0),
       *run() { legs('orbit', 8); keys.tap('jump'); yield* wait(rng.float(0.08, 0.13)); yield* charge(rng.float(0.5, 0.85), 1.0); yield* wait(0.2); },
     },
     quickLance: {
@@ -393,7 +397,9 @@ export function createMind(ctx, duel, rng, note) {
     finish: {
       w: () => 0,
       *run() {
-        if (!foe()) return;
+        const e = foe(); if (!e) return;
+        // on his knees within arm's reach, with a little life to spare: one more cut, and then the spear
+        if (M.foeDown > 0.25 && dist() < 3.2 && e.health > 62 && duel.combat.nextCombo !== 2) { legs('face', 2.4); keys.tap('d_attack'); yield* until(() => /^slash/.test(act.id) && act.t > 0.12, 0.3); }
         legs('face', 4.2);                      // near enough to see him break
         yield* until(() => ['idle', 'flourish'].includes(act.id) || act.t > 0.16, 0.35);
         yield* charge(1, 2.2);
@@ -430,13 +436,12 @@ export function createMind(ctx, duel, rng, note) {
     return true;
   }
 
-  /** The hall is quiet yet: a few steps, one figure with the blade, and the point comes to rest on him. */
+  /** The hall is quiet yet: a breath, then he walks up to him, one figure with the blade on the way, and the point comes to rest on him. */
   const opening = function* () {
     legs('dir'); M.legs.x = 0; M.legs.z = 0;
     yield* wait(rng.float(0.35, 0.5));
-    keys.tap('d_flourish');
+    keys.tap('d_flourish'); legs('close');
     yield* wait(0.55);
-    legs('close'); keys.up('sprint');
     yield* until(() => duel.state === 'fight', 4);
     yield* wait(rng.float(0.05, 0.25));
   };
@@ -476,7 +481,7 @@ export function createMind(ctx, duel, rng, note) {
     on: false,
     reset() {
       hand.reset(); keys.reset(); inbox.length = 0; past.length = 0; trail.length = 0; pace.set(0, 0, 0); lean.set(0, 1.3, 0);
-      Object.assign(M, { cur: null, name: '', count: {}, last: {}, t: 0, precise: 0, wanderT: 0, threat: null, lanced: -9999, handled: -1, done: 0, foeDown: 0, fell: false, fellAt: -9999, shot: null, ahead: null, him: null, idle: 0, patience: 0.4, fire: 0, legs: { mode: 'orbit', want: 5, side: rng.sign(), flip: 1.5, rest: 0, x: 0, z: 0 } });
+      Object.assign(M, { cur: null, name: '', count: {}, last: {}, t: 0, precise: 0, wanderT: 0, threat: null, lanced: -9999, handled: -1, done: 0, foeDown: 0, fell: false, fellAt: -9999, shot: null, ahead: null, him: null, idle: 0, patience: 0.4, fire: 0, turned: 0, sentBack: 0, legs: { mode: 'orbit', want: 5, side: rng.sign(), flip: 1.5, rest: 0, x: 0, z: 0 } });
       M.wander.set(0, 0, 0); M.drift.set(0, 0, 0);
       M.cur = life(); M.kind = 'life';
     },
@@ -509,6 +514,7 @@ export function createMind(ctx, duel, rng, note) {
       if (M.idle > (th && due(th) < 0.85 ? 0.05 : M.patience) && !keys.busy && fill()) { M.idle = 0; M.patience = rng.float(IDLE[0], IDLE[1]); }
       walk(dt);
       hand.look(s, goal(), { precise: M.precise, k: handPace() });
+      M.turned = (M.turned + hand.state.turn * dt) * Math.exp(-dt / 0.33);
       // hand.look only moves the mouse; the keys go last because write() clears the script state
       keys.write(s);
     },
@@ -534,7 +540,7 @@ export function createMind(ctx, duel, rng, note) {
       const dx = e.position.x - P.eye.x, dz = e.position.z - P.eye.z, d = Math.max(2.5, Math.hypot(dx, dz));
       g = { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(-0.55, d) };
     }
-    hand.look(s, g, { k: duel.state === 'won' ? 1 : Math.max(0.8, handPace()), haste: duel.state === 'won' ? 3.2 : 17, most: duel.state === 'won' ? 0.7 : 2.4 });
+    hand.look(s, g, { precise: duel.state === 'won' ? 0 : 0.7, k: duel.state === 'won' ? 1 : Math.max(0.8, handPace()), haste: duel.state === 'won' ? 3.2 : 17, most: duel.state === 'won' ? 0.7 : 2.4 });
     keys.write(s);
   }
 }
