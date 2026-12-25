@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { FOE } from '../foe/tuning.js';
 import { MOVES, COMBO, MELEE, SWORDLIGHT, RETURN, SLOWMO } from '../moves.js';
+import contact from './playtest-contact.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
@@ -603,4 +604,6 @@ ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄�
       ok('손을 떼면 제자리로: 쉬는 자세, 시계 1, 감도 원래대로', n < 900 && act.id === 'idle' && ctx.time.slow === 1 && ctx.input.sensitivity === s0 && act.aim01 === 0, `${act.id} ${ctx.time.slow} ${ctx.input.sensitivity / s0}, 손을 뗀 뒤 맞은 횟수 ${blows.length}, 그 뒤 ${ctx.time.tick - from}틱`),
     );
   }),
+
+  ...contact(),
 ];
