@@ -219,7 +219,12 @@ export function createMind(ctx, duel, rng, note) {
       const left = DASH_TELL + a[1] + (b[1] - a[1]) * clamp((th.d - a[0]) / (b[0] - a[0]), 0, 1) - t;
       return th.tied && t < DASH_TELL + 0.3 ? Math.max(left, 0.2) : left;          // the streams are on him: wait for the leap
     }
-    if (th.id === 'shards') return 0.6 + Math.max(0, dist() - 1.2) / 38 - t;
+    if (th.id === 'shards') {
+      // a stone in the air is where it is; one that has not left his hand yet has the whole way before it
+      const air = duel.foe.shards.list.filter((s) => s.state === 'fly' && !s.passed).map((s) => (s.position.distanceTo(P.eye) - 1.2) / 38);
+      const way = Math.max(0, dist() - 1.2) / 38;
+      return air.length ? Math.min(...air) : Math.max(0.6 + way - t, way);
+    }
     return BEAM_AT - t;
   }
   /** Badly hurt he stops fishing for the perfect moment: earlier, in the middle of the whole window. */
@@ -244,8 +249,12 @@ export function createMind(ctx, duel, rng, note) {
       const lead = th.id === 'shards' ? 0.05 : 0.058;
       let r = yield* parryAt(th, lead);
       while (th.id === 'combo' && r !== 'perfect' && M.threat === th && th.hit < 2) { th.hit++; r = yield* parryAt(th, lead); }
+      if (th.id === 'shards' && r !== 'gone') {
+        M.threat = null; if (r === 'perfect') M.sentBack++;
+        yield* volley(r === 'perfect' || r === 'parry');
+      }
       if (r === 'perfect' && th.id !== 'shards') yield* riposte();
-      else if (r === 'perfect') { M.threat = null; M.sentBack++; yield* wait(0.3); yield* until(() => !flying(), 0.4); if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
+      else if (r === 'perfect') { if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
     },
     /** Hold the string off blow by blow, the last one with the edge. */
     *guard(th) {
@@ -261,6 +270,7 @@ export function createMind(ctx, duel, rng, note) {
       if (M.threat !== th) return;
       if (!ready('dash')) { yield* answer.perfect(th); return; }
       yield* step({ at: th.id === 'dash' ? landing() : null, wide: th.id === 'shards' ? 5 : 3.5, far: 5 });
+      if (th.id === 'shards') { legs('orbit', 6.5); yield* volley(false); }      // the last stone was thrown where he would be by now
       if (last()) { yield* plays.finish.run(); return; }
       if (lanceOk() && rng.chance(0.6)) { legs('orbit', 6.5); yield* charge(rng.pick([0.55, 0.8, 1]), 1.3); return; }
       // two more blows of the string are on their way: from out there with light, and in only when the last one has cut the air
@@ -287,11 +297,14 @@ export function createMind(ctx, duel, rng, note) {
      * stops is caught again, cuts across the burning furrow, and is on him before it has gone out.
      */
     *beam(th) {
-      // straight before him: run aside now and the step has to throw the picture back. Without the step he has to run at once
-      if (duel.combat.cooldowns.dash.left > due(th) - 0.05) { roomy(); legs('skirt'); } else legs('face', clamp(dist(), 9, 10.5));
+      // straight before him: run aside now and the step has to throw the picture back
+      legs('face', clamp(dist(), 9, 10.5));
       yield* until(() => due(th) <= 0.64, 0.8);
       // the first beat only: from here two cuts lead up to the thrust that will put the furnace out
       if (duel.combat.nextCombo === 0) yield* light(1); else keys.tap('d_flourish');
+      // not on his feet again for the step: he runs, but only when the eyes have chosen their line (a quarter of a second before the fire)
+      yield* until(() => due(th) <= 0.24 || M.threat !== th, 1);
+      if (duel.combat.cooldowns.dash.left > due(th)) { roomy(); legs('skirt'); }
       yield* until(() => due(th) <= 0.015 || M.threat !== th, 1.2);
       if (M.threat !== th) return;
       // it rakes in from three metres before him: three quarters of a second are his. Not on his feet again yet, he runs
@@ -322,8 +335,18 @@ export function createMind(ctx, duel, rng, note) {
     legs('orbit', 5.5);
     yield* wait(0.3);                           // nothing pressed: the hand carries the blade home by itself
   };
-  /** A stone of the volley is still on its way to him: the blade stays up, a thrust now would meet it with the hand. */
-  const flying = () => duel.foe.shards.list.some((s) => s.state === 'fly' && !s.passed);
+  /** The first stone is dealt with. As long as others circle his hand or fly, the blade stays up: a thrust now would meet them with the fingers. swept: he has just parried one. */
+  const volley = function* (swept) {
+    const stones = duel.foe.shards.list, more = () => stones.some((s) => s.state === 'rise' || s.state === 'orbit' || (s.state === 'fly' && !s.passed));
+    const near = () => stones.some((s) => s.state === 'fly' && !s.passed && s.position.distanceTo(P.eye) < 2.6);
+    let last = swept ? M.t : -999;               // the sweep of one parry takes along what comes within four tenths of a second
+    if (swept) yield* wait(0.24);
+    for (let i = secs(1.1); i > 0 && more(); i--) {
+      if ((M.t - last) / HZ > 0.4 && (near() || (dist() < 5 && (M.t - last) / HZ > 0.44))) { last = M.t; keys.tap('d_parry'); }
+      yield;
+    }
+    yield* wait(0.06);
+  };
   /** The stone is going faster than a fight of a good minute has room for: s. Then he leaves out the cuts nobody asked for. */
   const ahead = () => { const e = foe(); return e ? (1 - e.health / e.maxHealth) * PACE - duel.fightT : 0; };
   /** Which answers fit an attack: [name, weight]. */

@@ -43,7 +43,7 @@ export function film(r) {
     '놀지 않는 손': mark(c.idle <= F.idle, 1 - c.still * 10),
     '무너지면 때린다': mark(c.kneel <= F.kneel, 1 - c.kneel),
     '조준한 별창': mark(c.shots.length && c.shots.every((s) => s.hit && s.off <= F.aim), 1),
-    '온전한 광선': mark(c.beams.some(whole), c.beams.length && c.beams[0].at > 20 ? 1 : 0),        // best if nobody has seen it before
+    '온전한 광선': mark(c.beams.some(whole), c.beams.length ? (c.beams[0].at > 20 ? 1 : 0.4) - 0.34 * (c.beams.length - 1) : 0),        // best if nobody has seen it before, and it is not shown again and again
     '깨끗한 막타': mark(e && /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean && e.off <= F.killAim && e.most <= F.killHold && e.swings === 0, 1),
   };
 }
