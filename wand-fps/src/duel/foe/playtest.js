@@ -8,6 +8,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HZ = 120, f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
 const at = (z, yaw) => ({ position: V(0, 0.6, z), yaw });
 let R = {};
+const PACKET = ATTACKS.beam.dps * ATTACKS.beam.packet;
 
 /** Everything the foe announced, with the tick. */
 function log(ctx) {
@@ -296,14 +297,14 @@ export default [
     renderEvery: 0,
     setup(ctx) {
       R = { t0: ctx.time.tick + 1, runs: [], plan: [8, 13, 20, 28].flatMap((d) => [['stand', d], ['walk', d], ['stop', d]]) };
-      ctx.events.on(DEV.PLAYER_HIT, (p) => { const r = R.runs[R.runs.length - 1]; if (r && r.fire && p.attack === 'beam') r.hits.push((ctx.time.tick - r.fire) / HZ); });
+      ctx.events.on(DEV.PLAYER_HIT, (p) => { const r = R.runs[R.runs.length - 1]; if (r && r.fire && p.attack === 'beam') { const n = r.pain / PACKET; r.pain += p.amount; if (Math.ceil(r.pain / PACKET - 1e-6) > Math.ceil(n - 1e-6)) r.hits.push((ctx.time.tick - r.fire) / HZ); } });      // combat spreads a packet over several sips
       ctx.events.on(DEV.FOE, (p) => { const r = R.runs[R.runs.length - 1]; if (r && p.phase === 'strike' && p.attack === 'beam') r.fire = ctx.time.tick; });
     },
     script(tick, s, ctx) {
       const n = tick - R.t0, i = Math.floor(n / 420), p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
       if (n < 0 || i >= R.plan.length) return;
       const [mode, d] = R.plan[i], side = i % 2 ? 'left' : 'right';
-      if (n % 420 === 0) { ctx.duel.start({ ready: 999, playerAt: at(-45, 0), foeAt: at(-45 - d, Math.PI) }); R.runs[i] = { mode, d, hits: [], fire: 0, sweep: 0, prev: null }; }
+      if (n % 420 === 0) { ctx.duel.start({ ready: 999, playerAt: at(-45, 0), foeAt: at(-45 - d, Math.PI) }); R.runs[i] = { mode, d, hits: [], pain: 0, fire: 0, sweep: 0, prev: null }; }
       if (n % 420 === 40) ctx.duel.foe.force('beam');
       const r = R.runs[i], t = r.fire ? (tick - r.fire) / HZ : -1;
       s.hold(side, t >= 0 && t < 1.5 && (mode === 'walk' || (mode === 'stop' && t < 0.45)));

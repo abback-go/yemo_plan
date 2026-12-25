@@ -204,7 +204,7 @@ export function createFoe(ctx, duel) {
   function stagger(dir) {
     api.poise = FOE.poise; api.stats.staggers++; openT = 0; armourT = FOE.stagger + 0.4; firmT = FOE.stagger + FOE.firm.time;
     if (B.attacks.id) api.stats.interrupts++;
-    B.attacks.react.stagger(dir);
+    B.attacks.react.stagger(dir); B.body.soften(0.7);
     B.brain.wait(FOE.stagger);
     emit('stagger', { duration: FOE.stagger, level: 1 });
   }

@@ -36,7 +36,7 @@ const FOLLOW = [[CH.fi, 3, 0.02], [CH.chR, 3, 0.012], [CH.sp, 3, 0.02], [CH.hipR
  * first: share of it on the very tick; stay, dur: s until he starts to straighten / has; from: least strength.
  */
 const LONG = {
-  thrust: { shape: 'fold', first: 0.5, stay: 0.1, dur: 0.5, from: 0.5 },
+  thrust: { shape: 'fold', first: 0.38, stay: 0.1, dur: 0.5, from: 0.5 },
   lance_fire: { shape: 'slam', first: 0.62, stay: 0.1, dur: 0.6, from: FOE.spear },
 };
 const PAST = 10;                                              // ticks he remembers of his own blade
@@ -163,6 +163,7 @@ export function createBody(ctx, e, skin) {
       const s0 = side(at(k)), w = k ? k - (s0 < 0 ? clamp(-s0 / (side(at(k - 1)) - s0), 0, 1) : 0) : 0;
       if (back && N > 1) { pose(Math.min(N - 1, w + back), held); handOf(held, 'R', hB); }
       if (w > 0) { const [a, b, u] = pose(w, held); e.position.x = lerp(a.x, b.x, u); e.position.z = lerp(a.z, b.z, u); e.yaw = a.yaw + wrapA(b.yaw - a.yaw) * u; } else held.set(blend.out);
+      if (w > 0) for (const c of [CH.hip, CH.hipR, CH.sp, CH.chR, CH.hd]) for (let i = c; i < c + 3; i++) held[i] = lerp(held[i], blend.out[i], 0.5);       // the blade goes back to where it met the steel, his own weight only half the way
       if (back && N > 1) { handOf(held, 'R', hA); setHand(held, 'R', hA.p, hB.q); }
       add.armR.set(0, 0, 0); add.bladeR.set(0, 0, 0); jolt.reset(); shake.reset(); S.moves.length = 0; vel.set(0, 0, 0); lastVel.set(0, 0, 0);
       const p = V().copy(star).addScaledVector(way, -clear), h = V(), d = V(), chest = rig.b('chest'), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), put = () => sk.apply(held, add, feet, S.look === false ? null : look, 1 / 120);
@@ -207,6 +208,8 @@ export function createBody(ctx, e, skin) {
       if (long && strength >= long.from) flinches.push({ t: 0, dur: long.dur, k: (0.45 + 0.75 * strength) / (long.shape === 'fold' ? 1.05 : busy), dx, dz, tw: Math.sign(tw || 1) * Math.max(0.7, Math.abs(tw)), h: at.y - e.position.y, side, part, tag, long });
       else flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: (0.45 + 0.75 * strength) / busy, dx, dz, tw, h: at.y - e.position.y, side, part, tag });
     },
+    /** The pose itself now says what the blow did: less of it on top. */
+    soften(k) { for (const f of flinches) f.k *= k; },
     /** Impulse through the sword arm (steel met stone). */
     clank(k) { jolt.v.x += -k * 9; jolt.v.z += k * 7; shake.v.set(k * 3, k * 2, -k * 3); },
     thud(k) { dip.kick(-k); },
