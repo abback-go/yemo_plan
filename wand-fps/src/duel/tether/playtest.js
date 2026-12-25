@@ -215,8 +215,9 @@ export default [
       if (n === 40) s.tap('d_tether');                                    // into the air
       if (n === 400) idleFoe(5);
       if (n === 440) s.tap('d_tether');
+      if (n === 500) R.leant = D.tether.sides.map((x) => Math.abs(x.lean) + Math.abs(x.edge));
       if (n === 560) kill(ctx);                                           // he falls while bound
-      if (n === 900) idleFoe(5);
+      if (n === 900) { idleFoe(5); R.left = D.tether.sides.map((x) => Math.abs(x.lean) + Math.abs(x.leanTo) + Math.abs(x.edge)); }
       if (n === 940) s.tap('d_tether');
       if (n > 1480 && n < 1510) face(ctx);
       s.hold('right', n > 1040 && n < 1090);
@@ -252,6 +253,7 @@ export default [
         ok('순보가 끊는다', near(900, 1500, 'cast latch taut release') && clean('dash') && /^dash idle/.test(R.dashAct || ''), `${seq(900, 1500)} | ${R.dashAct} | ${R.marks.dash}`),
         ok('두 번째 누름은 놓는다', near(1500, 2000, 'cast latch taut release') && clean('second'), `${seq(1500, 2000)} | ${R.marks.second}`),
         ok('감는 중에 재시작하면 같은 틱에 사라진다', clean('restart'), `${seq(2000, 2400)} | ${R.marks.restart} ${R.restartT}`),
+        ok('다시 시작하면 지난번 첫 접점의 각도를 잊는다(같은 씨앗은 같은 싸움)', R.leant.some((x) => x > 0) && R.left.every((x) => x === 0), `전 ${R.leant.map((x) => x.toFixed(1)).join(' ')}, 뒤 ${R.left.map((x) => x.toFixed(1)).join(' ')}`),
         ok('끝까지 버티면 스스로 놓는다', a && b && (b.t - a.t) / 120 > 2 && (b.t - a.t) / 120 < 3.4 && clean('held'), `${seq(2400, 3300)} | ${R.marks.held}`),
         ok('나는 동안 쓰러져도 깨끗이 끝난다', R.ev.some((e) => e.t >= 3340 && (e.phase === 'break' || e.phase === 'release')) && clean('late'), `${seq(3300, 3800)} | ${R.marks.late}`),
         ok('신호가 나갈 때 위치는 유한하고 상태가 이미 바뀌어 있다', R.ev.every((e) => Number.isFinite(e.p.x + e.p.y + e.p.z) && ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] === e.st), R.ev.filter((e) => ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] !== e.st).map((e) => e.phase + e.st).join(' ') || 'ok'),

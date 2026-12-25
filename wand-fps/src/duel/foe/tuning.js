@@ -8,7 +8,7 @@ export const FOE = {
   near: 2.4, far: 9, bodies: 1.32,                // closest he steps to the player himself
   gap: [0.5, 1.3], gapPressed: [0.3, 0.8],        // rest between two attacks; below 45 % health
   idleMax: 2.2,                                   // never longer than this without the next one starting
-  press: { hard: 1.1, late: 1.8, bound: 2.5, due: 2.8 },  // s since his last attack ended (the player's clock, slow motion included): nothing breaks his guard or drives him back any more / he takes the first chance / not even the streams hold him / not even a stab keeps him quiet
+  press: { hard: 1.1, late: 1.8, out: 2.2, bound: 2.5, due: 2.5 },  // s since his last attack ended (the player's clock, slow motion included): nothing breaks his guard or drives him back any more / he takes the first chance / he strikes out of a spring, without landing first / not even the streams hold him / not even a stab keeps him quiet
   armour: 1.8,                                    // after being driven back he cannot be driven back again for this long
   spear: 0.84,                                     // strength of a lance from which it is a spear and not a dart: charge 0.6 and more
   thrust: { shove: 0.35, hush: 0.42 },            // a stab that lands: m he loses within 0.15 s whatever he is doing, s in which he announces nothing new

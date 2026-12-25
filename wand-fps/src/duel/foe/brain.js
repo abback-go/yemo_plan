@@ -103,7 +103,7 @@ export function createBrain(ctx, duel, B) {
       S.hush = Math.max(0, S.hush - dt);
       if (duel.foeAwake) { S.rest -= dt; S.since += dt; S.quiet = attacks.id ? 0 : S.quiet + TICK; }
     },
-    note(id) { S.hist.push(id); if (S.hist.length > 12) S.hist.shift(); S.since = 0; S.held = 0; },
+    note(id) { S.hist.push(id); if (S.hist.length > 12) S.hist.shift(); S.since = 0; S.held = 0; S.hop = 0; },        // the spring he struck out of is over
     /** One tick of free will (no action is running). */
     tick(dt) {
       const e = B.e, p = P(), dx = p.position.x - e.position.x, dz = p.position.z - e.position.z, d = Math.hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d;
@@ -130,7 +130,8 @@ export function createBrain(ctx, duel, B) {
       const eager = S.aim > 0.35 || S.still > 1.4 || S.ranged > 2;
       const late = S.quiet > FOE.press.late;
       const A = duel.arena, faced = Math.abs(wrapA(body.state.face - e.yaw)) < (late ? 0.9 : 0.45);
-      if (S.hop <= 0 && S.hush <= 0 && faced && (S.rest <= 0 || late || (eager && S.rest < (S.aim > 0.5 ? 0.9 : 0.45) && S.since > FOE.gap[0]))) {
+      // pressed for time he does not land first: off the player's blade he announces out of the spring
+      if ((S.hop <= 0 || S.quiet > FOE.press.out) && S.hush <= 0 && faced && (S.rest <= 0 || late || (eager && S.rest < (S.aim > 0.5 ? 0.9 : 0.45) && S.since > FOE.gap[0]))) {
         if (off && S.held < (late ? 0.25 : 0.5)) S.held += dt;
         else {
           const N = S.next && ATTACKS[S.next], fits = N && d >= N.range[0] && d <= N.range[1];
@@ -138,7 +139,7 @@ export function createBrain(ctx, duel, B) {
           const id = fits || (S.rest > -0.35 && !late) ? (fits ? S.next : null) : choose(d, off) || (late ? atOnce(d) : null);       // chased at arm's length with two strings behind him: a short dash, not one more spring back
           if (id) { B.begin(id); return; }
           // at arm's length with two strings behind him: break away, then come back with something else
-          if ((S.rest < -0.35 || late) && d < 5) leap(e, ux, uz);
+          if (S.hop <= 0 && (S.rest < -0.35 || late) && d < 5) leap(e, ux, uz);
         }
       }
       // the plan needs distance and there is ground behind him: one spring instead of a long retreat
