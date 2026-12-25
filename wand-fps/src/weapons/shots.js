@@ -85,29 +85,42 @@ const SHOTS = [
 // ---- grip close-up: lookdev camera parented to the hand (the first-person camera is unchanged).
 // Views are authored in the hand's local frame (wrist origin, fingers -Z, back of hand +Y,
 // thumb -X for the right hand). Background: the player looks up at the night sky.
+// keyDir: key light offset in camera space [right, up, forward] (grazing light for the knuckles).
 const FIST = [-0.004, -0.019, -0.063];
 const GRIP_VIEWS = [
   { f: 14, desc: '엄지 쪽 측면', solo: 'right', space: 'handR', eye: [-0.19, 0.045, -0.085], target: FIST, up: [0, 1, 0] },
   { f: 21, desc: '손바닥 쪽(아래)', solo: 'right', space: 'handR', eye: [0.012, -0.205, -0.05], target: FIST, up: [0, 0, -1] },
-  { f: 28, desc: '손등', solo: 'right', space: 'handR', eye: [0.03, 0.2, -0.03], target: [0, -0.006, -0.058], up: [0, 0, -1] },
+  { f: 28, desc: '손등(손가락 쪽에서 스치는 빛)', solo: 'right', space: 'handR', eye: [0.03, 0.19, -0.02], target: [0, -0.004, -0.068], up: [0, 0, -1], keyDir: [-0.9, 2.2, 0.35] },
   { f: 35, desc: '3/4 정면(손가락 쪽)', solo: 'right', space: 'handR', eye: [0.07, -0.075, -0.2], target: FIST, up: [0, 1, 0] },
-  { f: 46, desc: '별창 그립 3/4', solo: 'right', space: 'handR', eye: [-0.13, 0.085, -0.175], target: [-0.002, -0.02, -0.066], up: [0, 1, 0], weapon: 'starlance' },
-  { f: 53, desc: '별창 왼손(받침) 아래', solo: 'left', space: 'handL', eye: [-0.02, -0.21, -0.07], target: [0, -0.02, -0.06], up: [0, 0, -1], weapon: 'starlance' },
+  { f: 42, desc: '엄지·검지 고리 3/4 위', solo: 'right', space: 'handR', eye: [-0.12, 0.12, -0.2], target: FIST, up: [0, 1, 0] },
+  { f: 49, desc: '별창 그립 3/4', solo: 'right', space: 'handR', eye: [-0.13, 0.085, -0.175], target: [-0.002, -0.02, -0.066], up: [0, 1, 0], weapon: 'starlance' },
+  { f: 56, desc: '별창 왼손(받침) 아래', solo: 'left', space: 'handL', eye: [-0.02, -0.21, -0.07], target: [0, -0.02, -0.06], up: [0, 0, -1], weapon: 'starlance' },
+  { f: 63, desc: '왼손 영창 자세(반딧불)', solo: 'left', space: 'handL', eye: [0.06, -0.13, -0.19], target: [0, -0.02, -0.065], up: [0, 1, 0] },
 ];
+// first-person tail (normal camera): sprint, then the left-hand shockwave throw
+const FP = { look: 64, sprint: [66, 92], throwTap: 96, shots: [88, 102, 106] };
 SHOTS.push({
   name: 'wpn_grip_closeup',
   items: ['weapons'],
-  desc: '오른손 그립 클로즈업(룩데브 카메라, 손 기준): 반딧불 완드를 쥔 주먹 — ① 엄지 쪽 측면 ② 손바닥 쪽 ③ 손등 ④ 3/4 정면, ⑤ 별창 그립, ⑥ 별창 받침 왼손. 완드가 손바닥 안(엄지·검지 사이로 들어가 새끼 쪽 손바닥 밑동으로 나옴)에 자리 잡고 손가락 마디가 감싸는지, 장갑 가죽 결·솔기·스티치·관절 주름·마모·커프',
-  frames: 54,
-  captureFrames: GRIP_VIEWS.map((v) => v.f),
+  desc: '오른손 그립 클로즈업(룩데브 카메라, 손 기준): 반딧불 완드를 쥔 주먹 — ① 엄지 쪽 측면 ② 손바닥 쪽 ③ 손등(스치는 빛) ④ 3/4 정면 ⑤ 엄지·검지 고리, ⑥ 별창 그립, ⑦ 별창 받침 왼손, ⑧ 왼손 영창 자세. 이어서 1인칭 카메라로 ⑨ 질주 ⑩⑪ 충격파 투척(왼손) 중 오른손 그립 유지. 완드가 손바닥 안(엄지·검지 사이로 들어가 새끼 쪽 손바닥 밑동으로 나옴)에 자리 잡고 마디 진 손가락이 감싸는지, 장갑 가죽 결·솔기·스티치·관절 주름·마모·커프',
+  frames: 107,
+  captureFrames: GRIP_VIEWS.map((v) => v.f).concat(FP.shots),
   setup(ctx) { t0 = stage(ctx, 'firefly'); ctx.player.setLook(RANGE_SPOTS.lane.yaw, 0.95); },
   script(tick, s, ctx) {
     s.clear();
     const f = Math.floor((k(tick) - 1) / 2);
+    const vm = ctx.weapons.viewmodel;
+    if (f >= FP.look) {
+      if (vm.debugView) { vm.debugView = null; ctx.player.setLook(RANGE_SPOTS.lane.yaw, 0); }
+      const run = f >= FP.sprint[0] && f < FP.sprint[1];
+      s.hold('forward', run); s.hold('sprint', run);
+      if (k(tick) === FP.throwTap * 2 + 1) s.tap('shockwave');
+      return;
+    }
     const v = GRIP_VIEWS.find((q) => f <= q.f) || GRIP_VIEWS[GRIP_VIEWS.length - 1];
     const want = v.weapon || 'firefly';
     if (ctx.weapons.id !== want) ctx.weapons.equip(want, { instant: true });
-    ctx.weapons.viewmodel.debugView = { solo: v.solo, space: v.space, eye: v.eye, target: v.target, up: v.up, fov: 32, light: { key: 2.6, rim: 2.2, fill: 1 } };
+    vm.debugView = { solo: v.solo, space: v.space, eye: v.eye, target: v.target, up: v.up, fov: 32, light: { key: 2.6, rim: 2.2, fill: 1, dir: v.keyDir } };
   },
 });
 

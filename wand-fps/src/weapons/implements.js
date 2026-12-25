@@ -123,11 +123,11 @@ export function buildStaff(M) {
     for (let i = 0; i <= n; i++) { const z = z0 + (z1 - z0) * (i / n); rings.push({ z, r: R(z) }); }
     return lathe(rings, { radial: 32, uTile: 0.25, vTile: 0.1 });
   };
-  ebony.push(shaft(0.62, 0.064, 24), shaft(-0.066, -0.742, 48));
-  // grip wrap
+  ebony.push(shaft(0.62, 0.064, 24), shaft(-0.13, -0.742, 46));
+  // grip wrap (long enough for the right hand to choke up 6 cm when aiming, see viewmodel adsSlide)
   {
     const rings = [];
-    for (let i = 0; i <= 60; i++) { const z = 0.05 - (i / 60) * 0.102; rings.push({ z, r: 0.0152 }); }
+    for (let i = 0; i <= 96; i++) { const z = 0.05 - (i / 96) * 0.166; rings.push({ z, r: 0.0152 }); }
     wrap.push(lathe(rings, {
       radial: 32, uTile: 0.06, vTile: 0.06,
       mod: (th, z, r) => { const ph = th / (Math.PI * 2) + z / 0.014; const s = Math.abs(Math.sin(ph * Math.PI)); return r + 0.0011 * Math.pow(s, 0.45) - 0.0003; },
@@ -137,7 +137,7 @@ export function buildStaff(M) {
     { z: z + w / 2, r: r0 - 0.0008 }, { z: z + w / 2 - 0.001, r: r0 + 0.0012 }, { z: z + w * 0.18, r: r0 + 0.0016 }, { z: z + w * 0.08, r: r0 + 0.0008 },
     { z: z - w * 0.08, r: r0 + 0.0008 }, { z: z - w * 0.18, r: r0 + 0.0016 }, { z: z - w / 2 + 0.001, r: r0 + 0.0012 }, { z: z - w / 2, r: r0 - 0.0008 },
   ], { radial: 32, uTile: 0.04, vTile: 0.04 });
-  silver.push(band(0.058, 0.014), band(-0.059, 0.014), band(-0.31, 0.01, 0.0138), band(-0.6, 0.01, 0.0132));
+  silver.push(band(0.058, 0.014), band(-0.123, 0.014), band(-0.31, 0.01, 0.0138), band(-0.6, 0.01, 0.0132));
   // butt cap (mostly off-screen)
   silver.push(lathe([{ z: 0.64, r: 0.001 }, { z: 0.638, r: 0.011 }, { z: 0.63, r: 0.0152 }, { z: 0.62, r: 0.0146 }], { radial: 24 }));
   // head collar: stacked silver rings flaring into the crescent cage

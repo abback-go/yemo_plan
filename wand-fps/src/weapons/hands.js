@@ -35,6 +35,7 @@ const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t
 const g2 = (d, s) => Math.exp(-(d * d) / (s * s));
 const TAU = Math.PI * 2;
 const pw = (v, e) => (v < 0 ? -Math.pow(-v, e) : Math.pow(v, e));
+const mix = (a, b, t) => a + (b - a) * t;
 
 // ===================================================================== poses
 /**
@@ -78,11 +79,22 @@ export function copyPose(a, out) { return lerpPose(a, a, 0, out); }
 const BI = { wrist: 0, cuff: 1, metaRing: 2, metaPinky: 3 };
 const fingerBone = (i, k) => 4 + i * 3 + k;
 const thumbBone = (k) => 16 + k;
+/**
+ * Joint helper bones (one per finger / thumb joint): a sibling of the joint's child bone that turns
+ * HALF of the joint rotation and is pushed toward the back of the digit as the joint flexes. Skin
+ * around a joint blends parent -> helper -> child, so no two influences are more than half the
+ * flexion apart: knuckles keep their volume (no linear-blend collapse / hose bend) and the palmar
+ * side folds into a crease instead of pinching.
+ */
+const fingerHelper = (i, k) => 19 + i * 3 + k;
+const thumbHelper = (k) => 31 + k;
 const fingerParent = (i) => (i === 2 ? BI.metaRing : i === 3 ? BI.metaPinky : BI.wrist);
 const CUP_AXIS = new THREE.Vector3(...CUP.axis).normalize();
 const CUP_PIVOT = new THREE.Vector3(...CUP.pivot);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
+/** Dorsal push of a joint helper: share of the digit radius per (1 - cos(half angle)). */
+const HELPER_PUSH = 0.55;
 
 /** Right-hand rest orientation of the thumb metacarpal bone. */
 function thumbRestQuat() {
@@ -96,12 +108,16 @@ function thumbRestQuat() {
 const THUMB_REST = thumbRestQuat();
 
 // ===================================================================== profiles
-/** Finger radius along s (MCP = 0) before angular shaping; 0 at the tip apex. */
+/**
+ * Finger radius along s (MCP = 0) before angular shaping; 0 at the tip apex. Tapers 20 % from the
+ * knuckle to the tip pad, with a waist in the middle of every phalanx (bone shafts are thinner than
+ * the joints), so the silhouette reads as three bones and two knuckles rather than a capsule.
+ */
 export function fingerRadius(F, s) {
   const { J1, J2, T, rt } = fingerSpan(F);
-  let r = s < 0 ? F.r * 1.02 : F.r * (1 - 0.25 * Math.min(1, s / (T - rt)));
+  let r = s < 0 ? F.r * 1.02 : F.r * (1 - 0.2 * Math.min(1, s / (T - rt)));
   const waist = (a, L, k) => { const u = (s - a) / L; if (u > 0 && u < 1) r *= 1 - k * Math.sin(Math.PI * u) ** 2; };
-  waist(0, F.lens[0], 0.055); waist(J1, F.lens[1], 0.05); waist(J2, F.lens[2] - rt, 0.02);
+  waist(0.004, F.lens[0] - 0.004, 0.055); waist(J1, F.lens[1], 0.05); waist(J2, F.lens[2] - rt, 0.02);
   if (s > T - rt) r *= Math.sqrt(Math.max(0, 1 - ((s - (T - rt)) / rt) ** 2));
   return r;
 }
@@ -109,18 +125,25 @@ function fingerShape(F, s, th, out) {
   const { J1, J2, T, rt } = fingerSpan(F);
   const r = fingerRadius(F, s);
   const c = Math.cos(th), sn = Math.sin(th);
-  const dors = sn > 0 ? sn : 0, palm = sn < 0 ? -sn : 0;
   const rf = F.r, L = F.lens;
-  let k = 1;
-  k += dors * dors * (0.2 * g2(s - J1, 0.5 * rf) + 0.12 * g2(s - J2, 0.4 * rf));
-  k += palm * palm * (0.07 * g2(s - 0.55 * L[0], 0.3 * L[0]) + 0.07 * g2(s - (J1 + 0.5 * L[1]), 0.3 * L[1]) + 0.12 * g2(s - (J2 + 0.42 * L[2]), 0.3 * L[2]));
-  const p4 = palm ** 4;
-  k -= p4 * (0.07 * g2(s - J1, 0.09 * rf) + 0.06 * g2(s - J2, 0.08 * rf) + 0.05 * g2(s - 0.004, 0.1 * rf));
-  const tipW = ss(J2 + 0.3 * L[2], T - rt * 0.5, s);
-  const ry = sn >= 0 ? 0.84 - 0.08 * tipW : 0.9;
-  // rounded-square section along the phalanges (flatter back and sides), round at the tip
-  const e = 0.87 + 0.13 * tipW;
-  out.x = pw(c, e) * r * k; out.y = pw(sn, e) * r * k * ry;
+  // joints: lateral condyles (knuckles wider than the bone shafts) and the dorsal head of the
+  // phalanx just proximal of the joint axis (the bump that leads the curl of a fist)
+  const kP = g2(s - (J1 - 0.12 * rf), 0.5 * rf), kD = g2(s - (J2 - 0.1 * rf), 0.42 * rf);
+  // base flare: the proximal phalanx widens into the web so neighbours close up in a fist
+  const lat = (1 + 0.1 * kP + 0.08 * kD) * (1 + 0.07 * g2(s - 0.003, 0.6 * rf));
+  const kd = 1 + 0.15 * kP + 0.11 * kD;
+  // palmar: pads, fingertip pulp, flexion creases
+  let kp = 1 + 0.07 * g2(s - 0.55 * L[0], 0.3 * L[0]) + 0.07 * g2(s - (J1 + 0.5 * L[1]), 0.3 * L[1]) + 0.15 * g2(s - (J2 + 0.45 * L[2]), 0.3 * L[2]);
+  kp -= 0.08 * g2(s - J1, 0.12 * rf) + 0.07 * g2(s - J2, 0.1 * rf) + 0.05 * g2(s - 0.004, 0.12 * rf);
+  // nail plate: flat back over the distal phalanx; the apex stays round
+  const nail = ss(J2 + 0.12 * L[2], J2 + 0.4 * L[2], s) * (1 - ss(T - 0.55 * rt, T - 0.05 * rt, s));
+  const tipW = ss(T - rt, T - 0.25 * rt, s);
+  // section: rounded rectangle on the back (squarest over the knuckles and the nail), rounder palmar
+  const ed = mix(0.8 - 0.14 * Math.max(kP, kD) - 0.16 * nail, 1, tipW);
+  const ep = mix(0.9, 1, tipW);
+  const e = sn >= 0 ? ed : ep;
+  const ry = sn >= 0 ? (0.83 - 0.1 * nail) * kd : 0.9 * kp;
+  out.x = pw(c, e) * r * lat; out.y = pw(sn, e) * r * ry;
   return out;
 }
 export function thumbRadius(s) {
@@ -130,9 +153,9 @@ export function thumbRadius(s) {
   if (s < 0) r = R[0];
   else if (s < J1) r = R[0] + (R[1] * 1.03 - R[0]) * ss(0, J1, s);
   else if (s < J2) r = R[1] * 1.03 - (R[1] * 1.03 - R[2] * 1.02) * ((s - J1) / (J2 - J1));
-  else r = R[2] * 1.02 - 0.0004 * ((s - J2) / (T - J2));
+  else r = R[2] * 1.02 - 0.0006 * ((s - J2) / (T - J2));
   const waist = (a, L, k) => { const u = (s - a) / L; if (u > 0 && u < 1) r *= 1 - k * Math.sin(Math.PI * u) ** 2; };
-  waist(J1, J2 - J1, 0.05);
+  waist(0.012, J1 - 0.012, 0.05); waist(J1, J2 - J1, 0.075);
   if (s > T - rt) r *= Math.sqrt(Math.max(0, 1 - ((s - (T - rt)) / rt) ** 2));
   return r;
 }
@@ -140,16 +163,34 @@ function thumbShape(s, th, out) {
   const { J1, J2, T, rt } = thumbSpan();
   const r = thumbRadius(s);
   const c = Math.cos(th), sn = Math.sin(th);
-  const dors = sn > 0 ? sn : 0, palm = sn < 0 ? -sn : 0;
-  let k = 1;
-  k += dors * dors * (0.12 * g2(s - J1, 0.008) + 0.1 * g2(s - J2, 0.006));
-  k += palm * palm * (0.08 * g2(s - (J1 + 0.5 * (J2 - J1)), 0.009) + 0.15 * g2(s - (J2 + 0.45 * (T - J2)), 0.008));
-  k -= palm ** 4 * (0.07 * g2(s - J1, 0.0011) + 0.07 * g2(s - J2, 0.001));
-  const tipW = ss(J2 + 0.008, T - rt * 0.5, s);
-  const wx = 1 + 0.07 * ss(J1, J2 + 0.01, s);
-  const ry = sn >= 0 ? 0.82 - 0.08 * tipW : 0.92;
-  out.x = c * r * k * wx; out.y = sn * r * k * ry;
+  const kM = g2(s - (J1 - 0.0015), 0.0058), kI = g2(s - (J2 - 0.0012), 0.0048);
+  const lat = (1 + 0.08 * kM + 0.07 * kI) * (1 + 0.1 * ss(J1, J2 + 0.01, s));
+  const kd = 1 + 0.13 * kM + 0.1 * kI;
+  let kp = 1 + 0.08 * g2(s - (J1 + 0.5 * (J2 - J1)), 0.009) + 0.17 * g2(s - (J2 + 0.45 * (T - J2)), 0.008);
+  kp -= 0.07 * g2(s - J1, 0.0011) + 0.07 * g2(s - J2, 0.001);
+  const nail = ss(J2 + 0.005, J2 + 0.012, s) * (1 - ss(T - 0.55 * rt, T - 0.05 * rt, s));
+  const tipW = ss(T - rt, T - 0.25 * rt, s);
+  const ed = mix(0.82 - 0.12 * Math.max(kM, kI) - 0.16 * nail, 1, tipW);
+  const e = sn >= 0 ? ed : mix(0.92, 1, tipW);
+  const ry = sn >= 0 ? (0.8 - 0.1 * nail) * kd : 0.92 * kp;
+  out.x = pw(c, e) * r * lat; out.y = pw(sn, e) * r * ry;
   return out;
+}
+/**
+ * Skin weights along a digit: parent -> helper -> child around each joint centre c[k], blend
+ * half-width wide on the back (round knuckle) and tight on the palm side (sharp crease).
+ */
+function digitWeights(s, dors01, bones, c, hd, hp) {
+  const w = [];
+  let prev = 1;
+  for (let k = 0; k < 3; k++) {
+    const h = hp[k] + (hd[k] - hp[k]) * dors01;
+    const a = ss(c[k] - h, c[k], s), b = ss(c[k], c[k] + h, s);
+    w.push([bones[2 * k], prev - a], [bones[2 * k + 1], a - b]);
+    prev = b;
+  }
+  w.push([bones[6], prev]);
+  return w;
 }
 
 // ===================================================================== geometry
@@ -170,19 +211,20 @@ const _pt = new THREE.Vector3(), _sh = { x: 0, y: 0 };
 function palmWeights(q, palmar) {
   const x = q.x, z = q.z;
   const wc = 0.95 * ss(0.004, 0.04, x) * ss(0.004, -0.045, z);
-  const wt = 0.5 * ss(-0.01, -0.03, x) * g2(z + 0.032, 0.03) * (palmar ? 1 : 0.55);
+  // thenar rides the thumb's CMC helper (half the metacarpal swing)
+  const wt = 0.95 * ss(-0.01, -0.03, x) * g2(z + 0.032, 0.03) * (palmar ? 1 : 0.5);
   let sum = wc + wt;
-  // distal palm rides the proximal phalanges: palmar webs (0.42) and, over the knuckles and the
-  // rounded distal end, both halves (~0.62) so the end cap follows the knuckle when the finger flexes
+  // distal palm rides the MCP helpers: the knuckle heads (just proximal of the joint axis) stay with
+  // the metacarpals, the rounded end past the axis and the palmar webs turn half way with the finger
   const wf = FINGERS.map((F) => {
     const bz = F.base[2];
-    const k = palmar ? 0.42 * ss(bz + 0.014, bz - 0.004, z) + 0.2 * ss(bz - 0.002, bz - 0.008, z) : 0.62 * ss(bz + 0.002, bz - 0.009, z);
+    const k = palmar ? 0.7 * ss(bz + 0.014, bz - 0.004, z) + 0.3 * ss(bz - 0.002, bz - 0.008, z) : ss(bz - 0.0005, bz - 0.0085, z);
     return k * g2(x - F.base[0], palmar ? 0.0085 : 0.0095);
   });
   for (const f of wf) sum += f;
-  const k = sum > 0.95 ? 0.95 / sum : 1;
-  const w = [[BI.wrist, 1 - sum * k], [BI.metaPinky, wc * k], [thumbBone(0), wt * k]];
-  wf.forEach((f, i) => w.push([fingerBone(i, 0), f * k]));
+  const k = sum > 1 ? 1 / sum : 1;
+  const w = [[BI.wrist, 1 - sum * k], [BI.metaPinky, wc * k], [thumbHelper(0), wt * k]];
+  wf.forEach((f, i) => w.push([fingerHelper(i, 0), f * k]));
   return w;
 }
 function buildPalm(P) {
@@ -230,17 +272,14 @@ function buildFinger(P, i) {
   const S = tubeStations(FINGER_S0, T, rt, 0.0015);
   const base = P.n;
   const rect = GA.fingers[i];
+  const chain = [fingerParent(i), fingerHelper(i, 0), fingerBone(i, 0), fingerHelper(i, 1), fingerBone(i, 1), fingerHelper(i, 2), fingerBone(i, 2)];
+  const jc = [0, J1, J2], hd = [0.62 * F.r, 0.52 * F.r, 0.44 * F.r], hp = [0.34 * F.r, 0.26 * F.r, 0.22 * F.r];
   for (const s of S) {
     for (let j = 0; j <= NR; j++) {
       const th = (j / NR) * TAU;
       fingerShape(F, s, th, _sh);
       atlasUV(rect, j / NR, (s - FINGER_S0) / (T - FINGER_S0), _uv);
-      // blend widths: wide over the knuckles, tight in the palmar creases
-      const dors = (Math.sin(th) + 1) / 2;
-      const h0 = F.r * (0.4 + 0.55 * dors), h1 = F.r * (0.3 + 0.45 * dors), h2 = F.r * (0.25 + 0.35 * dors);
-      const o0 = 0.0015 * dors;
-      const t0 = ss(o0 - h0, o0 + h0, s), t1 = ss(J1 - h1, J1 + h1, s), t2 = ss(J2 - h2, J2 + h2, s);
-      const w = [[fingerParent(i), 1 - t0], [fingerBone(i, 0), t0 * (1 - t1)], [fingerBone(i, 1), t1 * (1 - t2)], [fingerBone(i, 2), t2]];
+      const w = digitWeights(s, (Math.sin(th) + 1) / 2, chain, jc, hd, hp);
       P.v(F.base[0] + _sh.x, F.base[1] + _sh.y, F.base[2] - s, _uv[0], _uv[1], w, 10 + i);
     }
   }
@@ -252,17 +291,16 @@ function buildThumb(P) {
   const S = tubeStations(THUMB.s0, T, rt, 0.0015);
   const base = P.n;
   const m = new THREE.Matrix4().compose(new THREE.Vector3(...THUMB.base), THUMB_REST, ONE);
+  const chain = [BI.wrist, thumbHelper(0), thumbBone(0), thumbHelper(1), thumbBone(1), thumbHelper(2), thumbBone(2)];
+  const r1 = THUMB.r[1];
+  const jc = [-0.001, J1, J2], hd = [0.011, 0.56 * r1, 0.46 * r1], hp = [0.011, 0.3 * r1, 0.24 * r1];
   for (const s of S) {
     for (let j = 0; j <= NR; j++) {
       const th = (j / NR) * TAU;
       thumbShape(s, th, _sh);
       _pt.set(_sh.x, _sh.y, -s).applyMatrix4(m);
       atlasUV(GA.thumb, j / NR, (s - THUMB.s0) / (T - THUMB.s0), _uv);
-      const dors = (Math.sin(th) + 1) / 2;
-      const r = THUMB.r[1];
-      const h1 = r * (0.35 + 0.4 * dors), h2 = r * (0.28 + 0.32 * dors);
-      const t0 = ss(-0.012, 0.01, s), t1 = ss(J1 - h1, J1 + h1, s), t2 = ss(J2 - h2, J2 + h2, s);
-      const w = [[BI.wrist, 1 - t0], [thumbBone(0), t0 * (1 - t1)], [thumbBone(1), t1 * (1 - t2)], [thumbBone(2), t2]];
+      const w = digitWeights(s, (Math.sin(th) + 1) / 2, chain, jc, hd, hp);
       P.v(_pt.x, _pt.y, _pt.z, _uv[0], _uv[1], w, 20);
     }
   }
@@ -388,6 +426,7 @@ function thumbBaseQuat(T, out) { return out.copy(THUMB_REST).multiply(_qq.setFro
  * Build a skinned gloved hand. Returns { mesh, root, cuff, bones, setPose(pose), pose, side, sign, tips[] }.
  * mesh is positioned at the wrist; its transform is the hand frame.
  */
+const _hp = new THREE.Vector3();
 export function buildHand(side, material) {
   const s = side === 'left' ? -1 : 1;
   const M = handModel();
@@ -429,6 +468,16 @@ export function buildHand(side, material) {
   const t0 = mk('thumb0', root, THUMB.base), t1 = mk('thumb1', t0, [0, 0, -THUMB.lens[0]]), t2 = mk('thumb2', t1, [0, 0, -THUMB.lens[1]]);
   const thumbTip = new THREE.Object3D(); thumbTip.position.set(0, 0, -THUMB.lens[2]); t2.add(thumbTip);
   t0.quaternion.copy(mirrorQuat(THUMB_REST.clone(), s));
+  // joint helpers (bone order: fingers x 3 joints, then thumb x 3; see fingerHelper / thumbHelper)
+  const helpers = [];
+  const mkHelper = (name, child, rad) => {
+    const h = new THREE.Bone(); h.name = side + ':' + name;
+    h.position.copy(child.position); h.quaternion.copy(child.quaternion);
+    child.parent.add(h); bones.push(h);
+    helpers.push({ h, child, q0: child.quaternion.clone(), p0: child.position.clone(), rad });
+  };
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) mkHelper(FINGERS[i].name + 'H' + k, fingers[i].b[k], FINGERS[i].r * [1, 0.86, 0.76][k]);
+  [t0, t1, t2].forEach((b, k) => mkHelper('thumbH' + k, b, THUMB.r[k]));
 
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.name = 'vm:hand:' + side;
@@ -453,6 +502,12 @@ export function buildHand(side, material) {
     t0.quaternion.copy(mirrorQuat(thumbBaseQuat(p.t, q), s));
     t1.quaternion.setFromAxisAngle(X_AXIS, -p.t[3]);
     t2.quaternion.setFromAxisAngle(X_AXIS, -p.t[4]);
+    for (const H of helpers) {
+      H.h.quaternion.copy(H.q0).slerp(H.child.quaternion, 0.5);
+      const ang = 2 * Math.acos(clamp(Math.abs(H.q0.dot(H.child.quaternion)), 0, 1));
+      _hp.set(0, H.rad * HELPER_PUSH * (1 - Math.cos(ang / 2)), 0).applyQuaternion(H.h.quaternion);
+      H.h.position.copy(H.p0).add(_hp);
+    }
   }
   setPose(POSES.relaxed);
   return { mesh, root, cuff, bones, setPose, pose, side, sign: s, tips: fingers.map((f) => f.tip).concat([thumbTip]) };
@@ -706,6 +761,26 @@ export function solveGrip(spec) {
   const axial = (p) => ((p.x - C.x) * d.x + (p.y - C.y) * d.y + (p.z - C.z) * d.z) * 1000;
   const mid = new THREE.Vector3();
   const tMin = axial(mid.addVectors(caps[1][1].a, caps[1][1].b).multiplyScalar(0.5)) + (TS.axial ?? 0);
+  // power-grip closure: the thumb's distal pad lies across the OUTSIDE of the index / middle middle
+  // phalanges (the side away from the shaft), closing the ring around the shaft with no gap
+  const tgt = new THREE.Vector3(), pad = new THREE.Vector3(), nrm = new THREE.Vector3(), acr = new THREE.Vector3(), tdir = new THREE.Vector3();
+  {
+    // on the index middle phalanx at `along`, on its back (away from the shaft) turned `side` rad
+    // toward the thumb side, one finger + one thumb radius out
+    const ca = caps[0][1];
+    tgt.lerpVectors(ca.a, ca.b, TS.along ?? 0.55);
+    const u = new THREE.Vector3().subVectors(ca.b, ca.a).normalize();
+    nrm.subVectors(tgt, C); nrm.addScaledVector(d, -nrm.dot(d)); nrm.addScaledVector(u, -nrm.dot(u)).normalize();
+    const rad = new THREE.Vector3(-1, 0, 0);
+    rad.addScaledVector(u, -rad.dot(u)); rad.addScaledVector(nrm, -rad.dot(nrm)).normalize();
+    const a = TS.side ?? 0.6;
+    nrm.multiplyScalar(Math.cos(a)).addScaledVector(rad, Math.sin(a));
+    tgt.addScaledVector(nrm, (TS.lift ?? 1) * (FINGERS[0].r * 0.82 + THUMB.r[2] * 0.85));
+    // preferred distal direction: across the finger toward the little-finger side
+    acr.crossVectors(u, nrm).normalize();
+    if (acr.x < 0) acr.negate();
+  }
+  const wrap = !!TS.wrap;
   const evalT = (t, detail) => {
     thumbChain(t, tJ);
     chainSamples(tJ, THUMB.lens, thumbRadius, tseg, tsm);
@@ -728,20 +803,31 @@ export function solveGrip(spec) {
         const ta = axial(o.p); if (ta < tMin) lag += (tMin - ta) ** 2;
       }
     }
-    if (detail) return { gD, gP, gI, pen, lag };
+    pad.lerpVectors(tJ[2], tJ[3], 0.45);
+    const dT = pad.distanceTo(tgt) * 1000;
+    const across = 1 - tdir.subVectors(tJ[3], tJ[2]).normalize().dot(acr);
+    if (detail) return { gD, gP, gI, pen, lag, dT, across };
     const wI = TS.onFinger ?? 1;
-    let E = 40 * pen + wI * Math.max(0, gI - touch) ** 2 + Math.max(0, Math.min(gD, gP) - touch) ** 2 + 0.3 * lag;
-    for (let k = 0; k < 3; k++) E += 2 * (t[k] - pref[k]) ** 2;
-    E += 0.6 * (t[4] - 0.8 * t[3]) ** 2;
+    let E;
+    if (wrap) {
+      E = 40 * pen + 0.5 * dT * dT + wI * Math.max(0, gI - touch) ** 2 + (TS.shaft ?? 0.3) * Math.max(0, Math.min(gP, gD) - touch) ** 2 + (TS.across ?? 0) * 1000 * across * across;
+      for (let k = 0; k < 3; k++) E += 0.3 * (t[k] - pref[k]) ** 2;
+      E += 8 * (t[3] - pref[3]) ** 2 + 8 * (t[4] - pref[4]) ** 2;
+    } else {
+      E = 40 * pen + wI * Math.max(0, gI - touch) ** 2 + Math.max(0, Math.min(gD, gP) - touch) ** 2 + 0.3 * lag;
+      for (let k = 0; k < 3; k++) E += 2 * (t[k] - pref[k]) ** 2;
+      E += 0.6 * (t[4] - 0.8 * t[3]) ** 2;
+    }
     return E;
   };
   const tl = [pref[0] - win[0], pref[1] - win[1], pref[2] - win[2], 0, 0];
   const th = [pref[0] + win[0], pref[1] + win[1], pref[2] + win[2], 1.15, 1.3];
-  const tx = gridSearch(evalT, [span(tl[0], th[0], win[0] / 3), span(tl[1], th[1], win[1] / 3), span(tl[2], th[2], win[2] / 3), span(0, 1.15, 0.2875), span(0, 1.3, 0.325)]);
+  const gd = wrap ? 5 : 3;
+  const tx = gridSearch(evalT, [span(tl[0], th[0], win[0] / gd), span(tl[1], th[1], win[1] / gd), span(tl[2], th[2], win[2] / gd), span(0, 1.15, 0.2875), span(0, 1.3, 0.325)]);
   patternSearch(evalT, tx, tl, th);
   pose.t = tx;
   const gt = evalT(tx, true);
-  fit.thumb = { angles: tx.map((v) => +v.toFixed(3)), distal: r2(gt.gD), proximal: r2(gt.gP), onFinger: r2(gt.gI), lag: +Math.sqrt(gt.lag).toFixed(1), pen: +Math.sqrt(gt.pen).toFixed(2) };
+  fit.thumb = { angles: tx.map((v) => +v.toFixed(3)), distal: r2(gt.gD), proximal: r2(gt.gP), onFinger: r2(gt.gI), target: r2(gt.dT), across: r2(Math.acos(1 - gt.across) * 57.3), lag: +Math.sqrt(gt.lag).toFixed(1), pen: +Math.sqrt(gt.pen).toFixed(2) };
   return { pose, axis: d, point: C.clone(), rc, fit };
 }
 

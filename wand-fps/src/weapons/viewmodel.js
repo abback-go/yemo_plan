@@ -46,11 +46,12 @@ const CFG = {
     grip: [0, 0, 0],
     hip: { pos: [0.135, -0.16, -0.34], rot: [0.27, 0.27, -0.12] },
     ads: { pos: [0.07, -0.105, -0.28], rot: [0.15, 0.16, -0.05] },
-    sprint: { pos: [-0.04, -0.06, 0.05], rot: [-0.75, 0.4, 0.45] },
+    // sprint: wand carried canted across the body, the fist stays in the lower right corner
+    sprint: { pos: [-0.03, -0.005, 0.02], rot: [-0.4, 0.35, 0.4] },
     // diagonal power grip: the shaft enters at the thumb / index web, runs through the closed
     // fist (palm above, curled fingers below) and leaves at the pinky heel, pommel against the heel
     right: {
-      solve: { rc: WAND_GRIP.rc, dir: oblique(25, 0.08), through: [0, -0.067], cup: 0.25, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } },
+      solve: { rc: WAND_GRIP.rc, dir: oblique(25, 0.08), through: [0, -0.063], cup: 0.25, thumb: { wrap: true, side: 0.9, along: 0.7, shaft: 3, pref: [0.6, 0, 0, 0.65, 0.5], win: [1.2, 1.2, 1.2] } },
       at: [0, 0, 0], forearmView: [0.42, -0.55, 0.72],
     },
     left: {
@@ -70,6 +71,9 @@ const CFG = {
     right: {
       solve: { rc: STAFF_GRIP.rc, dir: oblique(25, 0.05), through: [0, -0.07], cup: 0.18, thumb: { pref: [0.6, 0, 0, 0.5, 0.5], win: [0.75, 0.75, 0.6] } },
       at: [0, 0, 0], forearmView: [0.3, -0.7, 0.65],
+      // ADS: the hand chokes up the (uniform) wrap toward the head so the top of the fist
+      // (thumb / index ring) sits inside the bottom of the sight picture instead of under the lens
+      adsSlide: 0.06,
     },
     left: {
       // support hand: the same solved power grip (mirrored) on the thinner fore-shaft
@@ -567,7 +571,7 @@ export function createViewmodel(ctx, W) {
     // equipment gesture: implement dips out of the way
     const G = gestureState(t);
     if (G) {
-      if (G.kind === 'shockwave') addOff(oP.set(0.035, -0.07, 0.03), oR.set(-0.3, -0.12, -0.25), G.env);
+      if (G.kind === 'shockwave') addOff(oP.set(0.03, -0.025, 0.02), oR.set(-0.18, -0.1, -0.2), G.env);
       else if (G.kind === 'ward') addOff(oP.set(0.03, -0.05, 0.03), oR.set(-0.2, -0.1, -0.18), G.env);
       else addOff(oP.set(0, -0.05, 0.06), oR.set(-0.2, 0, 0.2), G.env);
     }
@@ -616,6 +620,8 @@ export function createViewmodel(ctx, W) {
     }
     if (st.mantleW > 0.01) lerpPose(poseR, POSES.fist, st.mantleW * 0.5, poseR);
     handR.setPose(poseR);
+    handR.mesh.position.setFromMatrixPosition(I.gripR);
+    if (C.right.adsSlide) handR.mesh.position.z -= C.right.adsSlide * ads;
     rig.updateMatrixWorld(true);
 
     // ---- sleeves
@@ -662,8 +668,10 @@ export function createViewmodel(ctx, W) {
   function lookdevLights(L) {
     _dr.setFromMatrixColumn(vmCam.matrixWorld, 0); _du.setFromMatrixColumn(vmCam.matrixWorld, 1); _df.setFromMatrixColumn(vmCam.matrixWorld, 2).negate();
     _dp.copy(vmCam.position);
-    // key: above-left of the camera, rim: behind the subject from the upper right
-    key.position.copy(_dp).addScaledVector(_du, 2.2).addScaledVector(_dr, -1.6).addScaledVector(_df, 0.8);
+    // key: above-left of the camera (or L.dir = [right, up, forward] in camera space), rim: behind
+    // the subject from the upper right
+    const kd = L.dir || [-1.6, 2.2, 0.8];
+    key.position.copy(_dp).addScaledVector(_dr, kd[0]).addScaledVector(_du, kd[1]).addScaledVector(_df, kd[2]);
     key.target.position.copy(_dp).addScaledVector(_df, 0.3);
     key.intensity = L.key ?? 2.6; key.color.setRGB(1.0, 0.96, 0.9);
     rim.position.copy(_dp).addScaledVector(_df, 4).addScaledVector(_du, 1.5).addScaledVector(_dr, 1.2);
@@ -1011,7 +1019,7 @@ export function createViewmodel(ctx, W) {
     setWeapon, onFire, onDry, onReload, onEquipment,
     muzzleWorld, handWorld, flash01, tick, frame, start, gripReport,
     rig, hands: { right: handR, left: handL }, implements: imps, materials: M, config: CFG,
-    /** Lookdev only: { eye:[x,y,z], target:[x,y,z], fov? } in view space; null = normal. */
+    /** Lookdev only: { eye, target, up?, fov?, space?: 'rig'|'handR'|'handL', solo?, light?: { key, rim, fill, dir? } }; null = normal. */
     debugView: null,
   };
   return out;

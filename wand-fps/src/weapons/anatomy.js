@@ -21,8 +21,8 @@ export const FINGER_S0 = -0.016;
 
 /** Thumb: carpometacarpal base, rest direction, nail (dorsal) direction, metacarpal + 2 phalanges. */
 export const THUMB = {
-  base: [-0.0215, -0.0085, -0.0175], dir: [-0.55, -0.34, -0.77], nail: [-0.72, 0.66, 0.1],
-  lens: [0.041, 0.031, 0.0265], r: [0.0128, 0.0111, 0.0104], s0: -0.014,
+  base: [-0.0215, -0.0085, -0.0195], dir: [-0.55, -0.34, -0.77], nail: [-0.72, 0.66, 0.1],
+  lens: [0.0445, 0.0335, 0.0265], r: [0.0128, 0.0111, 0.0104], s0: -0.014,
 };
 
 /** Palm cupping (4th / 5th metacarpal arch): roll about `axis` through `pivot`; ring gets half. */
@@ -94,7 +94,7 @@ export function palmPoint(t, ph, out) {
   const x = W * se(c, 0.5) * ring;
   let y = (s >= 0 ? Hd : Hp) * se(s, 0.62) * ring;
   const xn = x / W;
-  if (y > 0) y *= 1 + 0.3 * (1 - xn * xn);
+  if (y > 0) y *= 1 + 0.2 * (1 - xn * xn);
   const md = s > 0 ? Math.pow(s, 0.6) : 0, mp = s < 0 ? Math.pow(-s, 0.7) : 0;
   const mr = c < 0 ? -c : 0, mu = c > 0 ? c : 0;
   let dx = 0, dy = 0;
@@ -107,11 +107,16 @@ export function palmPoint(t, ph, out) {
   // distal palm pads under the knuckles, central hollow
   for (const F of FINGERS) dy -= 0.0032 * g2(x - F.base[0], 0.0085) * g2(z - (F.base[2] + 0.008), 0.0085) * mp;
   dy += 0.0022 * g2(x + 0.004, 0.016) * g2(z + 0.056, 0.018) * mp;
-  // dorsal: metacarpal heads (knuckles), extensor ridges, first dorsal interosseous
-  const kh = [0.005, 0.0055, 0.0045, 0.0037];
+  // dorsal: metacarpal heads (knuckles) with valleys between them, extensor tendons fanning
+  // from the knuckles toward the wrist, first dorsal interosseous
+  const kh = [0.0072, 0.0078, 0.0065, 0.0052];
   FINGERS.forEach((F, i) => {
-    dy += kh[i] * g2(x - F.base[0], 0.0062) * g2(z - (F.base[2] + 0.0015), 0.0068) * md;
-    dy += 0.0006 * g2(x - F.base[0] * (0.55 + 0.45 * zn), 0.0032) * ss(0.2, 0.5, zn) * (1 - ss(0.8, 0.92, zn)) * md;
+    dy += kh[i] * g2(x - F.base[0], 0.0058) * g2(z - (F.base[2] + 0.001), 0.0064) * md;
+    dy += 0.0012 * g2(x - F.base[0] * (0.5 + 0.5 * zn), 0.0024) * ss(0.15, 0.45, zn) * (1 - ss(0.82, 0.9, zn)) * md;
+    if (i < 3) {
+      const G = FINGERS[i + 1];
+      dy -= 0.0015 * g2(x - (F.base[0] + G.base[0]) / 2, 0.0042) * g2(z - ((F.base[2] + G.base[2]) / 2 + 0.003), 0.009) * md;
+    }
   });
   dy += 0.0016 * g2(x + 0.034, 0.01) * g2(z + 0.055, 0.014) * md;
   out.set(x + dx, y + dy, z);

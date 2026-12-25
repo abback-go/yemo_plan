@@ -288,19 +288,22 @@ function paintGloveAtlas(seed) {
   const P = { x: 0, y: 0, z: 0, zn: 0 };
   const tube = (R, sp, s0, r, thumb) => ({
     R, thumb, s0: s0 * 1000, rm: r * 1000, T: sp.T * 1000, rt: sp.rt * 1000,
-    joints: thumb ? [[sp.J1 * 1000, 3, 0.8], [sp.J2 * 1000, 4, 1]] : [[2.5, 3, 0.75], [sp.J1 * 1000, 4, 1], [sp.J2 * 1000, 3, 0.8]],
+    joints: thumb ? [[sp.J1 * 1000, 3, 0.8], [sp.J2 * 1000, 4, 1]] : [[2.5, 3, 0.25], [sp.J1 * 1000, 4, 1], [sp.J2 * 1000, 3, 0.8]],
   });
   const TUBES = FINGERS.map((F, i) => tube(GLOVE_ATLAS.fingers[i], fingerSpan(F), FINGER_S0, F.r, false)).concat([tube(GLOVE_ATLAS.thumb, thumbSpan(), THUMB.s0, THUMB.r[1], true)]);
   const cz0 = CUFF[0][0], cz1 = CUFF[CUFF.length - 1][0];
   const inRect = (R, px, py) => px >= R[0] && px < R[0] + R[2] && py >= R[1] && py < R[1] + R[3];
   // leather tones (sRGB)
-  const BASE = [0.235, 0.142, 0.086], PATCH = [0.17, 0.105, 0.068], CUFFC = [0.2, 0.116, 0.072], STRAPC = [0.125, 0.077, 0.05];
-  const WEAR = [0.34, 0.25, 0.175], THREAD = [0.6, 0.5, 0.36];
+  // leather tones (sRGB): oiled brown cow-hide, a duller suede-finished palm patch, darker gauntlet / strap
+  const BASE = [0.27, 0.165, 0.1], PATCH = [0.215, 0.14, 0.092], CUFFC = [0.225, 0.133, 0.082], STRAPC = [0.14, 0.086, 0.056];
+  const WEAR = [0.46, 0.345, 0.24], THREAD = [0.6, 0.5, 0.36];
   return (u, v, o) => {
     const px = u * W, py = v * H;
     // ---------------- region -> surface millimetres + features
-    let X = 0, Y = 0, C = 0, cellMM = 0.85, grainAmp = 1, col = BASE;
-    let rough0 = 0.56, metal = 0, brass = -1, binding = 0;
+    // grain: cell size (mm) and anisotropy per panel (ax across / ay along the panel), so palm,
+    // back, fingers and cuff read as differently cut pieces of hide
+    let X = 0, Y = 0, C = 0, cellMM = 0.95, ax = 1, ay = 1, grainAmp = 1, col = BASE;
+    let rough0 = 0.7, metal = 0, brass = -1, binding = 0, pole = 0;
     A.h = 0; A.crease = 0; A.wear = 0; A.burn = 0; A.thread = 0; A.hole = 0; A.twist = 1;
     let reg = -1;
     if (inRect(GLOVE_ATLAS.palm, px, py)) reg = 0;
@@ -318,6 +321,9 @@ function paintGloveAtlas(seed) {
       const sm = tb.s0 + b * (T - tb.s0);
       const th = a * TAU, sn = Math.sin(th);
       C = TAU * rm; X = a * C; Y = sm;
+      // the tube UVs converge at the fingertip apex: fade the (fixed-count) grain there so it
+      // does not pinch into a radial star
+      pole = smooth(T - 0.62 * rt, T - 0.08 * rt, sm);
       // side seams (fourchettes), stitched on the back panel, running out over the tip
       const sStart = thumb ? 26 + 5 * sn : 4;
       const seamFade = smooth(sStart - 1, sStart + 1, sm) * (1 - smooth(T - 2.2, T - 0.6, sm));
@@ -334,20 +340,23 @@ function paintGloveAtlas(seed) {
       // joints: palmar folds + dorsal wrinkle sets (wobbly, broken by noise)
       const dorsW = smooth(0.1, 0.55, sn), palmW = smooth(0.05, 0.5, -sn);
       for (const J of tb.joints) {
-        const Jm = J[0], n = J[1], k = J[2];
-        if (Math.abs(sm - Jm) > 9) continue;
+        const Jm = J[0], n = J[1] + 1, k = J[2];
+        if (Math.abs(sm - Jm) > 10) continue;
+        // leather stretched along the finger over the knuckle: grain elongates there
+        ay = Math.max(ay, 1 + 0.55 * g2(sm - Jm, 3.5) * dorsW);
         if (dorsW > 0) for (let q = 0; q < n; q++) {
-          const off = (q - (n - 1) / 2) * 1.55;
-          const len = smooth(0.25, 0.75, sn + 0.3 * (vnoise(X * 0.45, q * 3.7 + Jm, 1 << 20, 1 << 20, seed + 41) - 0.5));
-          aCrease(sm - (Jm + off + wob(th, X, q + Jm, seed)), 0.32, 0.75 * k * dorsW * len * (1 - 0.35 * Math.abs(off) / 3));
+          const off = (q - (n - 1) / 2) * 1.9;
+          const len = smooth(0.2, 0.7, sn + 0.3 * (vnoise(X * 0.4, q * 3.7 + Jm, 1 << 20, 1 << 20, seed + 41) - 0.5));
+          aCrease(sm - (Jm + off + 1.3 * wob(th, X, q + Jm, seed)), 0.62, 0.55 * k * dorsW * len * (1 - 0.3 * Math.abs(off) / 4));
         }
         if (palmW > 0) {
           const pc = Jm - (thumb ? 1.2 : 1.6);
-          aCrease(sm - (pc + 0.3 * wob(th, X, 9, seed)), 0.42, 1.0 * k * palmW);
-          aCrease(sm - (pc - 1.4 + 0.3 * wob(th, X, 11, seed)), 0.34, 0.6 * k * palmW);
+          aCrease(sm - (pc + 0.4 * wob(th, X, 9, seed)), 0.6, 1.0 * k * palmW);
+          aCrease(sm - (pc - 1.8 + 0.4 * wob(th, X, 11, seed)), 0.5, 0.7 * k * palmW);
+          aCrease(sm - (pc + 1.7 + 0.4 * wob(th, X, 13, seed)), 0.45, 0.5 * k * palmW);
         }
-        // knuckle scuffing
-        A.wear = Math.max(A.wear, 0.62 * k * g2(sm - Jm, 4.2) * smooth(0.35, 0.95, sn));
+        // knuckle scuffing (crown of the joint, back of the finger)
+        A.wear = Math.max(A.wear, 0.85 * k * g2(sm - (Jm - 1), 4.6) * smooth(0.3, 0.9, sn));
       }
       if (!thumb && palmW > 0) {   // finger-base crease where the finger meets the palm
         aCrease(sm - 12.5, 0.45, 0.8 * palmW);
@@ -355,9 +364,12 @@ function paintGloveAtlas(seed) {
       }
       // tips: burnished pads, worn apex
       const tipZ = smooth(T - rt - 7, T - rt, sm);
-      A.burn = Math.max(A.burn, 0.7 * tipZ * smooth(-0.1, -0.7, sn));
-      A.wear = Math.max(A.wear, 0.55 * smooth(T - 3.2, T - 0.4, sm));
-      cellMM = 0.8;
+      A.burn = Math.max(A.burn, 0.6 * tipZ * smooth(-0.1, -0.7, sn));
+      A.wear = Math.max(A.wear, 0.8 * smooth(T - 6.5, T - 0.8, sm) * (0.55 + 0.45 * smooth(-0.6, 0.4, sn)));
+      // the thumb rubs the index's radial side; the thumb's own radial edge scuffs on the shaft
+      if (!thumb && reg === 1) A.wear = Math.max(A.wear, 0.45 * g2(wrapA(th - Math.PI), 0.7) * smooth(tb.T * 0.35, tb.T * 0.6, sm));
+      if (thumb) A.wear = Math.max(A.wear, 0.4 * g2(wrapA(th - Math.PI), 0.8) * smooth(30, 55, sm));
+      cellMM = thumb ? 0.88 : 0.82; ay = Math.max(ay, 1.3);
     } else if (reg === 0) {
       // ---- palm (u: 0 = pinky edge, 0.25 = back, 0.5 = index edge, 0.75 = palm)
       const R = GLOVE_ATLAS.palm;
@@ -377,13 +389,20 @@ function paintGloveAtlas(seed) {
           aStitch(d - 1.05, z, on, 2.0, 1.4); aStitch(d + 1.05, z, on, 2.0, 1.4);
         }
         for (const F of FINGERS) {
-          const dk = Math.hypot(x - F.base[0] * 1000, z - (F.base[2] * 1000 + 2));
-          if (dk < 18) A.wear = Math.max(A.wear, 0.5 * g2(dk, 7));
+          const dk = Math.hypot(x - F.base[0] * 1000, z - (F.base[2] * 1000 + 1));
+          if (dk < 18) A.wear = Math.max(A.wear, 0.85 * g2(dk, 6.5));
+        }
+        cellMM = 1.0; ax = 1.25;
+        // stretch folds fanning back from the knuckles between the tendons
+        for (let k = 0; k < 3; k++) {
+          const xm = (FINGERS[k].base[0] + FINGERS[k + 1].base[0]) * 500, zm = (FINGERS[k].base[2] + FINGERS[k + 1].base[2]) * 500;
+          const dz = z - zm;
+          if (dz > 2 && dz < 22) aCrease((x - xm) - 0.25 * (dz - 2) * Math.sign(x - xm + 0.01), 0.7, 0.35 * smooth(2, 6, dz) * (1 - smooth(14, 22, dz)));
         }
         const kz = smooth(0.78, 0.84, zn) * (1 - smooth(0.92, 0.97, zn));
         if (kz > 0) for (let q = 0; q < 4; q++) {
           const zc = -(76 + q * 2.6) + 0.8 * Math.sin(x * 0.21 + q * 2.1);
-          if (Math.abs(z - zc) < 1.2) aCrease(z - zc, 0.3, 0.55 * kz * smooth(0.2, 0.6, vnoise(x * 0.2, q * 5.3, 1 << 20, 1 << 20, seed + 60)));
+          if (Math.abs(z - zc) < 1.6) aCrease(z - zc, 0.6, 0.32 * kz * smooth(0.2, 0.6, vnoise(x * 0.2, q * 5.3, 1 << 20, 1 << 20, seed + 60)) * smooth(0.04, 0.12, a) * (1 - smooth(0.38, 0.46, a)));
         }
       } else {
         // palm: grip patch (stitched overlay), palmar creases, burnished pads
@@ -393,7 +412,7 @@ function paintGloveAtlas(seed) {
         const dEdge = (1 - e) * Math.min(hx, hz);
         if (dEdge > -3) {
           const tp = Math.atan2((z - cz) / hz, (x - cx) / hx) * (hx + hz) / 2;
-          if (dEdge > 0) { col = PATCH; A.h += 0.12 * smooth(0, 0.8, dEdge); cellMM = 0.62; grainAmp = 0.8; rough0 = 0.64; }
+          if (dEdge > 0) { col = PATCH; A.h += 0.12 * smooth(0, 0.8, dEdge); cellMM = 0.62; grainAmp = 0.55; rough0 = 0.8; }
           aSeam(dEdge, 0.8);
           aStitch(dEdge - 1.35, tp, 1);
           if (Math.abs(dEdge - 0.6) < 3) A.wear = Math.max(A.wear, 0.35 * g2(dEdge - 0.6, 1.2) * vnoise(tp * 0.25, 0.5, 1 << 20, 1 << 20, seed + 70));
@@ -413,7 +432,7 @@ function paintGloveAtlas(seed) {
       const a = (px - R[0]) / R[2], b = (py - R[1]) / R[3];
       const th = a * TAU, sn = Math.sin(th);
       C = 222; X = a * C; Y = b * (cz1 - cz0) * 1000;
-      col = CUFFC; cellMM = 1.0;
+      col = CUFFC; cellMM = 1.1; ax = 1.15;
       const Yw = 0.13 * (cz1 - cz0) * 1000;
       { const d = Y - Yw; if (Math.abs(d) < 3) { aSeam(d); aStitch(d - 1.25, X); } }
       if (Y > Yw) {
@@ -444,7 +463,7 @@ function paintGloveAtlas(seed) {
       const R = GLOVE_ATLAS.strap;
       const a = (px - R[0]) / R[2], b = (py - R[1]) / R[3];
       C = 236; X = a * C; Y = b * 17;
-      col = STRAPC; cellMM = 0.7; grainAmp = 0.6; rough0 = 0.45;
+      col = STRAPC; cellMM = 0.7; grainAmp = 0.6; rough0 = 0.55;
       const e = Math.min(b, 1 - b);
       A.h -= 0.5 * (1 - smooth(0, 0.14, e));
       A.burn = Math.max(A.burn, 0.8 * (1 - smooth(0.04, 0.12, e)));
@@ -468,28 +487,30 @@ function paintGloveAtlas(seed) {
       A.h = -0.35 * ringG + 0.1 * (1 - rr * rr);
       rough = 0.22 + 0.25 * tarn; metal = 1;
     } else {
-      const nx = C > 0 ? Math.max(1, Math.round(C / cellMM)) : 0;
-      const sx = C > 0 ? nx / C : 1 / cellMM;
-      const cl = cell2(X * sx, Y / cellMM, nx, seed + 3);
+      const nx = C > 0 ? Math.max(1, Math.round(C / (cellMM * ax))) : 0;
+      const sx = C > 0 ? nx / C : 1 / (cellMM * ax);
+      const cl = cell2(X * sx, Y / (cellMM * ay), nx, seed + 3);
       const edge = cl.f2 - cl.f1;
       const pebble = smooth(0.0, 0.3, edge);
       const crown = 1 - smooth(0.05, 0.75, cl.f1);
       const flow = vnoise(X / 6, Y / 6, C > 0 ? Math.max(1, Math.round(C / 6)) : 1 << 20, 1 << 20, seed + 5);
       const mott = vnoise(X / 22, Y / 22, C > 0 ? Math.max(1, Math.round(C / 22)) : 1 << 20, 1 << 20, seed + 7);
       const crack = flow > 0.55 ? smooth(0.045, 0.0, Math.abs(vnoise(X / 2.2, Y / 2.2, C > 0 ? Math.max(1, Math.round(C / 2.2)) : 1 << 20, 1 << 20, seed + 9) - 0.5)) * smooth(0.55, 0.8, flow) : 0;
-      A.h += grainAmp * (0.08 * pebble + 0.045 * crown - 0.03 * crack) + 0.05 * flow;
-      const lum = (0.86 + 0.14 * pebble) * (0.88 + 0.24 * mott) * (1 - 0.1 * crack);
+      const gp = grainAmp * (1 - pole);
+      A.h += gp * (0.05 * pebble + 0.028 * crown - 0.025 * crack) + 0.035 * flow * (1 - pole);
+      const lum = (1 - 0.14 * (1 - pebble) * (1 - pole)) * (0.88 + 0.24 * mott) * (1 - 0.1 * crack * (1 - pole));
       r = col[0] * lum; g = col[1] * lum; bl = col[2] * lum;
-      rough = rough0 + 0.1 * (1 - pebble) + 0.06 * (mott - 0.5) + 0.08 * crack;
+      rough = rough0 + 0.08 * (1 - pebble) + 0.08 * (mott - 0.5) + 0.06 * crack;
       // binding on the cuff hem: darker, smoother, slightly raised
       if (binding > 0) { r = mix(r, 0.085, binding); g = mix(g, 0.05, binding); bl = mix(bl, 0.035, binding); rough = mix(rough, 0.36, binding); A.h += 0.08 * binding; }
       // A.wear (scuffed, lighter, matte) and burnish (darker, smoother)
-      const wn = A.wear > 0.01 ? A.wear * (0.35 + 0.65 * smooth(0.3, 0.8, 0.7 * vnoise(X / 2.4, Y / 2.4, C > 0 ? Math.max(1, Math.round(C / 2.4)) : 1 << 20, 1 << 20, seed + 11) + 0.3 * pebble)) : 0;
-      r = mix(r, WEAR[0], wn); g = mix(g, WEAR[1], wn); bl = mix(bl, WEAR[2], wn); rough += 0.14 * wn; A.h -= 0.03 * wn;
-      r *= 1 - 0.28 * A.burn; g *= 1 - 0.3 * A.burn; bl *= 1 - 0.3 * A.burn; rough -= 0.16 * A.burn;
+      // wear: the top finish rubbed off the crowns (lighter, polished, grain flattened), broken up by noise
+      const wn = A.wear > 0.01 ? Math.min(1, A.wear * (0.5 + 0.5 * smooth(0.25, 0.75, 0.7 * vnoise(X / 2.4, Y / 2.4, C > 0 ? Math.max(1, Math.round(C / 2.4)) : 1 << 20, 1 << 20, seed + 11) + 0.3 * pebble))) : 0;
+      r = mix(r, WEAR[0], wn); g = mix(g, WEAR[1], wn); bl = mix(bl, WEAR[2], wn); rough -= 0.13 * wn; A.h -= 0.02 * wn * pebble;
+      r *= 1 - 0.2 * A.burn; g *= 1 - 0.22 * A.burn; bl *= 1 - 0.22 * A.burn; rough -= 0.07 * A.burn;
       // creases / seams darken
       const cd = clamp(A.crease);
-      r *= 1 - 0.42 * cd; g *= 1 - 0.45 * cd; bl *= 1 - 0.45 * cd; rough += 0.06 * cd;
+      r *= 1 - 0.5 * cd; g *= 1 - 0.53 * cd; bl *= 1 - 0.53 * cd; rough += 0.08 * cd;
       // stitch holes + waxed thread
       r *= 1 - 0.6 * A.hole; g *= 1 - 0.6 * A.hole; bl *= 1 - 0.6 * A.hole; A.h -= 0.12 * A.hole;
       if (A.thread > 0.01) {
@@ -498,7 +519,7 @@ function paintGloveAtlas(seed) {
         A.h += 0.26 * tw; rough = mix(rough, 0.7, A.thread);
       }
     }
-    o.r = r; o.g = g; o.b = bl; o.h = A.h; o.rough = clamp(rough, 0.2, 0.95); o.metal = metal;
+    o.r = r; o.g = g; o.b = bl; o.h = A.h; o.rough = clamp(rough, brass >= 0 ? 0.2 : 0.42, 0.95); o.metal = metal;
   };
 }
 
@@ -584,7 +605,7 @@ export function buildViewmodelTextures(ctx) {
     silver: buildSet('vm_silver', S(256), S(256), paintMetal(seed('silver'), [0.86, 0.87, 0.9], { tarnish: [0.42, 0.4, 0.38], rough: 0.2, engrave: 0.7 })),
     steel: buildSet('vm_steel', S(256), S(256), paintMetal(seed('steel'), [0.36, 0.4, 0.47], { tarnish: [0.16, 0.17, 0.2], rough: 0.32, engrave: 1.0 })),
     wrap: buildSet('vm_wrap', S(256), S(256), paintWrap(seed('wrap')), { normalStrength: 3.0 }),
-    glove: buildSet('vm_glove', S(GLOVE_ATLAS.W), S(GLOVE_ATLAS.H), paintGloveAtlas(seed('glove')), { normalStrength: 1.1 }),
+    glove: buildSet('vm_glove', S(GLOVE_ATLAS.W * 1.5), S(GLOVE_ATLAS.H * 1.5), paintGloveAtlas(seed('glove')), { normalStrength: 0.75 }),
     sleeve: buildSet('vm_sleeve', S(512), S(1024), paintSleeve(seed('sleeve')), { normalStrength: 1.4 }),
     crystal: buildSet('vm_crystal', S(128), S(128), paintCrystal(seed('crystal')), { normalStrength: 1.0, emissive: true }),
   };
