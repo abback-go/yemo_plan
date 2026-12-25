@@ -11,7 +11,7 @@
 | `dash.js` | 순보: 틱마다의 속도, 석상을 피해 도는 길, 베는 틱 |
 | `reach.js` | 접점 맞추기: 그려지는 팔과 검을 적중점·돌로 보내고, 광선 버티기와 마지막 찌르기의 떨림을 만든다 |
 | `stones.js` | 파편의 조준선(눈높이)과 칼이 돌을 받을 자리 |
-| `playtest-contact.js` | 접점과 순보·광선·마무리 측정 8종(`duel_contact_*`: 그중 `duel_contact_fight`는 전투 네 판의 모든 접점, `duel_dash_curve`, `duel_beam_stand`, `duel_finish_line`) |
+| `playtest-contact.js` | 접점과 순보·광선·마무리 측정 8종(`duel_contact_*`: 그중 `duel_contact_fight`는 전투 네 판 이상의 모든 접점, `duel_dash_curve`, `duel_beam_stand`, `duel_finish_line`) |
 | `playtest.js`, `clips.js` | 측정 11종(`duel_parry_live`: 진짜 공격에 대한 쳐내기·순보, `duel_combat_fuzz`: 무작위 입력 60초), 연속 프레임 띠 `combat_*` |
 
 ## 다른 모듈이 쓰는 것
