@@ -320,7 +320,8 @@ export function createCombat(ctx, duel) {
   }
 
   // ------------------------------------------------------------------ the steel goes to the contact (reach.js)
-  const STAB = { turn: 15 * RAD, hand: 0.05 }, POINT = { u: 1, turn: 24 * RAD, hand: 0.06, whole: true }, CUT = { lo: 0.35, hi: 0.92, turn: 42 * RAD, hand: 0.05, out: 0.055 }, FORTE = { u: stones.FORTE, turn: 58 * RAD, hand: 0.27, depth: true };
+  const STAB = { turn: 15 * RAD, hand: 0.05 }, POINT = { u: 1, turn: 24 * RAD, hand: 0.06, whole: true }, CUT = { lo: 0.35, hi: 0.92, turn: 60 * RAD, hand: 0.05, out: 0.055 }, FORTE = { u: stones.FORTE, turn: 58 * RAD, hand: 0.27, depth: true };
+  const ASIDE = { lo: 0.18, hi: 0.8, turn: 42 * RAD, hand: 0.12 };            // a stone that comes during a blow: whatever part of the steel is nearest goes there
   /** The steel is on `at`: it stays there for `left` seconds of action time, then goes back to the clip. */
   function touch(at, left, aim) { S.touch = { at: at.clone(), left, aim }; reach.aim({ at, w: 1, ...aim }); }
   /** Every tick, last: name the place the blade has to be, if there is one. */
@@ -334,7 +335,7 @@ export function createCombat(ctx, duel) {
     const guard = act.id === 'parry' && t <= S.guard + EPS;
     if (guard || T.t <= S.volleyUntil) {
       const n = stones.next(LEAD);
-      if (n && (!guard || t + n.t <= S.guard + 0.02)) { reach.aim({ at: n.at, w: smooth((LEAD - n.t) / (LEAD - 0.017)) * (guard ? smooth(t / 0.025) : 1), ...FORTE }); return; }
+      if (n && (!guard || t + n.t <= S.guard + 0.02)) { reach.aim({ at: n.at, w: smooth((LEAD - n.t) / (LEAD - 0.017)) * (guard ? smooth(t / 0.025) : 1), ...(ATTACKS.has(act.id) ? ASIDE : FORTE) }); return; }
     }
     if (act.id === 'thrust' && !act.hitDone && !act.ranged && t < act.def.active[1]) {
       const m = sweep.find(act.def);
@@ -450,7 +451,7 @@ export function createCombat(ctx, duel) {
       if (b.source === 'shard') {                                    // stone, steel and spark are one point, from this tick on
         if (b.shard && b.shard.position) b.shard.position.copy(position);
         const A = anchors(), own = V().subVectors(A.tip, A.base);
-        touch(position, 0.03, { ...FORTE, u: V().subVectors(position, A.base).dot(own) / own.lengthSq() });
+        touch(position, 0.03, ATTACKS.has(act.id) ? ASIDE : { ...FORTE, u: V().subVectors(position, A.base).dot(own) / own.lengthSq() });
       }
       const n = face.clone(), direction = way.clone().addScaledVector(n, -2 * way.dot(n)).normalize();       // thrown off the blade
       if (!chain) {
