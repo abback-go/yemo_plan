@@ -44,7 +44,7 @@ const P0 = new Float64Array(CH.N), P1 = new Float64Array(CH.N), P2 = new Float64
 export function locoPose(m, out) {
   sampleClip(GUARD, 0, PG);
   // breathing: slow, heavy, blade tip and free hand never at rest. Every 1.7 s he hands his weight from one leg to the other
-  const calm = 1 - 0.7 * m.walk, br = Math.sin(m.t * 2.3), late = Math.sin(m.t * 2.3 - 0.7), ph = m.t * 1.8 - 2.1 + 0.35 * Math.sin(m.t * 0.41), dr = Math.sin(ph + 0.18 * Math.sin(2 * ph)) * calm, dl = Math.sin(ph - 0.6) * calm;
+  const calm = 1 - 0.7 * m.walk, br = Math.sin(m.t * 2.3), late = Math.sin(m.t * 2.3 - 0.7), ph = m.t * 1.8 + 0.2 + 0.35 * Math.sin(m.t * 0.41), dr = Math.sin(ph + 0.18 * Math.sin(2 * ph)) * calm, dl = Math.sin(ph - 0.6) * calm;
   PG[CH.hip] += 0.04 * dr; PG[CH.hip + 1] += -0.018 + 0.018 * br - 0.012 * dr * dr; PG[CH.hipR + 2] -= 0.016 * dr; PG[CH.hipR + 1] += 0.03 * dl;          // pelvis over the standing leg, that hip high
   PG[CH.sp] += 0.032 * br; PG[CH.sp + 2] += 0.045 * dr; PG[CH.chR] -= 0.045 * late; PG[CH.chR + 1] += 0.05 * dl; PG[CH.chR + 2] += 0.018 * dr;
   PG[CH.Rq + 1] += 0.035 * late; PG[CH.Rq] += 0.035 * dl; PG[CH.Rd] += 0.09 * dl; PG[CH.Rd + 1] += 0.08 * Math.sin(m.t * 2.3 - 1.3);
