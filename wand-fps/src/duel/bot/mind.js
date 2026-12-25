@@ -265,8 +265,8 @@ export function createMind(ctx, duel, rng, note) {
       // two more blows of the string are on their way: from out there with light, and in only when the last one has cut the air
       if (th.id === 'combo') {
         const left = () => STRING_AT[2] + 0.08 - (duel.simT - th.t0);
-        legs('orbit', 5.5); yield* until(() => duel.combat.nextCombo !== 2 && off() < 10, 0.4);
-        if (left() > 0.1 && M.threat === th) yield* strikes(2, true);
+        legs('orbit', 5.5); yield* until(() => duel.combat.nextCombo !== 2 && off() < 10, 0.52);      // the step still has 0.15 s to run, and the thrust out of it 0.35
+        if (left() > 0.1 && M.threat === th) yield* light(2);
         yield* until(() => left() < 0 || M.threat !== th, 1);
       }
       // a long lunge of light out of the step, then after it on foot
