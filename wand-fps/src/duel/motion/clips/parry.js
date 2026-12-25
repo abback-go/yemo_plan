@@ -109,7 +109,7 @@ const VOLLEY = [
   ], [off(0, -0.25, 'release', [-6, 34, 62]), off(0.05, -0.234, 'clench', [4, 40, 50]), off(0.12, -0.262, 'balance', [-6, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, meet: { hold: 0.028, at: 0.08 }, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
   // and up: from low on the left the blade comes under the last one, level when it meets it, and lifts it over
   beat('parry_s3', [
-    { t: 0, p: [0.26, -0.13, -0.44], d: [-46, 0, 50], f: 'whip' }, { t: 0.034, ...taken(2, [-46, -29, 30], [0, -0.11, 0.02]), f: 'whip', k: 0.2 }, { t: 0.08, ...taken(2, [-45, 0, 18]), f: 'grip', k: 1.8 },
+    { t: 0, p: [0.26, -0.13, -0.44], d: [-46, 0, 50], f: 'whip' }, { t: 0.034, ...taken(2, [-46, -29, 30], [0, -0.11, 0.02]), f: 'whip', k: 0.2 }, { t: 0.08, ...taken(2, [-45, 0, 18]), f: 'grip', k: 2.2 },
     { t: 0.104, ...taken(2, [-34, 33, 20], [0, 0.03, 0]), f: 'grip' }, key(0.144, [[0.206, -0.058, -0.46], [-4, 45, 34]]), key(0.215, [[0.18, -0.09, -0.426], [16, 42, 46]], { f: 'whip' }), { t: 0.36, ...HOME_R },
   ], [off(0, -0.25, 'balance', [-4, 32, 66]), off(0.05, -0.236, 'clench', [6, 36, 48]), off(0.12, -0.3, 'release', [-18, 26, 70]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, meet: { hold: 0.03, at: 0.08 }, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
 ];
