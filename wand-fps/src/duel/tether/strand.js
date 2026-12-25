@@ -170,6 +170,8 @@ export class Drape {
       const l = d.length(); if (l > cap) d.multiplyScalar(cap / l);
       if (D[j].add(d).lengthSq() > 1e-7) any = true; else D[j].set(0, 0, 0);
     }
+    // every node went its own pace: the string between them is one
+    if (any) for (let pass = 0; pass < 3; pass++) for (let j = 2, was = d.copy(D[1]); j < n - 2; j++) { h.copy(D[j]); D[j].multiplyScalar(2).add(was).add(D[j + 1]).multiplyScalar(0.25); was.copy(h); }
     this.on = any; if (!any) this.way = -1;
   }
   offset(u, out) {
