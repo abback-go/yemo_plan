@@ -2,7 +2,8 @@
 // pressed down for a moment around the one that matters. engine.duck() does the same for music and ambience only.
 //
 //   cue(name, { …ctx.audio.play options, keep })   keep: stays at its own level whatever the others do
-//   hush(dB, hold, rel)     everything that is not kept goes down at once, stays for `hold` s, comes back with time constant `rel`
+//   hush(dB, hold, rel, all)  everything that is not kept goes down at once, stays for `hold` s, comes back with time constant `rel`;
+//                           with `all` also what was kept until now (the ring of a clean parry gives way to the blow that ends it)
 //   press(dB, tau)          a lasting level under which the others stay until the next press (a charge that fills)
 //
 // A voice that starts while the others are down starts low and comes up with them.
@@ -41,7 +42,8 @@ export function createDesk(ctx) {
         setVolume(x, tau) { v.volume = x; h.setVolume(x * (v.keep ? 1 : at), tau); },
       };
     },
-    hush(dB, hold, rel = 0.2) {
+    hush(dB, hold, rel = 0.2, all = false) {
+      if (all) for (const v of voices) if (v.keep) { v.keep = false; if (at !== 1) v.h.setVolume(v.volume * at, 0.007); }
       const g = lin(dB), t = now() + Math.round(hold * HZ);
       if (now() < until && g > down) { until = Math.max(until, t); return; }      // a deeper one is running
       down = g; until = t; back = rel; tell(0.007);

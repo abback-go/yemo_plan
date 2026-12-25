@@ -199,7 +199,7 @@ export default [
         const peak = tops(sc.px), at = (t) => sc.level[Math.round(t * 120)] || 0, beat = (n) => (c.beats.find((b) => b[1] === n) || [])[0];
         if (sc.level.some((l, i) => l > 0.03 && sc.px[i] < 5)) bad.still.push(c.name);
         const ring = beat('write') !== undefined && beat('close') !== undefined;
-        for (const w of sc.swings) if (!ring && !peak.some((i) => Math.abs(i / 120 - w.t) <= 0.035)) bad.far.push(`${c.name}@${Math.round(w.t * 1000)}`);
+        for (const w of sc.swings) if ((!ring || w === sc.swings[sc.swings.length - 1]) && !peak.some((i) => Math.abs(i / 120 - w.t) <= 0.035)) bad.far.push(`${c.name}@${Math.round(w.t * 1000)}`);
         if (ring) {
           const n = Math.round(c.rounds || 1), W = sc.swings.filter((w) => w.t > beat('write') && w.t < beat('close'));
           if (W.length !== n || W.some((w, i) => i && (w.level <= W[i - 1].level || sc.rate[Math.round(w.t * 120)] <= sc.rate[Math.round(W[i - 1].t * 120)]))) bad.rounds.push(`${c.name} ${W.length}/${n}`);

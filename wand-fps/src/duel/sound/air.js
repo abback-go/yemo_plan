@@ -14,7 +14,7 @@ import * as THREE from 'three';
 const HZ = 120, AHEAD = 0.014;                             // s the curve is read ahead: the smoothing of a volume change and the slope of the loop
 const PX = 720 / 2 / Math.tan(28 * Math.PI / 180) / 60;    // rad/s → px per picture (vmFov 56)
 const FLOOR = 7;                                           // px per picture: slower than this moves no air
-const SWELL = [0.4, 0.034], EARLY = 0.006;                // a round comes up over this share of its way, is gone in so many s, so long before the ring is whole
+const SWELL = [0.4, 0.93, 0.022, 0.06], EARLY = 0.007;          // a round comes up until its tip is fastest (at least and at most this share of its way), is gone in so many s (between two rounds slower), so long before the ring is whole
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (x) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
 
@@ -62,6 +62,7 @@ export function score(clip, gripToTip) {
     const rounds = Math.max(1, Math.round(clip.rounds || turns(at, a, b)));
     phase = (i) => (i < a ? -1 : i >= b ? rounds : run[i - a] / sum * rounds);
     phase.rounds = rounds;
+    phase.up = Array.from({ length: rounds }, (_, k) => { let top = -1; for (let i = a; i < b; i++) if (Math.floor(phase(i)) === k && (top < 0 || px[i] > px[top])) top = i; return clamp(phase(top) - k, SWELL[0], SWELL[1]); });
     phase.end = Array.from({ length: rounds }, (_, k) => { let i = a; while (i < b && phase(i) < k + 1) i++; return i / HZ - (k === rounds - 1 ? EARLY : 0); });
   }
   let top = 0;
@@ -73,7 +74,7 @@ export function score(clip, gripToTip) {
       if (r < 0) w *= 0.3; else if (r >= phase.rounds) w = 0;
       else {
         const late = phase.rounds > 1 ? k / (phase.rounds - 1) : 1;
-        w *= smooth((r - k) / SWELL[0]) * smooth((phase.end[k] - t) / SWELL[1]) * (0.62 + 0.38 * late);
+        w *= smooth((r - k) / phase.up[k]) * smooth((phase.end[k] - t) / SWELL[k === phase.rounds - 1 ? 2 : 3]) * (0.62 + 0.38 * late);
         lift[i] = phase.rounds > 1 ? 0.26 * late : 0;
       }
     }

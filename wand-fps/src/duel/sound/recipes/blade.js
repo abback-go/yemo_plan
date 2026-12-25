@@ -129,8 +129,8 @@ B.duel_air_reverse = {
 };
 B.duel_air_salute = {
   ...air, vol: -9,
-  desc: '검례의 바람(반복): 넓고 낮은 자락의 바람 위에 날이 가늘게 운다',
-  recipe(S) { const L = 1.45, o = orbit(S, L, 1.1, 0.25); band(S, o, L, 'pink', 420, 0.9, 1.1); band(S, o, L, 'white', 1500, 4, 0.8); aeolian(S, o, L, 1762, 0.1, 0.02); },
+  desc: '검례의 바람(반복): 옅은 자락의 바람 위에 날이 두 음으로 길게 운다',
+  recipe(S) { const L = 1.45, o = orbit(S, L, 1.1, 0.25); band(S, o, L, 'pink', 480, 1.1, 0.5); band(S, o, L, 'white', 1500, 5, 1); aeolian(S, o, L, 1762, 0.2, 0.012); aeolian(S, o, L, 2640, 0.08, 0.012); },
 };
 
 const at = (S, pan) => { const q = S.sp(pan); q.connect(S.out); return q; };

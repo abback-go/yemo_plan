@@ -86,7 +86,7 @@ export function createSound(ctx, duel) {
   /** Loudness of a blow inside the combo, against the same sound alone. */
   const COMBO = { slash1: 0.75, slash2: 0.78, thrust: 0.6 }, KILL = 3;
   const LANCE = new Set(['lance_aim', 'lance_fire']);
-  const breath = () => { desk.hush(13, 0.1, 0.12); duck(16, 0.12, 0.2); };
+  const breath = () => { desk.hush(16, 0.12, 0.25, true); duck(20, 0.12, 0.25); };
   /** Would this blow be his last? Then the world holds its breath while the blade is on its way (75 ms). */
   const last = (id) => { const e = duel.foe.enemy, m = MOVES[id]; return !!e && e.alive && m && m.dmg > 0 && e.health <= m.dmg * 1.35; };
   function onAction(p) {
@@ -177,8 +177,8 @@ export function createSound(ctx, duel) {
       if (c < QUICK) { cue('duel_quickshot', { pitch: j(0.02), keep: true }); duck(4, 0.06, 0.35); }
       else {
         // the crack, then a hole, then the hall: nothing but the shot and its puncture is heard until the boom
+        S.hole = T.tick + Math.round(gap * 120); desk.hush(HOLE, gap, 0.35, true); duck(HOLE, gap, 1.1);
         cue('duel_lance', { volume: 0.7 + 0.3 * k, pitch: 1.1 - 0.1 * k, keep: true });
-        S.hole = T.tick + Math.round(gap * 120); desk.hush(HOLE, gap, 0.35); duck(HOLE, gap, 1.1);
       }
       lean(0, 0.25);
       later(gap, () => cue('duel_lance_boom', { volume: c < QUICK ? 0.14 : 0.45 + 0.55 * k, pitch: c < QUICK ? 1.24 : 1.16 - 0.16 * k, keep: true }));
