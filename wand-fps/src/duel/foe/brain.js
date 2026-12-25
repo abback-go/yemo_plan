@@ -158,7 +158,7 @@ export function createBrain(ctx, duel, B) {
         body.state.accel = FOE.accel;
         if (hunted) body.state.accel = FOE.accel * 1.5;
         if (d > FOE.far || (press && d > 5)) { r = FOE.approach; t = 0.9; }
-        else if (d < FOE.near) { r = -FOE.back * (d < 1.8 ? 1.35 : 1); t = 1.6; }
+        else if (d < FOE.near) { r = -FOE.back * (d < 2 ? 1.45 : 1); t = 1.6; }
         else { r = clamp((d - S.want) * 1.6, -FOE.back, S.rest < 0.5 ? FOE.approach : FOE.stalk * 1.3); t = Math.sqrt(Math.max(0, FOE.stalk * FOE.stalk - Math.min(r * r, 5))) ; }
       }
       if (d < FOE.far && !press) t = Math.min(t, FOE.sidle);

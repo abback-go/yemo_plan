@@ -51,7 +51,7 @@ export function createFoe(ctx, duel) {
   const rng = ctx.rng('duel:foe');
   const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null, FOE, ATTACKS, stats: null };
   const skins = new Map();                       // body instance -> skin
-  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, firmT = 0, dying = null, bound = 0;
+  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, firmT = 0, cutT = 9, dying = null, bound = 0;
   const anchors = api.anchors = { tip: V(), blade: V(), handL: V(), handR: V(), head: V(), visor: V(), chest: V(), core: V() };
   const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0, wards: 0, torn: 0 });
   const guard = createGuard(ctx, duel, api);
@@ -96,7 +96,7 @@ export function createFoe(ctx, duel) {
     tick(e, dt) {
       if (!B || B.e !== e) return;
       const { body, attacks, brain } = B, p = ctx.player;
-      poiseT += dt; armourT = Math.max(0, armourT - dt); openT = Math.max(0, openT - dt); firmT = Math.max(0, firmT - dt);
+      poiseT += dt; armourT = Math.max(0, armourT - dt); openT = Math.max(0, openT - dt); firmT = Math.max(0, firmT - dt); cutT += dt;
       if (!dying && poiseT > FOE.poiseDelay && api.poise < FOE.poise) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
       if (!dying) {
         const d = V().subVectors(p.position, e.position);
@@ -136,10 +136,11 @@ export function createFoe(ctx, duel) {
       body.flinch(w, dir, part, strength * (e.health <= 0 ? 1.4 : 1), info.kind);
       if (e.health <= 0) { die(e, dmg, dir, at, strength, info); return { applied, killed: true }; }
       emit('flinch', { attack: attacks.id, position: at, duration: 0.25, level: strength, direction: dir.clone(), part });
-      const kind = info.kind || '', spear = kind === 'lance_fire' && strength >= FOE.spear, heavy = kind === 'thrust' || spear;
+      const kind = info.kind || '', loosened = kind === 'thrust' && cutT < 0.8, spear = kind === 'lance_fire' && strength >= FOE.spear, heavy = kind === 'thrust' || spear;
+      cutT = kind.startsWith('slash') ? 0 : 9;
       if (api.poise <= 0) stagger(dir);
       else if (heavy || (openT > 0 && strength >= 0.35)) driveBack(dir, spear);
-      if (kind === 'thrust' || spear) driven(dir, spear ? 0.4 : FOE.thrust.shove, spear);
+      if (kind === 'thrust' || spear) driven(dir, spear ? 0.4 : FOE.thrust.shove, spear, loosened);
       return { applied, killed: false };
     },
   };
@@ -172,11 +173,12 @@ export function createFoe(ctx, duel) {
   const dogged = () => B.attacks.id === 'combo' && api.enemy.health < FOE.health * FOE.dogged;
 
   /** A stab or a full spear moves three hundred kilos of stone, whatever else he is doing: ground lost at once, and no new threat until he has it under him again. */
-  function driven(dir, m, spear) {
+  function driven(dir, m, spear, loosened) {
     const { body, attacks } = B, id = body.act && body.act.id;
     body.rattle(spear ? 0.02 : 0.012, spear ? 14 : 10);
     B.brain.hush(FOE.thrust.hush);
     if (id === 'stagger' || (id === 'dash_run' && !spear)) return;       // on his knee, or a landslide at eighteen metres a second
+    if (!duel.foeAwake && !spear && !loosened) return;                    // a statue on its plinth gives ground to the end of a string, not to a single stab
     if (!attacks.id && body.act && id !== 'ward' && body.act.t < 0.02) return;   // driven back this very tick: that carries him already
     body.shove(dir.x * m, dir.z * m, 0.15); body.balk(dir, 0.3);
   }
@@ -185,7 +187,7 @@ export function createFoe(ctx, duel) {
   function caught() {
     const id = B.body.act && B.body.act.id;
     if (id === 'stagger') return;
-    B.body.jerk(id && id !== 'ward' ? 1.0 : 1.5, 0.07); B.body.thud(0.5); B.body.rattle(0.01, 8);
+    B.body.jerk(id && id !== 'ward' ? 0.45 : 0.5, 0.07); B.body.thud(0.5); B.body.rattle(0.01, 8);
   }
 
   function driveBack(dir, spear = false) {
@@ -267,7 +269,7 @@ export function createFoe(ctx, duel) {
   // ------------------------------------------------------------------ per-body setup
   function attach(e) {
     const skin = skins.get(e.inst);
-    dying = null; e.dying = false; api.enemy = e; poiseT = 0; armourT = 0; openT = 0; firmT = 0; api.poise = FOE.poise; api.attack = null; api.stats = freshStats();
+    dying = null; e.dying = false; api.enemy = e; poiseT = 0; armourT = 0; openT = 0; firmT = 0; cutT = 9; api.poise = FOE.poise; api.attack = null; api.stats = freshStats();
     e.T = { ...e.T, turn: FOE.turn };
     skin.reset();
     const body = createBody(ctx, e, skin);

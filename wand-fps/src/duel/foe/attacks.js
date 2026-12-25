@@ -108,7 +108,7 @@ export function createAttacks(B) {
 
   /** Drawn tight in the streams a blow does not simply start: hips first, arms and shoulders held back, then it tears free (body.js, jerk). */
   const tight = () => B.bound >= 0.55;
-  function hitch(k = 1) { if (B.bound > 0.3) body.jerk(k * (0.6 + 0.6 * B.bound), FOE.bound.hitch); }
+  function hitch(k = 1) { if (B.bound > 0.3) body.jerk(k * (0.45 + 0.4 * B.bound), FOE.bound.hitch); }
   /** The named step of the running clip, if a parry has not taken it away: moved to clip time t. */
   function sooner(id, t) { const s = body.act.steps.find((x) => x.id === id); if (s) s.t = t; }
 
@@ -276,7 +276,7 @@ export function createAttacks(B) {
     },
     speared(dir) {
       over(true, 0.8);
-      body.halt(); body.run({ id: 'reel', clip: SPEARED, dur: SPEARED.dur, blend: 0.1, keep: 0, free: 0.6, turn: 2, steps: [{ t: 0.01, foot: 1, dur: 0.17, at: { r: 0.38, f: -0.5, yaw: -0.7 }, lift: 0.12 }, { t: 0.19, foot: 0, dur: 0.17, at: { r: -0.32, f: 0.28, yaw: 0.1 }, lift: 0.1 }, { t: 0.37, foot: 1, dur: 0.13, at: { r: 0.36, f: -0.5, yaw: -0.7 }, lift: 0.06 }], cues: [[0.36, () => body.thud(0.9)]] });
+      body.halt(); body.run({ id: 'reel', clip: SPEARED, dur: SPEARED.dur, blend: 0.13, keep: 0, free: 0.6, turn: 2, steps: [{ t: 0.01, foot: 1, dur: 0.17, at: { r: 0.38, f: -0.5, yaw: -0.7 }, lift: 0.12 }, { t: 0.19, foot: 0, dur: 0.17, at: { r: -0.32, f: 0.28, yaw: 0.1 }, lift: 0.1 }, { t: 0.37, foot: 1, dur: 0.13, at: { r: 0.36, f: -0.5, yaw: -0.7 }, lift: 0.06 }], cues: [[0.36, () => body.thud(0.9)]] });
       stepBack(0.8, 0.0, 0.42, dir);
     },
     stagger(dir) {

@@ -37,7 +37,7 @@ const FOLLOW = [[CH.fi, 3, 0.02], [CH.chR, 3, 0.012], [CH.sp, 3, 0.02], [CH.hipR
  */
 const LONG = {
   thrust: { shape: 'fold', first: 0.5, stay: 0.1, dur: 0.5, from: 0.5 },
-  lance_fire: { shape: 'slam', first: 0.9, stay: 0.1, dur: 0.6, from: FOE.spear },
+  lance_fire: { shape: 'slam', first: 0.62, stay: 0.1, dur: 0.6, from: FOE.spear },
 };
 const PAST = 10;                                              // ticks he remembers of his own blade
 
@@ -58,7 +58,8 @@ export function createBody(ctx, e, skin) {
     return out;
   }
   const d0 = { x: 0, z: 0 }, d1 = { x: 0, z: 0 };
-  const shoved = (t, m, k) => { const u = 1 - clamp(t / m.dur, 0, 1); return (1 - u * u) * k; };
+  /** At once at full speed, braking over the second half: a shove, not a jump. */
+  const shoved = (t, m, k) => { const u = clamp(t / m.dur, 0, 1), v = Math.max(0, u - 0.5); return (u - v * v) / 0.75 * k; };
   function predict(tau, out) {
     const a = S.act;
     out.yaw = e.yaw + clamp(S.yawRate * tau * 0.6, -0.5, 0.5);
@@ -324,7 +325,7 @@ export function createBody(ctx, e, skin) {
       }
       if (S.jerk) {
         // the hips are already on their way, arms and shoulders are held where they were; then the streams give and all of it comes after at once
-        const j = S.jerk, q = j.k * (smoothstep(0, 0.035, j.t) * (1 - smoothstep(j.hold, j.hold + 0.035, j.t)) - (act && act.id === 'dash_run' ? 0.12 : 0.45) * smoothstep(j.hold + 0.01, j.hold + 0.05, j.t) * (1 - smoothstep(j.hold + 0.06, j.hold + 0.2, j.t)));
+        const j = S.jerk, q = j.k * (smoothstep(0, 0.055, j.t) * (1 - smoothstep(j.hold, j.hold + 0.06, j.t)) - (act && act.id === 'dash_run' ? 0.12 : 0.25) * smoothstep(j.hold + 0.01, j.hold + 0.07, j.t) * (1 - smoothstep(j.hold + 0.06, j.hold + 0.2, j.t)));
         j.t += dt;
         add.ch.x -= 0.34 * q; add.sp.x -= 0.24 * q; add.hipR.x += 0.08 * q; add.hip.z -= 0.1 * q; add.hip.y -= 0.05 * Math.abs(q); add.hd.x += 0.2 * q; add.ch.y -= 0.16 * q;
         add.armL.x += (s * 0.22 + c * 0.12) * q; add.armL.z += (c * 0.22 - s * 0.12) * q; add.armR.x += (s * 0.24 - c * 0.12) * q; add.armR.z += (c * 0.24 + s * 0.12) * q;
