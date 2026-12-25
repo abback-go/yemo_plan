@@ -14,19 +14,22 @@ import { lerp } from '../math.js';
 export const GIVE = 0.022;
 
 const HOME_R = { p: [0.168, -0.172, -0.404], to: [10, 16, 52], f: 'soft' };
-/** The off hand gets out of the way of the stone: low left, then flung outward as the blow is thrown off. */
+/**
+ * The off hand gets out of the way of the stone: low left, then flung outward as the blow is thrown off.
+ * w = 1 where the blades meet low on the left (a, d): it is drawn further out, so that no finger is under the sparks.
+ */
 const LEFT = {
-  in: [
-    { t: 0, p: [-0.196, -0.186, -0.41], d: [14, 34, 54], f: 'ready' },
-    { t: 0.036, p: [-0.246, -0.214, -0.404], d: [-2, 36, 52], f: 'flat' },
-    { t: 0.18, p: [-0.244, -0.214, -0.4], d: [-1, 34, 54], f: 'flat' },
+  in: (w) => [
+    { t: 0, p: [-0.196 - 0.03 * w, -0.186, -0.41], d: [14 - 12 * w, 34, 54], f: 'ready' },
+    { t: 0.036, p: [-0.246 - 0.052 * w, -0.214, -0.404], d: [-2 - 6 * w, 36 - 4 * w, 52], f: 'flat' },
+    { t: 0.18, p: [-0.244 - 0.05 * w, -0.214, -0.4], d: [-1 - 6 * w, 34 - 2 * w, 54], f: 'flat' },
     { t: 0.36, p: [-0.182, -0.184, -0.41], d: [23, 25, 61], f: 'ready' },
   ],
-  hit: (g) => [
-    { t: 0, p: [-0.246, -0.214, -0.404], d: [-2, 36, 52], f: 'flat' },
-    { t: GIVE, p: [-0.236, -0.216, -0.39], d: [2, 33, 50], f: ['flat', 'clench', 0.45], k: 0.4 },
-    { t: 0.06, p: [-0.236 - 0.052 * g, -0.196, -0.384], d: [-10 * g, 32, 66], f: 'release' },
-    { t: 0.13, p: [-0.236 - 0.062 * g, -0.19, -0.376], d: [-13 * g, 30, 70], f: ['release', 'ready', 0.3] },
+  hit: (g, w) => [
+    { t: 0, p: [-0.246 - 0.052 * w, -0.214, -0.404], d: [-2 - 6 * w, 36 - 4 * w, 52], f: 'flat' },
+    { t: GIVE, p: [-0.236 - 0.056 * w, -0.216, -0.39], d: [2 - 12 * w, 33, 50], f: ['flat', 'clench', 0.45], k: 0.4 },
+    { t: 0.06, p: [-0.236 - 0.052 * g - 0.036 * w, -0.196, -0.384], d: [-10 * g, 32, 66], f: 'release' },
+    { t: 0.13, p: [-0.236 - 0.062 * g - 0.016 * w, -0.19, -0.376], d: [-13 * g + 5 * w, 30, 70], f: ['release', 'ready', 0.3] },
     { t: 0.4, p: [-0.18, -0.182, -0.408], d: [22, 24, 62], f: 'ready' },
   ],
 };
@@ -34,6 +37,7 @@ const LEFT = {
 // [hand, seen [az, el, roll]] : on = the guard, give = under the weight, then where the throw passes, turns, comes back over
 const WAYS = {
   a: {
+    low: 1,
     lead: [[0.158, -0.158, -0.412], [-14, 18, 44]], half: [[0.14, -0.158, -0.424], [-31, 17, 26]],
     on: [[0.128, -0.164, -0.432], [-42, 14, 14]], give: [[0.14, -0.171, -0.412], [-38, 10.5, 12]],
     push: [[0.104, -0.13, -0.462], [-50, 32, 24]], top: [[0.106, -0.112, -0.462], [-43, 45, 34]], over: [[0.136, -0.118, -0.436], [-20, 44, 46]],
@@ -49,6 +53,7 @@ const WAYS = {
     push: [[0.182, 0.098, -0.468], [-28, 35, 222]], top: [[0.184, 0.092, -0.466], [-15, 46, 190]], over: [[0.188, 0.016, -0.438], [2, 44, 122]],
   },
   d: {
+    low: 1,
     lead: [[0.162, -0.138, -0.41], [-17, 9, 42]], half: [[0.144, -0.108, -0.424], [-33, -4, 22]],
     on: [[0.13, -0.096, -0.434], [-42, -10, 10]], give: [[0.142, -0.1, -0.414], [-39, -14, 10]],
     push: [[0.104, -0.096, -0.462], [-53, 3, 8]], top: [[0.098, -0.086, -0.462], [-50, 27, 16]], over: [[0.128, -0.1, -0.438], [-28, 41, 38]],
@@ -60,19 +65,19 @@ const between = (a, b, w) => [a[0].map((v, i) => lerp(v, b[0][i], w)), a[1].map(
 const guard = (id, W) => ({
   name: id === 'a' ? 'parry' : `parry_${id}`, dur: 0.36, out: [0.2, 0.44], in: { t: 0.055, snap: 0.45, carry: 0.4 },
   R: [key(0, W.lead), key(0.018, W.half), key(0.036, W.on), key(0.06, between(W.on, W.give, 0.25)), key(0.18, between(W.on, W.give, 0.5)), { t: 0.36, ...HOME_R }],
-  L: LEFT.in,
+  L: LEFT.in(W.low || 0),
 });
 const throwOff = (id, W) => ({
   name: id === 'a' ? 'parry_hit' : `parry_hit_${id}`, dur: 0.4, linkAt: 0.092, out: [0.2, 0.5], in: { t: 0.05, snap: 0.6, carry: 0.2 },
   R: [key(0, W.on), key(GIVE, W.give, { k: 0.3 }), key(0.043, W.push), key(0.082, W.top), key(0.165, W.over), { t: 0.4, ...HOME_R }],
-  L: LEFT.hit(1),
+  L: LEFT.hit(1, W.low || 0),
 });
 const hold = (id, W) => {
   const deep = between(W.on, W.give, 1.5), push = between(deep, W.push, 0.66), top = between(push, W.top, 0.5);
   return {
     name: id === 'a' ? 'parry_set' : `parry_set_${id}`, dur: 0.36, out: [0.13, 0.4], in: { t: 0.05, snap: 0.6, carry: 0.2 },
     R: [key(0, W.on), key(GIVE, deep, { k: 0.3 }), key(0.054, push), key(0.088, top, { k: 0.7 }), key(0.17, between(top, W.over, 0.7), { f: 'whip' }), { t: 0.36, ...HOME_R }],
-    L: LEFT.hit(0.6),
+    L: LEFT.hit(0.6, W.low || 0),
   };
 };
 
