@@ -9,6 +9,7 @@ import { V, Q, RAD, clamp, smooth, expQ } from './math.js';
 const NEAR = 0.5, FAR = 1.9;            // m between the blades: all of it / none of it
 const REACH = 0.5;                     // m the meeting point may be carried
 const HAND = 0.12, TURN = 34 * RAD;      // what the hand and the wrist do of it
+const DOWN = 0.13, SINK = 0.05;          // m: a guard is carried down no further than this (it stays a guard), the hand no more than that; the right-hand guard stays on the right
 const IN = 60, OUT = 13;                // 1/s
 const LEAD = 0.6;                       // pictures
 
@@ -51,7 +52,7 @@ export function createMeet(ctx, duel) {
             g.z = clamp(g.z, -0.2, 0.05);                       // forward, never back into the face
             // the steel lies ON the stone, not through its middle line
             const l = g.length(); if (l > 0.02) g.multiplyScalar((l - 0.08) / l);
-            g.add(D); if (g.length() > REACH) g.setLength(REACH);
+            g.add(D); g.y = Math.max(g.y, -DOWN); g.x = Math.max(g.x, duel.motion.side === 'b' ? -0.09 : -1); if (g.length() > REACH) g.setLength(REACH);
             D.lerp(g.multiplyScalar(k), 1 - Math.exp(-IN * dt));
           }
         }
@@ -65,7 +66,7 @@ export function createMeet(ctx, duel) {
       const turn = _v.length(), part = turn > TURN ? TURN / turn : 1;
       o.qR.premultiply(expQ(_v.multiplyScalar(0.85 * part), _q));
       b.copy(D).multiplyScalar(0.15 + 0.85 * (1 - part)); if (b.length() > HAND) b.setLength(HAND);
-      if (D.y < 0) b.y = Math.max(-0.15, 0.36 * D.y);           // a low blow is met lower down
+      if (D.y < 0) b.y = Math.max(-SINK, 0.36 * D.y);           // a low blow is met lower down
       b.x = Math.max(b.x, -0.035);                              // the fist stays out of the middle of the picture: he is there
       for (let c = 0; c < 3; c++) o.x[CH.Rp + c] += b.getComponent(c);
     },

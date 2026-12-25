@@ -1,40 +1,104 @@
-// OWNER: duel/motion. Parry: the hand snaps up to the height of the eye and the forte is pushed out to
-// meet the blow; the blade closes the upper left and stays clear of the crosshair. Struck: it gives under
-// the weight, then throws it off over the right shoulder and the point drops back on the line.
+// OWNER: duel/motion. Parries. Four guards, one for each way the stone comes (blows.js names it), each with two
+// answers, and the three beats that send a volley back.
+//
+//   a  a cut from my left       palm up, point high left, the hand low: the blade stands across under the eye
+//   b  a cut from my right      hand low in the middle, point up and right
+//   c  a blow from above        the arm goes up, the blade lies over the head, point left
+//   d  a low blow (his dash)    point low left, wound outward round his blade
+//
+// parry_hit_*  perfect: it gives 4 degrees while the world stands still, then throws the stone back the way it came,
+//              fastest in the first picture after the freeze. parry_set_*  a plain parry: it gives more and pushes less.
+// Hit clips: t 0 contact, GIVE the bottom of the give (index.js times it to the end of the hit-stop), then the throw.
+import { lerp } from '../math.js';
+
+export const GIVE = 0.022;
+
+const HOME_R = { p: [0.166, -0.17, -0.404], to: [1, 14, 54], f: 'soft' };
+/** The off hand gets out of the way of the stone: low left, then flung outward as the blow is thrown off. */
+const LEFT = {
+  in: [
+    { t: 0, p: [-0.196, -0.186, -0.41], d: [14, 34, 54], f: 'ready' },
+    { t: 0.036, p: [-0.246, -0.214, -0.404], d: [-2, 36, 52], f: 'flat' },
+    { t: 0.18, p: [-0.244, -0.214, -0.4], d: [-1, 34, 54], f: 'flat' },
+    { t: 0.36, p: [-0.182, -0.184, -0.41], d: [23, 25, 61], f: 'ready' },
+  ],
+  hit: (g) => [
+    { t: 0, p: [-0.246, -0.214, -0.404], d: [-2, 36, 52], f: 'flat' },
+    { t: GIVE, p: [-0.236, -0.216, -0.39], d: [2, 33, 50], f: ['flat', 'clench', 0.45], k: 0.4 },
+    { t: 0.06, p: [-0.236 - 0.052 * g, -0.196, -0.384], d: [-10 * g, 32, 66], f: 'release' },
+    { t: 0.13, p: [-0.236 - 0.062 * g, -0.19, -0.376], d: [-13 * g, 30, 70], f: ['release', 'ready', 0.3] },
+    { t: 0.4, p: [-0.18, -0.182, -0.408], d: [22, 24, 62], f: 'ready' },
+  ],
+};
+
+// [hand, seen [az, el, roll]] : on = the guard, give = under the weight, then where the throw passes, turns, comes back over
+const WAYS = {
+  a: {
+    lead: [[0.158, -0.158, -0.412], [-14, 18, 44]], half: [[0.14, -0.158, -0.424], [-31, 17, 26]],
+    on: [[0.128, -0.164, -0.432], [-42, 14, 14]], give: [[0.14, -0.171, -0.412], [-38, 10.5, 12]],
+    push: [[0.104, -0.13, -0.462], [-50, 32, 24]], top: [[0.106, -0.112, -0.462], [-43, 45, 34]], over: [[0.136, -0.118, -0.436], [-20, 44, 46]],
+  },
+  b: {
+    lead: [[0.13, -0.18, -0.41], [2, 21, 36]], half: [[0.07, -0.18, -0.424], [18, 25, 8]],
+    on: [[0.022, -0.17, -0.434], [28, 25, -10]], give: [[0.014, -0.178, -0.414], [23.5, 21.5, -10]],
+    push: [[0.082, -0.158, -0.46], [46, 25, -8]], top: [[0.12, -0.142, -0.458], [52, 34, 4]], over: [[0.152, -0.142, -0.432], [38, 38, 26]],
+  },
+  c: {
+    lead: [[0.176, -0.1, -0.41], [-14, 24, 96]], half: [[0.187, 0.01, -0.42], [-31, 21, 180]],
+    on: [[0.19, 0.056, -0.426], [-40, 11.5, 236]], give: [[0.194, 0.042, -0.404], [-38, 7, 238]],
+    push: [[0.182, 0.098, -0.468], [-28, 35, 222]], top: [[0.184, 0.092, -0.466], [-15, 46, 190]], over: [[0.188, 0.016, -0.438], [2, 44, 122]],
+  },
+  d: {
+    lead: [[0.162, -0.138, -0.41], [-17, 9, 42]], half: [[0.144, -0.108, -0.424], [-33, -4, 22]],
+    on: [[0.13, -0.096, -0.434], [-42, -10, 10]], give: [[0.142, -0.1, -0.414], [-39, -14, 10]],
+    push: [[0.104, -0.096, -0.462], [-53, 3, 8]], top: [[0.098, -0.086, -0.462], [-50, 27, 16]], over: [[0.128, -0.1, -0.438], [-28, 41, 38]],
+  },
+};
+const key = (t, [p, to], more) => ({ t, p, to, f: 'grip', ...more });
+const between = (a, b, w) => [a[0].map((v, i) => lerp(v, b[0][i], w)), a[1].map((v, i) => lerp(v, b[1][i], w))];
+
+const guard = (id, W) => ({
+  name: id === 'a' ? 'parry' : `parry_${id}`, dur: 0.36, out: [0.2, 0.44], in: { t: 0.055, snap: 0.45, carry: 0.4 },
+  R: [key(0, W.lead), key(0.018, W.half), key(0.036, W.on), key(0.06, between(W.on, W.give, 0.25)), key(0.18, between(W.on, W.give, 0.5)), { t: 0.36, ...HOME_R }],
+  L: LEFT.in,
+});
+const throwOff = (id, W) => ({
+  name: id === 'a' ? 'parry_hit' : `parry_hit_${id}`, dur: 0.4, linkAt: 0.092, out: [0.2, 0.5], in: { t: 0.05, snap: 0.6, carry: 0.2 },
+  R: [key(0, W.on), key(GIVE, W.give, { k: 0.3 }), key(0.043, W.push), key(0.082, W.top), key(0.165, W.over), { t: 0.4, ...HOME_R }],
+  L: LEFT.hit(1),
+});
+const hold = (id, W) => {
+  const deep = between(W.on, W.give, 1.5), push = between(deep, W.push, 0.66), top = between(push, W.top, 0.5);
+  return {
+    name: id === 'a' ? 'parry_set' : `parry_set_${id}`, dur: 0.36, out: [0.13, 0.4], in: { t: 0.05, snap: 0.6, carry: 0.2 },
+    R: [key(0, W.on), key(GIVE, deep, { k: 0.3 }), key(0.054, push), key(0.088, top, { k: 0.7 }), key(0.17, between(top, W.over, 0.7), { f: 'whip' }), { t: 0.36, ...HOME_R }],
+    L: LEFT.hit(0.6),
+  };
+};
+
+// ------------------------------------------------------------------ a volley: three beats, each struck out of the last
+/** `hold` = the blade is drawn back, `at` = steel on the stone, at full speed (index.js puts it on the tick it comes). */
+const beat = (name, R, L, more) => ({ name, dur: 0.36, out: [0.17, 0.42], in: { t: 0.045, snap: 0.5, carry: 0.5 }, meet: { hold: 0.03, at: 0.06 }, R, L, ...more });
+const off = (t, x, f, d = [0, 38, 54]) => ({ t, p: [x, -0.2, -0.396], d, f });
+const VOLLEY = [
+  // taken high left, driven up over the right shoulder
+  beat('parry_s1', [
+    key(0, [[0.15, -0.166, -0.41], [-22, 12, 40]]), key(0.03, [[0.118, -0.18, -0.408], [-44, 3, 22]], { k: 0.35 }), key(0.06, [[0.112, -0.15, -0.462], [-19, 13, 18]]),
+    key(0.084, [[0.15, -0.118, -0.468], [10, 28, 26]]), key(0.12, [[0.186, -0.108, -0.448], [28, 38, 34]]), key(0.19, [[0.196, -0.124, -0.42], [27, 33, 44]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+  ], [off(0, -0.2, 'ready'), off(0.045, -0.24, 'flat'), off(0.11, -0.29, 'release', [-12, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])]),
+  // back across from right to left, the back of the hand to the eye
+  beat('parry_s2', [
+    key(0, [[0.19, -0.13, -0.41], [30, 32, 100]]), key(0.026, [[0.174, -0.142, -0.4], [28, 22, 168]], { k: 0.4, f: 'whip' }), key(0.053, [[0.098, -0.142, -0.46], [0, 12, 196]]),
+    key(0.078, [[0.052, -0.14, -0.458], [-28, 9, 200]]), key(0.12, [[0.03, -0.142, -0.436], [-43, 8, 190]]), key(0.19, [[0.05, -0.15, -0.418], [-40, 6, 150]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+  ], [off(0, -0.25, 'release', [-6, 34, 62]), off(0.05, -0.234, 'clench', [4, 40, 50]), off(0.12, -0.262, 'balance', [-6, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
+  // out of the low left, straight up: the last one is lifted off
+  beat('parry_s3', [
+    key(0, [[0.07, -0.152, -0.418], [-42, -8, 110]]), key(0.03, [[0.086, -0.166, -0.404], [-40, -27, 34]], { k: 0.4, f: 'whip' }), key(0.06, [[0.1, -0.12, -0.462], [-30, -6, 14]]),
+    key(0.084, [[0.122, -0.07, -0.47], [-20, 22, 22]]), key(0.12, [[0.152, -0.05, -0.456], [-4, 45, 34]]), key(0.2, [[0.18, -0.09, -0.426], [16, 42, 46]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+  ], [off(0, -0.25, 'balance', [-4, 32, 66]), off(0.05, -0.236, 'clench', [6, 36, 48]), off(0.12, -0.3, 'release', [-18, 26, 70]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
+];
+
 export default [
-  {
-    name: 'parry', dur: 0.36, out: [0.2, 0.44], in: { t: 0.055, snap: 0.45, carry: 0.4 },
-    R: [
-      { t: 0, p: [0.17, -0.134, -0.41], to: [-5, 19, 58], f: 'grip' },
-      { t: 0.018, p: [0.178, -0.044, -0.434], to: [-19, 27, 64], f: 'grip' },
-      { t: 0.036, p: [0.182, 0.022, -0.468], to: [-32, 31, 70], f: 'grip' },
-      { t: 0.06, p: [0.18, 0.012, -0.452], to: [-29.5, 29, 66], f: 'grip' },
-      { t: 0.18, p: [0.182, -0.006, -0.434], to: [-26, 26.5, 63], f: 'grip' },
-      { t: 0.36, p: [0.168, -0.152, -0.406], to: [-4, 16.5, 55], f: 'soft' },
-    ],
-    L: [
-      { t: 0, p: [-0.16, -0.17, -0.42], d: [28, 42, 44], f: 'ready' },
-      { t: 0.034, p: [-0.128, -0.142, -0.44], d: [32, 62, 24], f: 'flat' },
-      { t: 0.18, p: [-0.134, -0.15, -0.436], d: [32, 58, 26], f: 'flat' },
-      { t: 0.36, p: [-0.176, -0.182, -0.41], d: [25, 26, 60], f: 'ready' },
-    ],
-  },
-  {
-    name: 'parry_hit', dur: 0.4, linkAt: 0.3, out: [0.25, 0.56], in: { t: 0.05, snap: 0.6, carry: 0.3 },
-    R: [
-      { t: 0, p: [0.172, -0.012, -0.422], to: [-33, 22, 66], f: 'grip' },
-      { t: 0.02, p: [0.166, -0.046, -0.37], to: [-36, 13, 62], f: 'grip', k: 0.3 },
-      { t: 0.05, p: [0.19, -0.012, -0.41], to: [-13, 27, 54], f: 'grip' },
-      { t: 0.088, p: [0.222, 0.002, -0.446], to: [21, 30, 42], f: 'grip', k: 0.8 },
-      { t: 0.14, p: [0.228, -0.046, -0.43], to: [31, 22, 38], f: 'whip' },
-      { t: 0.23, p: [0.2, -0.132, -0.412], to: [13, 14, 46], f: 'grip' },
-      { t: 0.4, p: [0.166, -0.17, -0.404], to: [1, 14, 54], f: 'soft' },
-    ],
-    L: [
-      { t: 0, p: [-0.14, -0.15, -0.43], d: [30, 58, 26], f: 'flat' },
-      { t: 0.03, p: [-0.17, -0.17, -0.39], d: [18, 50, 40], f: 'release' },
-      { t: 0.12, p: [-0.236, -0.186, -0.36], d: [-10, 32, 66], f: 'release' },
-      { t: 0.4, p: [-0.18, -0.182, -0.408], d: [22, 24, 62], f: 'ready' },
-    ],
-  },
+  ...Object.entries(WAYS).flatMap(([id, W]) => [guard(id, W), throwOff(id, W), hold(id, W)]),
+  ...VOLLEY,
 ];

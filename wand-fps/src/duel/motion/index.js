@@ -11,14 +11,16 @@ import { MOVES, TINT } from '../moves.js';
 import { V, Q, RAD, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ } from './math.js';
 import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } from './clip.js';
 import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
-import { solveElbow, DEFAULT_POLE } from './arm.js';
+import { solveElbow, splitTurn, applyTurn, DEFAULT_POLE } from './arm.js';
 import { createBase } from './base.js';
 import { createLayers } from './layers.js';
 import { createMeet } from './meet.js';
 import { createCameraReaction } from './camera.js';
 import { createLinks, BEAT } from './links.js';
+import { createBlows } from './blows.js';
 import { createFlourishLight } from './flourish-light.js';
 import { MEET_AT } from './clips/dash.js';
+import { GIVE } from './clips/parry.js';
 import { PALM, GRIP } from '../arms/index.js';
 
 const files = import.meta.glob('./clips/*.js', { eager: true });
@@ -26,6 +28,11 @@ const files = import.meta.glob('./clips/*.js', { eager: true });
 /** Coming home when a clip has nothing left to say (sight lowered, binding let go). */
 const HOME = { t: 0.2, snap: 0.12, flow: 1, carry: 1 };
 const RECOIL = 0.045;                                       // s: top of the lance's recoil (clips/lance.js)
+/**
+ * A perfect parry runs on the hand's own clock: the give of the clip (GIVE) fills the hit-stop, the throw goes off at full
+ * speed in the first picture after it, and only then does the hand fall in with the slow world again.
+ */
+const THROW = { stop: GIVE / 0.083, free: 0.07, blend: 0.06, stone: 0.06 };
 /** A flourish that grows out of a running clip keeps its speed. */
 const HOME_LINK = { t: 0.16, snap: 0.1, flow: 1, carry: 1 };
 const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
@@ -74,7 +81,8 @@ export function createMotion(ctx, duel) {
   const base = createBase(ctx, duel, lib);
   const layers = createLayers(ctx, duel), meet = createMeet(ctx, duel);
   const camera = createCameraReaction(ctx, duel);
-  const links = createLinks(ctx, duel, clips);
+  const blows = createBlows(ctx, duel);
+  const links = createLinks(ctx, duel, clips, blows);
   const light = createFlourishLight(ctx, duel);
 
   // ------------------------------------------------------------------ state
@@ -85,16 +93,16 @@ export function createMotion(ctx, duel) {
     scope01: 0, strain01: 0, runes: { lit: 0, color: new THREE.Color(...TINT.steel), power: 1 }, vmFov: 56,
   };
   const tickA = new PoseV(), tickB = new PoseV(), cur = new PoseV(), view = new PoseV(), smp = new PoseV(), aux = new PoseV();
-  const OFF = CH.N + 9;                       // offset channels: scalars, then rotation vectors of qR, qL and of the sword as it is seen
+  const OFF = CH.N + 10;                      // offset channels: scalars, then the swing of the right forearm, the turn of qL and of the sword as it is seen (rotation vectors), the twist of the right fist about its forearm
   const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, Ts: 0, snap: 0, loose: false };
   const seenA = steel(), seenB = steel(), seenC = steel(), seenN = steel();
   const st = {
     serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
-    lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0,
+    lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a',
   };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
-  const HS = { q: Q(), p: V(), ok: false };   // the hand frame inside the sword frame, read off the arms once
-  const wrist = { R: { flex: 0, dev: 0, fresh: true }, L: { flex: 0, dev: 0, fresh: true } };
+  const HS = { q: Q(), p: V(), fore: V(0.79, -0.21, 0.57).normalize(), ok: false };   // the hand frame inside the sword frame, read off the arms once
+  const forearm = { R: { f: V(), fresh: true }, L: { f: V(), fresh: true } };
   const _v = V(), _w = V(), _u = V(), _q = Q(), _q2 = Q(), _qh = Q(), _qs = Q(), _c = new THREE.Color();
   const api = {};
 
@@ -102,7 +110,7 @@ export function createMotion(ctx, duel) {
     const S = arms.rapier.group, H = arms.hands.right.mesh;
     HS.q.copy(S.quaternion).invert();
     HS.p.subVectors(H.position, S.position).applyQuaternion(HS.q);
-    HS.q.multiply(H.quaternion);
+    HS.q.multiply(H.quaternion); HS.fore.set(0, 0, 1).applyQuaternion(HS.q);
     HS.ok = true;
   }
 
@@ -118,7 +126,12 @@ export function createMotion(ctx, duel) {
       off.x0[c] = now - aux.x[c];
       off.v0[c] = carry * (now - old) / d - (flow ? flow * (smp.x[c] - aux.x[c]) / d : 0);
     }
-    rotOffset(tickB.qR, tickA.qR, aux.qR, smp.qR, CH.N, d, flow, carry);
+    // the fist: forearm by the shortest way, and the hand turned over about it (arm.js)
+    off.x0[CH.N + 9] = splitTurn(tickB.qR, aux.qR, HS.fore, _v);
+    logQ(_q.copy(tickB.qR).multiply(_q2.copy(tickA.qR).invert()), _w).multiplyScalar(carry / d);
+    if (flow) _w.addScaledVector(logQ(_q.copy(smp.qR).multiply(_q2.copy(aux.qR).invert()), _u), -flow / d);
+    _u.copy(HS.fore).applyQuaternion(tickB.qR); off.v0[CH.N + 9] = _w.dot(_u); _w.addScaledVector(_u, -off.v0[CH.N + 9]);
+    for (let k = 0; k < 3; k++) { off.x0[CH.N + k] = _v.getComponent(k); off.v0[CH.N + k] = _w.getComponent(k); }
     rotOffset(tickB.qL, tickA.qL, aux.qL, smp.qL, CH.N + 3, d, flow, carry);
     // the sword as it is seen, not as it lies in the hand: out of a reversed grip the steel takes its own shortest way
     // to the new move and the fist closes on it there; two turns added up would whip the point round the room
@@ -133,7 +146,7 @@ export function createMotion(ctx, duel) {
     // a pose far from the new clip (dash out of a cut, a blow taken mid-lance) needs longer to be absorbed:
     // no transition may be faster than the fastest move the hands make on purpose
     const size = Math.max(1, Math.hypot(off.x0[CH.Rp], off.x0[CH.Rp + 1], off.x0[CH.Rp + 2]) / FAR.move, Math.hypot(off.x0[CH.Lp], off.x0[CH.Lp + 1], off.x0[CH.Lp + 2]) / FAR.move,
-      Math.hypot(off.x0[CH.N], off.x0[CH.N + 1], off.x0[CH.N + 2]) / FAR.turn, Math.hypot(off.x0[CH.N + 3], off.x0[CH.N + 4], off.x0[CH.N + 5]) / FAR.turn,
+      Math.hypot(off.x0[CH.N], off.x0[CH.N + 1], off.x0[CH.N + 2], off.x0[CH.N + 9]) / FAR.turn, Math.hypot(off.x0[CH.N + 3], off.x0[CH.N + 4], off.x0[CH.N + 5]) / FAR.turn,
       Math.hypot(off.x0[CH.N + 6], off.x0[CH.N + 7], off.x0[CH.N + 8]) / FAR.turn);
     off.t = 0; off.T = how.t * Math.min(1.8, Math.sqrt(size)); off.snap = how.snap / size;
     // a loose sword is on its line when the blow lands, even if the hand is still arriving; and it swings there at an
@@ -163,7 +176,9 @@ export function createMotion(ctx, duel) {
     const as = !off.loose ? a : us >= 1 ? 0 : 1 - us + (EVEN / (2 * Math.PI)) * Math.sin(2 * Math.PI * us), bs = !off.loose ? b : fadeSpeed(off.t, Math.min(off.Ts, 0.055));
     if (loose) steelOf(o, S);                                // where the clip has it, before the hand is moved
     for (let c = 0; c < CH.N; c++) if (c < CH.Sp || c > CH.Sp + 2) o.x[c] += off.x0[c] * a + off.v0[c] * b;
-    turnBy(o.qR, CH.N, a, b); turnBy(o.qL, CH.N + 3, a, b);
+    _v.set(off.x0[CH.N] * a + off.v0[CH.N] * b, off.x0[CH.N + 1] * a + off.v0[CH.N + 1] * b, off.x0[CH.N + 2] * a + off.v0[CH.N + 2] * b);
+    applyTurn(o.qR, _v, off.x0[CH.N + 9] * a + off.v0[CH.N + 9] * b, HS.fore);
+    turnBy(o.qL, CH.N + 3, a, b);
     if (!loose) return;
     turnBy(S.q, CH.N + 6, as, bs);
     for (let k = 0; k < 3; k++) S.p.setComponent(k, S.p.getComponent(k) + off.x0[CH.Sp + k] * as + off.v0[CH.Sp + k] * bs - o.x[CH.Rp + k]);
@@ -244,6 +259,9 @@ export function createMotion(ctx, duel) {
         else play(null, 0);
       } else {
         const clip = clipFor(act);
+        if (clip && clip === st.clip && act.id === 'parry_hit' && clip.meet && Math.abs(st.t - clip.meet.at) < 0.04) {
+          st.cut = -1; st.t += dtA; st.lead = st.t - act.t; off.t += dtA; return;      // this beat of the volley was struck for this very stone: it goes on
+        }
         st.lead = Math.max(0, dtA - act.t);                    // an action that began in this very tick is already one tick old on screen
         const age = act.t + st.lead;
         st.clip = clip;
@@ -260,6 +278,7 @@ export function createMotion(ctx, duel) {
       }
     }
     st.prevAct = act.id;
+    volley();
     if (act.id === 'idle' && st.clip && st.t >= st.clip.end && st.clip.dur !== Infinity && !stays(st.clip)) {
       // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
       st.clip = null; st.link = false; st.tail = false;
@@ -271,9 +290,24 @@ export function createMotion(ctx, duel) {
       else if (!st.bound && holds) play(clips.get('tether_slack'), 0);
     }
   }
+  /** The rest of a volley is struck out of the first parry: each beat sets off so that its contact falls on the stone (combat: MOVES.parry.volley). */
+  function volley() {
+    const s = blows.stones[0], c = s && clips.get(`parry_s${s.i + 1}`);
+    if (!c || !c.own || !st.volley || (act.id !== 'parry_hit' && act.id !== 'idle') || st.clip === c || s.eta > c.meet.at || s.eta < 0.01) return;
+    play(c, c.meet.at - s.eta, { from: 0 });
+  }
   function clipFor(a) {
     let n = a.id;
     st.cut = -1;
+    if (n === 'parry') {
+      const s = blows.stones[0];
+      st.side = blows.side; st.volley = !!s && s.eta < 0.22;
+      if (st.volley) { st.cut = Math.max(0.012, s.eta); return clips.get('parry_s1'); }
+      if (st.side !== 'a') n = `parry_${st.side}`;
+    } else if (n === 'parry_hit') {
+      if (st.volley) { const c = st.clip; if (c && c.meet && c.name.startsWith('parry_s')) return c; }
+      n = (a.perfect ? 'parry_hit' : 'parry_set') + (st.side === 'a' ? '' : `_${st.side}`);
+    }
     if (n === 'flourish') n = links.variant(a.name && clips.has(a.name) ? a.name : links.names[0]);
     if (n === 'dash' && a.dir) {
       const P = ctx.player, f = -(a.dir.x * Math.sin(P.yaw) + a.dir.z * Math.cos(P.yaw)), r = a.dir.x * Math.cos(P.yaw) - a.dir.z * Math.sin(P.yaw);
@@ -358,6 +392,7 @@ export function createMotion(ctx, duel) {
 
   // ------------------------------------------------------------------ api
   Object.assign(api, {
+    blows,
     pose, clips, camera, layers, meet, base, light,
     /** Names the flourish key steps through (combat reads it). */
     FLOURISHES: links.names,
@@ -374,8 +409,8 @@ export function createMotion(ctx, duel) {
     show(name) { play(clips.get(name), 0, { link: true }); },
     reset() {
       Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
-      off.t = 9; flex.fresh = true; wrist.R.fresh = wrist.L.fresh = true;
-      base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset();
+      off.t = 9; flex.fresh = true; forearm.R.fresh = forearm.L.fresh = true;
+      base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.side = 'a'; st.volley = false;
       Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
       tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);
       pose.runes.color.setRGB(...TINT.steel);
@@ -385,6 +420,12 @@ export function createMotion(ctx, duel) {
       if (act.id === 'lance_aim') dtA = dt;                  // the eye and the held breath run in real time: slow motion gives the shot time, not a slow hand
       // the shot throws the arm before the world stands still: the freeze catches it at the top of the recoil
       if (act.id === 'lance_fire' && st.serial === act.serial && st.t < RECOIL) { st.lead += dt - dtA; dtA = dt; }
+      if (act.id === 'parry_hit' && act.perfect && st.serial === act.serial && !st.link && !(st.clip && st.clip.own)) {
+        const w = dtA / dt, stopped = ctx.time.stop < 0.2, t = st.t - (st.volley ? st.clip.meet.at : 0);
+        const k = Math.max(w, stopped ? (st.volley ? THROW.stone : THROW.stop) : 1 - ramp(THROW.free, THROW.free + THROW.blend, t));
+        st.lead += (k - w) * dt; dtA = k * dt;
+      }
+      blows.tick(ctx.time.dt);
       st.dtA = st.init ? st.dtA : dtA;
       base.tick(dtA);
       choose(dtA);
@@ -422,6 +463,8 @@ export function createMotion(ctx, duel) {
     dispose() { camera.dispose(); },
   });
   Object.defineProperties(api, {
+    /** Which guard the last parry took (clips/parry.js). */
+    side: { get: () => st.side },
     /** 0..1 load on the arms (tether); the camera leans on it. */
     strain: { get: () => pose.strain01 },
     /** { name, t, link, tail } of the clip on screen, null for the bare base pose. */
@@ -455,10 +498,10 @@ export function createMotion(ctx, duel) {
         _w.z -= GRIP.flipAt; _w.applyQuaternion(_q); _w.z += GRIP.flipAt;
       }
       _w.applyQuaternion(pose.R.q).add(pose.R.p); _qh.premultiply(pose.R.q);
-      api.wristR = solveElbow('R', _w, _qh, _u.set(x[CH.Re], x[CH.Re + 1], x[CH.Re + 2]), pose.R.elbow, wrist.R, dt);
+      api.wristR = solveElbow('R', _w, _qh, _u.set(x[CH.Re], x[CH.Re + 1], x[CH.Re + 2]), pose.R.elbow, forearm.R, dt);
     }
     _w.copy(PALM).applyQuaternion(pose.L.q).negate().add(pose.L.p);
-    api.wristL = solveElbow('L', _w, pose.L.q, _u.set(x[CH.Le], x[CH.Le + 1], x[CH.Le + 2]), pose.L.elbow, wrist.L, dt);
+    api.wristL = solveElbow('L', _w, pose.L.q, _u.set(x[CH.Le], x[CH.Le + 1], x[CH.Le + 2]), pose.L.elbow, forearm.L, dt);
   }
   return api;
 }
