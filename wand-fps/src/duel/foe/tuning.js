@@ -11,7 +11,7 @@ export const FOE = {
   press: { hard: 1.1, late: 1.8, bound: 2.5 },  // s since his last attack ended (the player's clock, slow motion included): nothing breaks his guard or drives him back any more / he takes the first chance / not even the streams hold him
   armour: 1.8,                                    // after being driven back he cannot be driven back again for this long
   spear: 0.84,                                     // strength of a lance from which it is a spear and not a dart: charge 0.6 and more
-  thrust: { shove: 0.32, hush: 0.42 },            // a stab that lands: m he loses within 0.15 s whatever he is doing, s in which he announces nothing new
+  thrust: { shove: 0.35, hush: 0.42 },            // a stab that lands: m he loses within 0.15 s whatever he is doing, s in which he announces nothing new
   firm: { time: 3, share: 0.5 },                  // up from his knee he takes only this share of poise damage for this long
   dogged: 0.5,                                    // below this share of health only a perfect parry breaks his string off
   ward: { damage: 0.12, poise: 1.2, cos: 0.42, answer: 0.16 },   // a blow taken on the blade: share of the damage, factor on the poise, how far round he sees (cos), s off his rest per warded blow
