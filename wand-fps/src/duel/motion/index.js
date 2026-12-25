@@ -21,6 +21,7 @@ import { createBlows } from './blows.js';
 import { createFlourishLight } from './flourish-light.js';
 import { MEET_AT } from './clips/dash.js';
 import { GIVE } from './clips/parry.js';
+import { FULL } from './clips/lance.js';
 import { PALM, GRIP } from '../arms/index.js';
 
 const files = import.meta.glob('./clips/*.js', { eager: true });
@@ -37,6 +38,8 @@ const THROW = { stop: GIVE / 0.083, free: 0.07, blend: 0.06, stone: 0.06 };
 const HOME_LINK = { t: 0.16, snap: 0.1, flow: 1, carry: 1 };
 const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
 const WHIP = 32 * RAD * 120, EVEN = 0.35, STEP_MAX = 38 * RAD;      // rad/s; 0 = constant speed .. 1 = from rest to rest; rad in one tick
+/** Which way both fists are thrown by a blow from each side (blows.js), metres at 26 points of damage. */
+const JOLT = { a: [0.07, -0.05], b: [-0.075, -0.02], c: [0.012, -0.085], d: [0.07, 0.02] };
 const FLEX = { k: (Math.PI * 2 * 8.5) ** 2, z: 0.34, gain: 0.075, max: 0.12 };   // blade lag: 8.5 Hz, at most 7 degrees
 
 /** Distance from the grip to the middle of the blade's outer third (what combat's sweep and the trails follow). */
@@ -98,7 +101,7 @@ export function createMotion(ctx, duel) {
   const seenA = steel(), seenB = steel(), seenC = steel(), seenN = steel();
   const st = {
     serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
-    lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a',
+    lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a', volley: false, braked: false, missed: false, empty: false,
   };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
   const HS = { q: Q(), p: V(), fore: V(0.79, -0.21, 0.57).normalize(), ok: false };   // the hand frame inside the sword frame, read off the arms once
@@ -263,22 +266,24 @@ export function createMotion(ctx, duel) {
           st.cut = -1; st.t += dtA; st.lead = st.t - act.t; off.t += dtA; return;      // this beat of the volley was struck for this very stone: it goes on
         }
         st.lead = Math.max(0, dtA - act.t);                    // an action that began in this very tick is already one tick old on screen
-        const age = act.t + st.lead;
+        const age = act.t + st.lead, up = act.id === 'lance_aim' && st.sight ? clip.up : 0;      // the ring never left the eye
         st.clip = clip;
-        play(clip, clipTime(age), { from: clipTime(0) });
+        play(clip, clipTime(age) + up, { from: clipTime(0) + up });
         off.t = age;                                          // the offset is as old as the action
         return;
       }
     } else {
       st.t = act.id === 'idle' || act.id === 'lance_aim' || st.link || (st.clip && st.clip.own) ? st.t + dtA : clipTime(act.t + st.lead); off.t += dtA;
       // the blow is long over and no key is down: the flourish grows out of the way back instead of waiting for the end
-      if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt) {
+      if (act.id !== 'idle' && !st.link && st.clip && st.t >= st.clip.linkAt && !(act.id === 'lance_fire' && act.charge >= FULL && act.t < clips.get('lance_full').linkAt)) {
         const link = links.after(act.id);
         if (link) play(clips.get(link), 0, { link: true, how: HOME_LINK });
       }
     }
     st.prevAct = act.id;
     volley();
+    // the sight was kept after a shot and the key comes up now
+    if (st.clip && st.clip.sight && !st.sight && act.id !== 'lance_aim' && !(act.id === 'lance_fire' && act.t < 0.1)) play(clips.get('lance_lower'), 0);
     if (act.id === 'idle' && st.clip && st.t >= st.clip.end && st.clip.dur !== Infinity && !stays(st.clip)) {
       // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
       st.clip = null; st.link = false; st.tail = false;
@@ -288,6 +293,8 @@ export function createMotion(ctx, duel) {
       const n = st.clip ? st.clip.name : '', holds = n === 'tether_hold' || n === 'tether_taut';
       if (st.bound && (!n || n === 'tether' || holds)) { const w = st.bound === 'latch' ? 'tether_hold' : 'tether_taut'; if (n !== w) play(clips.get(w), 0); }
       else if (!st.bound && holds) play(clips.get('tether_slack'), 0);
+      else if (st.empty && n === 'tether') play(clips.get('tether_miss'), 0);
+      st.empty = false;
     }
   }
   /** The rest of a volley is struck out of the first parry: each beat sets off so that its contact falls on the stone (combat: MOVES.parry.volley). */
@@ -295,6 +302,30 @@ export function createMotion(ctx, duel) {
     const s = blows.stones[0], c = s && clips.get(`parry_s${s.i + 1}`);
     if (!c || !c.own || !st.volley || (act.id !== 'parry_hit' && act.id !== 'idle') || st.clip === c || s.eta > c.meet.at || s.eta < 0.01) return;
     play(c, c.meet.at - s.eta, { from: 0 });
+  }
+  /**
+   * The ring at the eye, 0..1. While the aim key stays down a shot does not close it: combat's own aim01 (which decides when
+   * the next shot may go) sinks and climbs again behind the picture.
+   */
+  function sight(dt) {
+    const held = duel.canAct && duel.input.held('d_aim'), fire = act.id === 'lance_fire';
+    if (fire && st.serial !== act.serial) st.sight = held && st.scope > 0.55;      // seen before choose() picks the clip
+    if (st.sight && !(held && (fire || act.id === 'lance_aim' || (act.id === 'idle' && act.t < 0.1)))) st.sight = false;
+    st.scope0 = st.scope;
+    const rate = dt / MOVES.lance_aim.ready, big = fire && act.charge >= FULL;
+    const to = st.sight ? 1 : act.id === 'lance_aim' ? act.aim01 : fire && act.t < 0.06 ? st.scope : 0;
+    if (act.id === 'lance_aim' && st.scope < 0.9 && act.aim01 >= 0.9) st.flash = Math.max(st.flash, 0.7);          // the ring lights up as it closes round the eye
+    st.scope = to > st.scope ? Math.min(to, act.id === 'lance_aim' && !st.sight ? act.aim01 : st.scope + rate) : Math.max(to, st.scope - rate * (big ? 0.75 : 1));
+  }
+  /** He is held and sets off (a stride, a lunge, a sidestep): the arms feel it before the strands say so. */
+  const haul = { v: V(), wait: 0, fresh: true };
+  function lean(dt) {
+    const e = duel.foe && duel.foe.enemy; haul.wait -= dt;
+    if (!st.bound || st.bound === 'latch' || !e || !e.velocity) { haul.fresh = true; return; }
+    if (haul.fresh) { haul.v.copy(e.velocity); haul.fresh = false; return; }
+    const jump = _v.subVectors(e.velocity, haul.v).length();
+    haul.v.lerp(e.velocity, 1 - Math.exp(-14 * dt));
+    if (haul.wait <= 0 && jump > 1.6) { layers.tug(clamp(jump / 4, 0.6, 1.1)); haul.wait = 0.45; }
   }
   function clipFor(a) {
     let n = a.id;
@@ -308,6 +339,7 @@ export function createMotion(ctx, duel) {
       if (st.volley) { const c = st.clip; if (c && c.meet && c.name.startsWith('parry_s')) return c; }
       n = (a.perfect ? 'parry_hit' : 'parry_set') + (st.side === 'a' ? '' : `_${st.side}`);
     }
+    if (n === 'lance_fire') { const big = a.charge >= FULL; n = st.sight ? (big ? 'lance_kick_full' : 'lance_kick') : big ? 'lance_full' : 'lance_fire'; }
     if (n === 'flourish') n = links.variant(a.name && clips.has(a.name) ? a.name : links.names[0]);
     if (n === 'dash' && a.dir) {
       const P = ctx.player, f = -(a.dir.x * Math.sin(P.yaw) + a.dir.z * Math.cos(P.yaw)), r = a.dir.x * Math.cos(P.yaw) - a.dir.z * Math.sin(P.yaw);
@@ -354,7 +386,7 @@ export function createMotion(ctx, duel) {
     for (let i = 0; i < n; i++) { flex.v.addScaledVector(flex.x, -FLEX.k * h).multiplyScalar(1 / (1 + c * h)); flex.x.addScaledVector(flex.v, h); }
     const l = flex.x.length();
     if (l > FLEX.max) { flex.x.multiplyScalar(FLEX.max / l); }
-    _v.copy(flex.x).multiplyScalar(1 - 0.85 * act.aim01);
+    _v.copy(flex.x).multiplyScalar(1 - 0.85 * st.scope);
     o.qR.premultiply(expQ(_v, _q));
   }
 
@@ -380,12 +412,19 @@ export function createMotion(ctx, duel) {
   const on = (t, fn) => ctx.events.on(t, (p) => { if (duel.active) fn(p); });
   on(DEV.DASH, (p) => { st.dashTime = (MOVES.dash.time * p.from.distanceTo(p.to)) / MOVES.dash.distance; });
   on(DEV.HIT, (p) => { if (!p.ranged && p.blocked) layers.ring(p.id === 'thrust' ? 1.7 : 1.35, 1); else if (!p.ranged) layers.ring(p.id === 'thrust' ? 1 : p.id === 'dash' ? 0.6 : 0.75, p.id === 'thrust' ? 1 : 0); });
+  on(DEV.PLAYER_HIT, (p) => {
+    if (p.attack === 'beam') return;
+    const n = clamp((p.amount || 10) / 26, 0.35, 1.1) * (act.id === 'hurt' ? 0.55 : 1), melee = p.attack === 'combo' || p.attack === 'dash', [x, y] = melee ? JOLT[blows.from] : [0.02, -0.03];
+    layers.jolt(x * n, y * n, 0.055 * n); layers.ring(1.3 * n, 1);
+  });
   on(DEV.WALL, (p) => { if (p.id === 'slash1' || p.id === 'slash2' || p.id === 'thrust') layers.ring(0.9, p.id === 'thrust' ? 1 : 0); });
   on(DEV.PARRY, (p) => { layers.ring(p.perfect ? 1.6 : 1.2, 1); st.flash = p.perfect ? 3 : 1.5; });
   on(DEV.TETHER, (p) => {
     if (p.phase === 'latch' || p.phase === 'taut' || p.phase === 'strain') st.bound = p.phase;
-    else if (p.phase === 'release' || p.phase === 'break') st.bound = null;
-    if (p.phase === 'latch') layers.ring(0.8, 0);
+    else if (p.phase === 'release' || p.phase === 'break') { st.empty = st.missed; st.missed = false; st.bound = null; }
+    if (p.phase === 'latch') { layers.ring(0.8, 0); st.missed = false; }
+    if (p.phase === 'cast') { st.missed = true; haul.fresh = true; }
+    if (p.phase === 'strain') { layers.tug(1); layers.ring(0.9, 1); haul.wait = 0.3; }
   });
   on(DEV.LANCE, (p) => { if (p.phase === 'pip') st.flash = Math.max(st.flash, 0.5); if (p.phase === 'full') st.flash = 1.6; });
   on(DEV.RELEASE, (p) => { st.flash = Math.max(st.flash, p.id === 'thrust' ? 1 : p.id === 'lance_fire' ? 1.5 + 1.5 * (p.charge || 0) : 0.6); });
@@ -408,7 +447,7 @@ export function createMotion(ctx, duel) {
     /** Play one of the auto links by itself (tools and tests; the game goes through links.js). */
     show(name) { play(clips.get(name), 0, { link: true }); },
     reset() {
-      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
+      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
       off.t = 9; flex.fresh = true; forearm.R.fresh = forearm.L.fresh = true;
       base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.side = 'a'; st.volley = false;
       Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
@@ -426,10 +465,14 @@ export function createMotion(ctx, duel) {
         st.lead += (k - w) * dt; dtA = k * dt;
       }
       blows.tick(ctx.time.dt);
+      sight(dt); lean(dt);
       st.dtA = st.init ? st.dtA : dtA;
       base.tick(dtA);
       choose(dtA);
       beats();
+      if (act.id === 'dash' && !st.braked && act.t >= st.dashTime) { st.braked = true; camera.brake(clamp(api.env.dash.x, -1, 1), api.env.dash.z); }
+      if (act.id !== 'dash' || act.t < 0.05) st.braked = false;
+      camera.follow(st.clip, st.t, dt);
       const s = smp;
       evaluate(st.clip, st.t, s);
       addOffset(s); leash(s);
@@ -447,7 +490,6 @@ export function createMotion(ctx, duel) {
       pose.runes.lit = st.lit; pose.runes.power = 1 + st.flash;
       if (id !== 'idle' || st.bound) pose.runes.color.lerp(_c.setRGB(...(st.bound && id === 'idle' ? TINT.tetherR : tint)), 1 - Math.exp(-24 * dt));
       else pose.runes.color.lerp(_c.setRGB(...TINT.steel), 1 - Math.exp(-3 * dt));
-      st.scope0 = st.scope; st.scope = act.aim01;
       ctx.player.fovScale = 1 + (MOVES.lance_aim.fovScale - 1) * smooth(st.scope);
     },
 

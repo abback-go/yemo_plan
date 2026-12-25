@@ -9,10 +9,10 @@ const OPEN = 0.1;                                         // s a blow can still 
 const SHARD = 0.15;                                       // m: radius of a flying stone (foe/shards.js)
 
 export function createBlows(ctx, duel) {
-  const st = { attack: null, i: -1, t: 9 }, stones = [];
+  const st = { attack: null, last: null, i: -1, t: 9 }, stones = [];
   ctx.events.on(DEV.FOE, (p) => {
     if (!duel.active) return;
-    if (p.phase === 'tell') { st.attack = p.attack; st.i = -1; st.t = 9; if (p.attack === 'shards') stones.length = 0; }
+    if (p.phase === 'tell') { st.attack = st.last = p.attack; st.i = -1; st.t = 9; if (p.attack === 'shards') stones.length = 0; }
     else if (p.phase === 'strike' && p.attack === 'shards') {
       const s = { i: p.index, p: V().copy(p.position), v: V().copy(p.direction).multiplyScalar(duel.foe.ATTACKS.shards.speed), eta: 9 };
       time(s); stones.push(s);
@@ -27,6 +27,8 @@ export function createBlows(ctx, duel) {
   return {
     /** The guard for the next blow: 'a' | 'b' | 'c' | 'd' (a when nothing is known). */
     get side() { const s = SIDE[st.attack]; return (s && s[Math.min(s.length - 1, st.t < OPEN ? st.i : st.i + 1)]) || 'a'; },
+    /** From where the blow that is landing (or was the last to land) comes. */
+    get from() { const s = SIDE[st.last]; return (s && s[Math.max(0, Math.min(s.length - 1, st.i))]) || 'a'; },
     /** Stones in the air, soonest first: [{ i, eta (s of action time) }]. */
     stones,
     /** He is winding up or striking. */

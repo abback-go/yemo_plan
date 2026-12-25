@@ -22,6 +22,7 @@
 //     x: { strain: [[t, v], …], flip: …, free: …, scope: … },   scalar tracks, 0 when absent
 //     family: 'wrist',              a variant of that flourish: the key draws one of them each time (with `hidden: true`)
 //     beats: [[0.2, 'catch'], …],   moments announced as 'duel:flourish_beat' (links.js BEAT) and lit by flourish-light.js
+//     cam: { roll: [[t, deg], …], pitch, yaw, fov },   what the head does with it (camera.js follow; the aim never moves)
 //     stay: 'won',                  the last pose holds while duel.state is this
 //     linkAt: 0.3,                  s: from here an automatic flourish may grow out of this clip (else when the act ends)
 //     own: true,                    runs on its own clock instead of act.t (started by index.js from an event inside an act)
@@ -170,6 +171,7 @@ export function bakeClip(def, { resolve, guard, poles, outer }) {
     c.tracks[side] = T;
   }
   c.scalars = {};
+  if (def.cam) { c.cam = {}; for (const n in def.cam) c.cam[n] = bakeTrack(def.cam[n].map(([t, v, k]) => ({ t, x: [v], k }))); }
   for (const n of SCALARS) if (def.x && def.x[n]) c.scalars[n] = bakeTrack(def.x[n].map(([t, v, k]) => ({ t, x: [v], k })));
   return c;
 }
