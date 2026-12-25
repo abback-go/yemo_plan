@@ -2,7 +2,7 @@
 // one from the point of the sword twist round each other, strike a moving foe on either side, wind
 // round his trunk, the near arm and leg, and draw tight.
 //
-//   coil.js    the paths on the stone (bone-local)       strand.js  the free span: string + twist
+//   coil.js    the paths on the stone (bone-local)       strand.js  the free span: weave, string, drape round his arms
 //   draw.js / shaders.js  one mesh, one program          this file  phases, load, events, light
 //
 // Phases (state):  idle -> reach (60 m/s) -> wrap (MOVES.tether.wrap) -> taut -> idle
@@ -22,8 +22,8 @@ import { MOVES } from '../moves.js';
 import { buildFoeModel } from '../foe/index.js';
 import { createLights } from '../fx/lights.js';
 import { KIND as SHEET } from '../fx/shaders.js';
-import { buildPaths, Frames } from './coil.js';
-import { Strand, Twist } from './strand.js';
+import { buildPaths, Frames, Solids } from './coil.js';
+import { Strand, Pair, Drape } from './strand.js';
 import { createDraw, KIND } from './draw.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -36,12 +36,12 @@ const UP = V(0, 1, 0);
 const BLUE = [0.05, 0.27, 1.0], GOLD = [1.0, 0.43, 0.045], COL = [BLUE, GOLD];
 /** The strands themselves: blue is a dark colour to the eye and needs more light to stand beside gold. */
 const CORD = [BLUE.map((x) => x * 1.45), GOLD];
-const FLY = { fan: 0.13, miss: 17 };                    // rad the heads set out apart; m a cast into the air reaches
+const FLY = { miss: 17, comet: 1.1 };                   // m a cast into the air reaches; m of bright strand behind a head: a frame or two, then the trail is a thread
 const LET_GO = { unwind: 0.17, back: 0.15 };            // s: off the body, then home to the hands
 const SNAP = 0.34, CUT = 0.16;                          // s: a break; streams dropped for another action
-const LIFT = { fly: 0.024, open: 0.028, taut: 0.011 };  // m of air under the strand: while winding, extra right behind the head, drawn tight
+const LIFT = { fly: 0.024, open: 0.028, taut: 0.012 };  // m of air under the strand: while winding, extra right behind the head, drawn tight
 const ROOT = 0.09;                                      // m a strand reaches back into the hand it leaves
-const FORK = 26;                                        // degrees of the first turn at which the arm's branch leaves
+const FORK = 322;                                       // degrees of the first turn at which the arm's branch leaves: below the breast, in front
 const GOLD_HOT = [3.4, 1.7, 0.35], GOLD_THIN = [1.5, 0.62, 0.08];      // threads round the blade (HDR)
 /** Spark colours per strand: at birth and dying. */
 const spark = (o) => COL.map((c) => ({ color: c.map((x) => x * 6), end: c.map((x) => x * 1.5), ...o }));      // one per strand, made once
@@ -51,6 +51,8 @@ const SPARK = {
   rub: spark({ cone: 0.6, speed: [1, 4], life: [0.12, 0.42], width: 0.0036, drag: 2.2, pre: 0.015 }),
   head: spark({ cone: 0.9, speed: [1.5, 6], life: [0.1, 0.35], width: 0.0036, drag: 2.4, pre: 0.012 }),
 };
+/** Points of one strip: place, metres along it, strength, heat, and how much of a cord it is (0 light in the air .. 1 bound on the stone). */
+const line = (n) => ({ P: Array.from({ length: n }, () => V()), S: new Float32Array(n), K: new Float32Array(n), H: new Float32Array(n), B: new Float32Array(n) });
 const PEAK = 0.72;                                      // load from which the strain is felt as an event
 
 export function createTether(ctx, duel) {
@@ -59,19 +61,18 @@ export function createTether(ctx, duel) {
   const def = MOVES.tether, DEG = Math.PI / 180;
   const S = {
     t: 0, target: null, show: 'none', showT: 0, cut: -1, gather: 0,
-    flown: 0, dist: 1, turns: 2, run: 0, even: 1, near: 0.3, waist: 0.1, load: 0, peakT: 9, seed: 0, heat: 0, tight: 0, flash: 0, whirl: 0, fresh: true,
+    flown: 0, dist: 1, turns: 1, run: 0, near: 0.3, wide: 0, sag: 0, trail: 0, load: 0, peakT: 9, seed: 0, heat: 0, tight: 0, flash: 0, whirl: 0, fresh: true,
   };
-  let state = 'idle', draw = null, lights = null, frames = null;
-  const twist = new Twist();
+  let state = 'idle', draw = null, lights = null, frames = null, solids = null;
+  const pair = new Pair();
   const sides = [0, 1].map((i) => ({
-    i, sign: i ? -1 : 1, string: new Strand(), paths: null, psi: { trunk: 0, arm: 0, leg: 0 },
-    from: V(), head: V(), dir: V(0, 0, -1), touch: V(), arm0: V(), end: V(),
-    P: Array.from({ length: 340 }, () => V()), S: new Float32Array(340), K: new Float32Array(340), H: new Float32Array(340), n: 0,
-    AP: Array.from({ length: 70 }, () => V()), AS: new Float32Array(70), AK: new Float32Array(70), AH: new Float32Array(70), an: 0,
+    i, sign: i ? -1 : 1, string: new Strand(), drape: new Drape(), paths: null, psi: { trunk: 0, arm: 0, leg: 0 },
+    from: V(), head: V(), touch: V(), arm0: V(), end: V(),
+    ...line(420), n: 0, spanN: 0, arm: line(90), an: 0,
     tip: V(), tipDir: V(), armTip: V(), armTipDir: V(), tail: 0, wound: 0,
   }));
   const arcs = Array.from({ length: 6 }, () => ({ on: false, t: 0, life: 0.06, u: 0.5, du: 0, j: new Float32Array(10), seed: 0 }));
-  const AP = Array.from({ length: 6 }, () => V()), AS = new Float32Array(6), AK = new Float32Array(6), AH = new Float32Array(6);
+  const ARC = line(6), { P: AP, S: AS, K: AK, H: AH } = ARC;
   let arcT = 0;
   const a = V(), b = V(), c = V(), d = V(), e = V(), n0 = V(), mid = V(), lastC = V(), velC = V(), lastA = V(), half = V(), ray = { o: V(), d: V(0, 0, -1) };
 
@@ -105,8 +106,9 @@ export function createTether(ctx, duel) {
     clear();
     S.target = target || null; S.show = 'live'; setState('reach');
     ray.o.copy(origin); ray.d.copy(direction).normalize();
-    S.seed = rng.next(); S.even = 1; S.near = 0.3; S.waist = 0.15; S.heat = 1; S.flash = 1;
+    S.seed = rng.next(); S.heat = 1; S.flash = 1; S.trail = 1;
     hands();
+    for (const s of sides) { s.string.reset(); s.drape.reset(); }
     frames.reset();
     if (S.target) { readBody(); for (const s of sides) { s.psi.trunk = s.psi.arm = s.psi.leg = 0; contacts(s, 0); contacts(s, 0); } }
     else {
@@ -114,39 +116,46 @@ export function createTether(ctx, duel) {
       const r = a.crossVectors(ray.d, UP).normalize();
       for (const s of sides) s.touch.copy(ray.o).addScaledVector(ray.d, reach).addScaledVector(r, -0.22 * s.sign);
     }
-    let D = 0;
-    for (const s of sides) {
-      D += s.from.distanceTo(s.touch) / 2;
-      s.head.copy(s.from);
-      // the heads set out apart, the blue one left and high, the gold one right and low, and curve back in
-      const f = b.subVectors(s.touch, s.from).normalize(), r = a.crossVectors(f, UP).normalize();
-      s.dir.copy(f).addScaledVector(r, -s.sign * FLY.fan).addScaledVector(UP, s.sign > 0 ? 0.10 : 0.02).normalize();
-      s.string.reset();
-      s.string.bow.copy(r).multiplyScalar(-s.sign * 0.8).addScaledVector(UP, s.sign > 0 ? 0.55 : -0.25);
-    }
-    S.dist = Math.max(0.5, D); S.flown = 0;
-    S.turns = clamp(Math.round(S.dist / 2.6), 1, 5);
-    for (const s of sides) { s.string.bow.multiplyScalar(clamp(S.dist * 0.035, 0.05, 0.3)); s.string.sway.copy(s.string.bow).multiplyScalar(-0.5); }
+    S.dist = Math.max(0.5, (sides[0].from.distanceTo(sides[0].touch) + sides[1].from.distanceTo(sides[1].touch)) / 2); S.flown = 0;
+    S.turns = S.dist > 10.5 ? 2 : S.dist > 3.2 ? 1 : 0;
+    Object.assign(S, shapeOf('reach', S.dist));
+    lay(); wayOut();
     mid.addVectors(sides[0].from, sides[1].from).multiplyScalar(0.5);
     emit('cast', mid);
-    for (const s of sides) duel.fx.sparks.spawn(s.from, s.dir, 7, SPARK.cast[s.i]);
+    for (const s of sides) { s.head.copy(s.from); air(s, 0.06, a).sub(s.from).normalize(); duel.fx.sparks.spawn(s.from, a, 7, SPARK.cast[s.i]); }
+  }
+
+  /** What the pair looks like in the air in each phase, L metres long: { wide, sag, near }. Under arm's reach of him it is two plain strands. */
+  function shapeOf(phase, L) {
+    const room = smooth(1.7, 5.5, L);
+    if (phase === 'reach') return { wide: 0.03 + 0.15 * room, sag: clamp(0.11 * (L - 0.7), 0.03, 0.55), near: 0.26 };
+    if (phase === 'wrap') return { wide: lerp(0.14, 0.055, S.run) * room, sag: lerp(0.3, 0.09, S.run) * room, near: 0.32 };
+    return { wide: (0.052 - 0.014 * S.load) * room, sag: 0.05 * room, near: 0.42 };
+  }
+  /** Set the pair between the hands and the stone as they are now. */
+  function lay() {
+    // let go, the pair spins itself apart while it comes home
+    const undo = S.was === 'bound' && (S.show === 'loose' || S.show === 'back') ? 1 - smooth(0, 0.85, S.showT / (LET_GO.unwind + LET_GO.back)) : 1, [s0, s1] = sides;
+    pair.set(s0.from, s1.from, s0.end, s1.end, S.turns, S.wide * undo, S.sag, S.near);
+  }
+  /** Where the free strands end: on the stone, or where a dropped or missed cast ends. */
+  function ends() { const on = S.target && bound(); for (const s of sides) if (on) s.paths.trunk.at(frames, s.psi.trunk, liftNow(), s.end); else s.end.copy(s.touch); }
+  const bound = () => state === 'reach' || live() || S.show === 'loose' || ((S.show === 'snap' || S.show === 'back') && S.was === 'bound');
+  /** Point of strand s at u 0 (hand) .. 1 (stone) as it is drawn: weave, swing of the string, and the way round his arms. */
+  function air(s, u, out) { return pair.at(u, s.sign, out).add(s.string.offset(u, _o)).add(s.drape.offset(u, _o)); }
+  const _o = V(), _s0 = V();
+  /** One tick of the detour round his shoulders, arms and thighs. */
+  function wayOut(dt = 0.05) {
+    if (!S.target || !bound() || !S.target.rig) return;
+    solids.read(S.target.rig);
+    for (const s of sides) s.drape.step(dt, pair.len, (u, out) => pair.at(u, s.sign, out).add(s.string.offset(u, _o)), (p) => solids.push(p, LIFT.fly * 0.8));
   }
 
   function reach(dt) {
     S.flown += def.speed * dt;
-    if (S.target) { readBody(); for (const s of sides) contacts(s, 0); }
-    let left = 0;
-    for (const s of sides) {
-      const rem = s.head.distanceTo(s.touch), step = def.speed * dt;
-      left = Math.max(left, rem);
-      if (rem <= step) { s.head.copy(s.touch); continue; }
-      // steer: the closer, the harder, so a foe who sidesteps bends the flight instead of being missed
-      b.subVectors(s.touch, s.head).multiplyScalar(1 / rem);
-      s.dir.lerp(b, 1 - Math.exp(-dt * 2.4 * def.speed / Math.max(0.4, rem))).normalize();
-      s.head.addScaledVector(s.dir, Math.min(step * 1.02, rem));
-    }
-    if (left > def.speed * dt * 1.01) return;
-    for (const s of sides) s.head.copy(s.touch);
+    const f = S.flown / S.dist;
+    for (const s of sides) air(s, Math.min(1, f), s.head);
+    if (f < 1) return;
     if (!S.target) { finish('release', 'back'); return; }
     latch();
   }
@@ -174,14 +183,12 @@ export function createTether(ctx, duel) {
 
   function wrap(dt) {
     S.run = 1 - Math.pow(1 - clamp(S.t / def.wrap, 0, 1), 1.75);
-    S.even = Math.max(0, S.even - dt / 0.3);
     if (S.t < def.wrap) return;
     // ---- drawn tight: the bow snaps through, a jolt runs out along both strands and he is hauled off balance
     S.run = 1; setState('taut'); S.peakT = 0; S.load = Math.max(S.load, 0.85); S.heat = 1; S.flash = 0.8;
     for (const s of sides) {
-      s.string.bow.set(0, 0, 0); s.string.sway.set(0, 0, 0);
       c.crossVectors(b.subVectors(s.touch, s.from).normalize(), UP).normalize();
-      s.string.packet(c, -s.sign * 0.07, 2.6);
+      s.string.packet(c, -s.sign * 0.055, 2.6);
       wound(s, 14, 0.7);
     }
     tug(duel.foe.attack ? 0.5 : 0.7, 0);                       // in the middle of a blow he has his feet set
@@ -230,9 +237,9 @@ export function createTether(ctx, duel) {
   }
 
   function clear() {
-    Object.assign(S, { flown: 0, dist: 1, turns: 2, even: 1, near: 0.3, waist: 0.1, seed: 0, whirl: 0, fresh: true });
+    Object.assign(S, { flown: 0, dist: 1, turns: 1, near: 0.3, wide: 0, sag: 0, trail: 0, seed: 0, whirl: 0, fresh: true, was: '' });
     state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
-    for (const s of sides) { s.string.reset(); s.n = s.an = 0; s.wound = 0; }
+    for (const s of sides) { s.string.reset(); s.drape.reset(); s.n = s.an = s.spanN = 0; s.wound = 0; }
     for (const k of arcs) k.on = false;
     arcT = 0; lastA.set(0, 0, 0);
   }
@@ -242,7 +249,7 @@ export function createTether(ctx, duel) {
   const mainLength = (s) => { const T = s.paths.trunk, L = s.paths.leg; return T.length * clamp((T.psi1 - s.psi.trunk) / T.psi1, 0.1, 2) + 0.2 + L.length * clamp((L.psi1 - s.psi.leg) / L.psi1, 0.1, 2); };
   const hermite = (p0, m0, p1, m1, t, out) => { const t2 = t * t, t3 = t2 * t; return out.copy(p0).multiplyScalar(2 * t3 - 3 * t2 + 1).addScaledVector(m0, t3 - 2 * t2 + t).addScaledVector(p1, 3 * t2 - 2 * t3).addScaledVector(m1, t3 - t2); };
 
-  const W = { P: null, S: null, K: null, H: null, n: 0, s: 0, limit: 0, full: false, last: V(), done: false, tip: null, tipDir: null };
+  const W = { P: null, S: null, K: null, H: null, B: null, n: 0, s: 0, cord: 0, limit: 0, done: false };
   /** Add a point to the strand being written; past the head it ends exactly at the head. */
   function add(p, k, h) {
     if (W.done || W.n >= W.P.length) return;
@@ -251,9 +258,9 @@ export function createTether(ctx, duel) {
       const l = p.distanceTo(W.P[W.n - 1]);
       if (s + l >= W.limit) { const t = clamp((W.limit - s) / Math.max(l, 1e-6), 0, 1); if (t < 0.02 && W.n > 1) { W.done = true; return; } p = e.copy(W.P[W.n - 1]).lerp(p, t); s = W.limit; W.done = true; } else s += l;
     }
-    W.P[W.n].copy(p); W.S[W.n] = s; W.K[W.n] = k; W.H[W.n] = h; W.n++; W.s = s;
+    W.P[W.n].copy(p); W.S[W.n] = s; W.K[W.n] = k; W.H[W.n] = h; W.B[W.n] = W.cord; W.n++; W.s = s;
   }
-  function open(P, SS, K, H, s, limit) { W.P = P; W.S = SS; W.K = K; W.H = H; W.n = 0; W.s = s; W.limit = limit; W.done = false; }
+  function open(l, s, limit, cord) { W.P = l.P; W.S = l.S; W.K = l.K; W.H = l.H; W.B = l.B; W.n = 0; W.s = s; W.limit = limit; W.cord = cord; W.done = false; }
   /** Lift under a point `back` metres behind the head. */
   function liftAt(back) {
     if (S.show === 'loose') { const x = clamp(S.showT / LET_GO.unwind, 0, 1); return LIFT.taut + 0.05 * x + 0.16 * Math.exp(-back / 0.7) * smooth(0, 0.3, x); }
@@ -278,51 +285,45 @@ export function createTether(ctx, duel) {
   }
 
   function shape() {
-    const [s0, s1] = sides, bound = live() || S.show === 'loose' || (S.show === 'snap' && S.was === 'bound') || (S.show === 'back' && S.was === 'bound');
-    if (S.target && bound) readBody();
-    for (const s of sides) if (S.target && bound) s.paths.trunk.at(frames, s.psi.trunk, liftNow(), s.end); else s.end.copy(s.head);
-    const k0 = gone();
+    const on = bound(), k0 = gone(), free = state === 'reach' || (S.show === 'back' && S.was === 'free');
+    if (S.target && on) readBody();
+    ends(); lay();
     const back = S.show === 'back' ? clamp((S.showT - (S.was === 'free' ? 0 : LET_GO.unwind)) / LET_GO.back, 0, 1) : 0;
-    const frac = state === 'reach' || (S.show === 'back' && S.was === 'free') ? clamp(S.flown / S.dist, 0, 1) : 1;
-    const flare = bound ? 1 : smooth(0.45, 1, frac);
-    // let go, the pair spins itself apart while it comes home: no turns are left when it is in the hands
-    const undo = S.was === 'bound' && (S.show === 'loose' || S.show === 'back') ? 1 - smooth(0, 0.85, S.showT / (LET_GO.unwind + LET_GO.back)) : 1;
-    twist.set(s0.from, s1.from, s0.end, s1.end, S.turns * frac * undo, S.waist, flare, S.even, S.near);
-    const span = twist.len, uEnd = 1 - back * back * (3 - 2 * back);
+    const L = pair.len, uEnd = (free ? clamp(S.flown / S.dist, 0, 1) : 1) * (1 - back * back * (3 - 2 * back));
+    const snap = S.show === 'snap' ? S.showT / SNAP : 0, zone = L - Math.min(1.9, L);
     for (const s of sides) {
-      const seg = clamp(Math.ceil(30 + 24 * S.turns * frac), 40, 140);                       // enough for the part where all the turns are drawn together
-      const snap = S.show === 'snap' ? S.showT / SNAP : 0;
-      open(s.P, s.S, s.K, s.H, -ROOT, 1e9);
-      for (let j = -1; j <= seg; j++) {
-        const u = (Math.max(0, j) / seg) * uEnd;
-        twist.at(u, s.sign, d).add(s.string.offset(u, c));
-        if (j < 0) d.addScaledVector(twist.at(0.5 / seg, s.sign, e).sub(d).normalize(), -ROOT);      // it starts inside the fist and the steel, which are drawn over it
+      open(s, -ROOT, 1e9, 0);
+      air(s, 0, d); add(_s0.copy(d).addScaledVector(air(s, Math.min(0.02, 0.05 / L), e).sub(d).normalize(), -ROOT), 0, 0);      // it starts inside the fist and the steel, which are drawn over it
+      // steps that look alike to the eye: longer farther out, short again where it bends round him
+      for (let x = 0, last = false; !last;) {
+        const u = Math.min(uEnd, x / L); last = u >= uEnd;
         // torn apart in the middle, both ends run home
-        const gap = snap > 0 ? smooth(0, 0.10, Math.abs(u - 0.5) - 0.62 * snap) * (1 - snap) : 1;
-        const headGlow = state === 'reach' ? Math.exp(-((1 - u) * span) / 0.5) : 0;
-        add(d, k0 * gap * (1 - 0.45 * back) * (j < 0 ? 0 : 1), S.heat * 0.6 + headGlow * 1.2);
+        const gap = snap > 0 ? smooth(0, 0.10, Math.abs(u - 0.5) - 0.62 * snap) * (1 - snap) : 1, trail = smooth(0.4, 0.4 + 2 * FLY.comet, (uEnd - u) * L);
+        add(air(s, u, d), k0 * gap * (1 - 0.45 * back), S.heat * 0.6 * (1 - S.trail) + S.trail * lerp(1.7, -1, trail));
+        x += Math.min(0.05 * (x + 0.9), x + 0.4 > zone ? 0.07 : 0.4);
       }
       s.spanN = W.n; s.wound = 0; s.an = 0;
       if (W.n > 1) { s.tip.copy(W.P[W.n - 1]); s.tipDir.subVectors(W.P[W.n - 1], W.P[W.n - 2]).normalize(); }
-      if (!S.target || !bound || S.show === 'back') { s.n = W.n; continue; }
+      if (!S.target || !on || free || S.show === 'back') { s.n = W.n; continue; }
       // ---- on the stone
       let run = S.run;
       if (S.show === 'loose') { const x = clamp(S.showT / LET_GO.unwind, 0, 1); run = S.run0 * (1 - Math.pow(x, 1.6)); }
-      const k = k0 * (S.show === 'snap' ? Math.pow(1 - snap, 0.8) : 1), L = mainLength(s), sT = W.s, head = sT + (run >= 1 ? 1e6 : L * run), hs = run >= 1 && state === 'taut' ? sT + L : sT + L * run;
+      const k = k0 * (S.show === 'snap' ? Math.pow(1 - snap, 0.8) : 1), M = mainLength(s), sT = W.s, head = sT + (run >= 1 ? 1e6 : M * run), hs = run >= 1 && state === 'taut' ? sT + M : sT + M * run;
       W.limit = head;
       const T = s.paths.trunk, G = s.paths.leg, A = s.paths.arm;
-      const iT = W.n;
+      const iT = W.n; W.cord = 1;
+      for (let j = iT - 1; j >= 0 && sT - W.S[j] < 0.3; j--) W.B[j] = 1 - (sT - W.S[j]) / 0.3;       // over a hand's breadth the light becomes a cord
       coil(T, s.psi.trunk, hs, k);
       if (!W.done) { bridge(G, s.psi.leg, hs, k); coil(G, s.psi.leg, hs, k); }
       s.n = W.n;
       s.tip.copy(W.P[W.n - 1]); s.tipDir.subVectors(W.P[W.n - 1], W.P[W.n - 2]).normalize();
       const w = run < 1 ? S.heat : 0;
       for (let j = iT; j < W.n; j++) W.H[j] = S.heat * 0.6 + w * 1.4 * Math.exp(-(W.s - W.S[j]) / 0.5);
-      s.wound = (W.s - sT) / L;
+      s.wound = (W.s - sT) / M;
       // ---- the branch round the arm leaves the first turn just past the touch
-      const fork = Math.max(FORK, s.psi.trunk + 8), rf = 0.05, ra = clamp((run - rf) / (1 - rf), 0, 1), La = A.length * clamp((A.psi1 - s.psi.arm) / A.psi1, 0.1, 2) + 0.2;
+      const fork = Math.max(FORK, s.psi.trunk + 8), rf = forkRun(s), ra = clamp((run - rf) / (1 - rf), 0, 1), La = A.length * clamp((A.psi1 - s.psi.arm) / A.psi1, 0.1, 2) + 0.2;
       if (ra <= 0) continue;
-      const s0f = sT + 0.2; open(s.AP, s.AS, s.AK, s.AH, s0f, run >= 1 ? 1e9 : s0f + La * ra);
+      const s0f = sT + T.length * (fork - s.psi.trunk) / T.psi1; open(s.arm, s0f, run >= 1 ? 1e9 : s0f + La * ra, 1);
       const hsA = s0f + La * (run >= 1 ? 1 : ra);
       T.at(frames, fork - 6, liftAt(9), d); add(d, k, 0); T.at(frames, fork, liftAt(9), d); add(d, k, 0);
       bridge(A, s.psi.arm, hsA, k); coil(A, s.psi.arm, hsA, k);
@@ -348,17 +349,17 @@ export function createTether(ctx, duel) {
     if (state === 'idle' || frac < 0.4) return;
     for (const k of arcs) {
       if (!k.on) continue;
-      twist.at(k.u, 1, a).add(sides[0].string.offset(k.u, c)); twist.at(clamp(k.u + k.du, 0.02, 0.98), -1, b).add(sides[1].string.offset(k.u, c));
+      air(sides[0], k.u, a); air(sides[1], clamp(k.u + k.du, 0.02, 0.98), b);
       const L = a.distanceTo(b); if (L > 0.5) continue;
-      n0.subVectors(b, a).normalize(); q0.crossVectors(n0, twist.dir).normalize(); q1.crossVectors(n0, q0);
+      n0.subVectors(b, a).normalize(); q0.crossVectors(n0, pair.dir).normalize(); q1.crossVectors(n0, q0);
       for (let i = 0; i < 6; i++) {
         const t = i / 5, w = (i === 0 || i === 5 ? 0 : 0.22) * Math.max(L, 0.05), j = (i + (k.t > k.life * 0.5 ? 3 : 0)) % 5;
         AP[i].lerpVectors(a, b, t).addScaledVector(q0, k.j[j] * w).addScaledVector(q1, k.j[j + 5] * w);
         AS[i] = t * L; AK[i] = (1 - k.t / k.life) * 0.9 * lightK(); AH[i] = 0;
       }
-      draw.strip(AP, AS, AK, AH, 3, 0.02, BLUE, k.seed, KIND.ARC);
+      draw.strip(ARC, 3, BLUE, k.seed, KIND.ARC, 0.02);
       for (let i = 0; i < 4; i++) { AP[i].copy(AP[i + 2]); AS[i] = AS[i + 2]; AK[i] = AK[i + 2]; }
-      draw.strip(AP, AS, AK, AH, 4, 0.02, GOLD, k.seed, KIND.ARC);
+      draw.strip(ARC, 4, GOLD, k.seed, KIND.ARC, 0.02);
     }
   }
 
@@ -366,7 +367,7 @@ export function createTether(ctx, duel) {
     get state() { return state; }, get t() { return S.t; }, get bound() { return live(); }, get load() { return live() ? S.load : 0; },
     /** 'live' | 'loose' | 'back' | 'snap' | 'none': what is still seen, state or no state. */
     get show() { return S.show; },
-    sides, S, twist, shape: () => { if (draw && S.show !== 'none') shape(); }, get draw() { return draw; }, get lights() { return lights; },
+    sides, S, pair, get solids() { return solids; }, shape: () => { if (draw && S.show !== 'none') shape(); }, air: (i, u, out) => air(sides[i], u, out), get draw() { return draw; }, get lights() { return lights; },
     cast,
     release() { finish('release'); },
     /** He tears loose (foe). */
@@ -376,7 +377,7 @@ export function createTether(ctx, duel) {
     boot() {
       const core = ctx.vfx._debug.core, model = buildFoeModel(), paths = buildPaths(model);
       sides.forEach((s, i) => { s.paths = paths[i]; });
-      frames = new Frames(model.tpl);
+      frames = new Frames(model.tpl); solids = new Solids(model);
       draw = createDraw(core);
       lights = createLights(ctx);
       ctx.render.scene.add(draw.host);
@@ -430,15 +431,18 @@ export function createTether(ctx, duel) {
         if (S.showT >= end || S.cut >= CUT) { clear(); return; }
       }
       S.tight = state === 'taut' ? 1 - Math.exp(-S.t / 0.045) : 0;
-      S.waist += ((state === 'reach' ? Math.min(0.15, 0.036 * S.dist) : state === 'wrap' ? lerp(Math.min(0.10, 0.028 * S.dist), 0.03, smooth(0, 0.55, S.run)) : state === 'taut' ? clamp(0.013 + 0.0027 * twist.len, 0.018, 0.046) - 0.005 * S.load : 0.13) - S.waist) * (1 - Math.exp(-dtA * (state === 'taut' ? 20 : 14)));
-      S.near = 0.3 + (state === 'taut' ? 0.32 * smooth(0, 0.26, S.t) : 0);                   // starts from rest: first the string snaps straight, then the twist slides toward him
+      // ---- the air between: narrower and straighter from phase to phase, never at once
+      const want = shapeOf(state === 'idle' ? (S.was === 'bound' ? 'taut' : 'reach') : state, pair.len), ease = 1 - Math.exp(-dtA * (state === 'taut' ? 20 : 14));
+      S.wide += (want.wide - S.wide) * ease; S.sag += (want.sag - S.sag) * ease; S.near += (want.near - S.near) * ease * 0.5;
+      S.trail = state === 'reach' ? 1 : Math.max(0, S.trail - dtA / 0.2);
       // ---- the strings
       const tautHz = lerp(3.4, 6.2 + 2.4 * S.load, S.tight), hz = state === 'taut' ? tautHz : state === 'wrap' ? lerp(1.8, 3.4, S.run) : 1.6;
       // while he whirls round, the pair is flung round with him: that much less is left for the strings to swing on their own
+      ends(); lay();
       c.subVectors(sides[0].end, sides[1].end).multiplyScalar(0.5); if (dtA > 1e-6) { S.whirl += (Math.min(20, S.fresh ? 0 : c.distanceTo(half) / dtA) - S.whirl) * (1 - Math.exp(-dtA / 0.02)); half.copy(c); S.fresh = false; }
       const vmax = Math.min(clamp(5.2 - 0.32 * S.whirl, 2, 5.2), state === 'taut' ? lerp(3.2, 5.2, clamp(S.t / 0.08, 0, 1)) : 9);       // and the snap itself comes from the hands
       for (const s of sides) {
-        s.string.step(dtA, s.from, live() || S.was === 'bound' ? s.touch : s.head, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6, vmax);
+        s.string.step(dtA, s.from, s.end, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6, vmax);
         if (state === 'taut' && dtA > 1e-5) {
           // the hum: fine, fast, never at rest; loud when he pulls
           const k = (0.35 + 1.5 * S.load * S.load) * Math.sqrt(dtA * 120);
@@ -450,6 +454,7 @@ export function createTether(ctx, duel) {
           if (s.an > 2 && rng.chance(0.5)) duel.fx.sparks.spawn(s.armTip, s.armTipDir, 1, SPARK.head[s.i]);
         }
       }
+      wayOut(dtA);
       tickArcs(dtA);
       if (live() && act.id === 'tether') act.strain = state === 'taut' ? S.load : 0.3 + 0.4 * S.run;
       if (duel.foe.setBound) duel.foe.setBound(state === 'taut' ? 0.55 + 0.45 * S.load : state === 'wrap' ? 0.5 * S.run : 0);
@@ -465,10 +470,12 @@ export function createTether(ctx, duel) {
     },
   };
 
+  /** Share of the winding after which the head has come to the fork. */
+  const forkRun = (s) => clamp(s.paths.trunk.length * (Math.max(FORK, s.psi.trunk + 8) - s.psi.trunk) / s.paths.trunk.psi1 / mainLength(s), 0.02, 0.9);
   /** While winding: metres node j of this coil lies behind the running head (negative: not reached yet). Same lengths as shape(). */
   function behind(s, name, j) {
     const p = s.paths[name], psi = p.psi0 + j * p.step, T = s.paths.trunk, L = mainLength(s), share = (q, g) => q.length * (psi - g) / q.psi1;
-    if (name === 'arm') { const La = p.length * clamp((p.psi1 - s.psi.arm) / p.psi1, 0.1, 2) + 0.2; return La * clamp((S.run - 0.05) / 0.95, 0, 1) - 0.2 - share(p, s.psi.arm); }
+    if (name === 'arm') { const La = p.length * clamp((p.psi1 - s.psi.arm) / p.psi1, 0.1, 2) + 0.2; const rf = forkRun(s); return La * clamp((S.run - rf) / (1 - rf), 0, 1) - 0.2 - share(p, s.psi.arm); }
     return L * S.run - (name === 'trunk' ? share(T, s.psi.trunk) : T.length * (T.psi1 - s.psi.trunk) / T.psi1 + 0.2 + share(p, s.psi.leg));
   }
 
@@ -486,20 +493,20 @@ export function createTether(ctx, duel) {
       if (g > 0) for (const s of sides) draw.glow(s.from, 0.05 + 0.07 * g, COL[s.i], 1.1 * g * g * F, 0.4 * g);
     } else {
       for (const s of sides) {
-        draw.strip(s.P, s.S, s.K, s.H, s.n, 0.12, CORD[s.i], S.seed + s.i * 0.37);
-        if (s.an > 1) draw.strip(s.AP, s.AS, s.AK, s.AH, s.an, 0.12, CORD[s.i], S.seed + s.i * 0.37 + 0.11);
+        draw.strip(s, s.n, CORD[s.i], S.seed + s.i * 0.37);
+        if (s.an > 1) draw.strip(s.arm, s.an, CORD[s.i], S.seed + s.i * 0.37 + 0.11);
       }
       drawArcs();
       const out = fade();
-      if (S.cut < 0) for (const s of sides) draw.glow(s.from, 0.085 + 0.05 * S.flash, COL[s.i], (0.75 * hum() + 1.3 * S.flash) * out * F, 0.35 + 0.4 * S.flash);
+      if (S.cut < 0) for (const s of sides) draw.glow(s.from, (s.i ? 0.03 : 0.07) + (s.i ? 0.02 : 0.05) * S.flash, COL[s.i], (0.75 * hum() + 1.3 * S.flash) * out * F, 0.35 + 0.4 * S.flash);
       if (state === 'reach' || (state === 'wrap' && S.run < 1)) {
         const k = state === 'reach' ? 1 : 1 - 0.7 * S.run;
         for (const s of sides) {
-          draw.glow(s.tip, 0.2, COL[s.i], 1.9 * k * F, 1);
-          if (s.an > 1) draw.glow(s.armTip, 0.13, COL[s.i], 1.3 * k * F, 0.8);
+          draw.glow(s.tip, 0.11, COL[s.i], 2.1 * k * F, 1);
+          if (s.an > 1) draw.glow(s.armTip, 0.08, COL[s.i], 1.3 * k * F, 0.8);
         }
       }
-      if (S.flash > 0 && live()) for (const s of sides) draw.glow(s.end, 0.16 + 0.2 * (1 - S.flash), COL[s.i], 1.8 * S.flash * F, 0.8);
+      if (S.flash > 0 && live()) for (const s of sides) draw.glow(s.end, 0.1 + 0.12 * (1 - S.flash), COL[s.i], 1.7 * S.flash * F, 0.8);
     }
     draw.flush();
   }
@@ -519,7 +526,7 @@ export function createTether(ctx, duel) {
       if (j > 0 && (j - 1) / N < up) vm.seg(bq, bp, 0.0075, 0.0075, SHEET.STRAND, c2 ? GOLD_THIN : GOLD_HOT, k * ((j - 1) / N) ** 1.3, k * t ** 1.3, (j - 1) * 0.06 - t0 * 2.5, j * 0.06 - t0 * 2.5, 0.6, 0.3 + c2 * 0.4);
       bq.copy(bp);
     }
-    vm.bill(e1, 0.055 + 0.03 * S.flash, 0.055 + 0.03 * S.flash, 0, SHEET.GLOW, GOLD, 1.1 * k * up);
+    vm.bill(e1, 0.024 + 0.014 * S.flash, 0.024 + 0.014 * S.flash, 0, SHEET.GLOW, GOLD, 1.1 * k * up);
   }
 
   /** Held lights: the palm (through fx, which lights the glove too) and one lamp that travels with the heads, then stands before his breast. */

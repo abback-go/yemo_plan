@@ -69,29 +69,66 @@ export class Strand {
   }
 }
 
-/** Two strings laid round each other: free at the hands and at the body, twisted together between them. */
-export class Twist {
-  constructor() { this.A = V(); this.X = V(); this.da = V(); this.db = V(); this._d = V(); this._p = V(); this._c = V(); this.len = 0; this.turns = 0; this.waist = 0.07; this.flare = 1; this.even = 0; this.near = 0.4; this.dir = V(0, 0, -1); }
-  /** A0, A1: the hands; B0, B1: the far ends. turns: whole twists in the span; waist: radius (m) in the middle; flare 0..1: how far apart they are again at the far end; even 1 = constant pitch (in flight); near: share of the span over which they come together (drawn tight they run straight from the hands and meet late). */
-  set(A0, A1, B0, B1, turns, waist, flare, even, near) {
-    this.near = near;
-    this.A.addVectors(A0, A1).multiplyScalar(0.5); this.X.addVectors(B0, B1).multiplyScalar(0.5).sub(this.A); this.len = this.X.length();
-    this.da.subVectors(A0, A1).multiplyScalar(0.5); this.db.subVectors(B0, B1).multiplyScalar(0.5);
-    this.turns = turns; this.waist = waist; this.flare = flare; this.even = even;
-    this.dir.copy(this.X).multiplyScalar(1 / Math.max(1e-4, this.len));
+/**
+ * The way both strands take through the air. The player looks along it, so a plain helix would be a ring hung in
+ * front of the foe. Instead the pair dips below the line of sight and climbs to him, and it weaves flat (wide,
+ * hardly deep) with crossings that come closer together in the picture the farther they are, like the ties of a
+ * railway: x metres out the angle goes with the logarithm of x. Near the hands and near the stone there is no
+ * turning at all, only opening and closing, so nothing can curl up there. On short spans the weave has no width.
+ */
+export class Pair {
+  constructor() { this.A = V(); this.X = V(); this.da = V(); this.db = V(); this.dir = V(0, 0, -1); this.side = V(-1, 0, 0); this.up = V(0, 1, 0); this.ax = 0; this.bx = 0; this.len = 1; this.turns = 1; this.wide = 0; this.sag = 0; this.near = 0.3; this.n0 = 0.3; this.n1 = 0.3; this.l0 = 0; this.l1 = 1; }
+  /** A0, A1: the hands (blue, gold); B0, B1: where they meet the stone. turns: whole weaves; wide: half width of the weave 1.5 m out; sag: how far the pair dips (m); near: share of the span over which the hands' strands come together. */
+  set(A0, A1, B0, B1, turns, wide, sag, near) {
+    this.A.addVectors(A0, A1).multiplyScalar(0.5); this.X.addVectors(B0, B1).multiplyScalar(0.5).sub(this.A);
+    const L = this.len = Math.max(0.05, this.X.length()); this.dir.copy(this.X).multiplyScalar(1 / L);
+    this.side.set(this.dir.z, 0, -this.dir.x); if (this.side.lengthSq() < 1e-6) this.side.set(-1, 0, 0); this.side.normalize(); this.up.crossVectors(this.dir, this.side);
+    this.da.subVectors(A0, A1).multiplyScalar(0.5); this.ax = this.da.dot(this.dir); this.da.addScaledVector(this.dir, -this.ax);
+    this.db.subVectors(B0, B1).multiplyScalar(0.5); this.bx = this.db.dot(this.dir); this.db.addScaledVector(this.dir, -this.bx);
+    this.turns = turns; this.wide = wide; this.sag = sag; this.near = near;
+    this.n0 = Math.min(near * L, 1.6); this.n1 = Math.min(0.32 * L, 1.3);
+    this.l0 = Math.log(1 + 0.6 * this.n0); this.l1 = Math.log(1 + L - 0.8 * this.n1);
   }
-  /** Point of strand sign (+1 / -1) at u. */
+  /** Point of strand sign (+1 blue / -1 gold) at u 0..1. */
   at(u, sign, out) {
-    const d = this._d.lerpVectors(this.da, this.db, u), x = d.dot(this.dir), p = this._p.copy(d).addScaledVector(this.dir, -x), r = p.length();
-    const near = this.near, far = Math.min(0.3, 1.5 / Math.max(1e-3, this.len));
-    const closed = smooth(0, near, u) * (1 - this.flare * smooth(1 - far, 1, u)), k = r > 1e-5 ? 1 + (Math.min(this.waist, r) / r - 1) * closed : 1;
-    const last = Math.min(0.98, 1 - 0.75 * far * this.flare);
-    // one hand is ahead of the other (the point of the sword): what counts for the twist is the place along the axis, not the share of the strand
-    const ahead = clamp(x / Math.max(0.5, this.len), -0.12, 0.12) * smooth(1.5, 4, this.len);
-    const w = clamp(u + sign * ahead * smooth(0, 0.55, u) * (1 - smooth(0.7, last, u)), 0, 1);
-    const e = this.even * Math.min(1, w / last) + (1 - this.even) * smooth(0.55 * near, last, w), th = 2 * Math.PI * this.turns * e;
-    this._c.crossVectors(this.dir, p);
-    out.copy(this.A).addScaledVector(this.X, u).addScaledVector(this.dir, sign * x).addScaledVector(p, sign * k * Math.cos(th)).addScaledVector(this._c, sign * k * Math.sin(th));
-    return out;
+    const L = this.len, x = u * L, c0 = smooth(0, this.n0, x), c1 = smooth(L - this.n1, L, x), g = smooth(0, 1, (Math.log(1 + x) - this.l0) / Math.max(1e-3, this.l1 - this.l0)), th = 2 * Math.PI * this.turns * g;
+    const r = this.wide * Math.min(1, Math.pow(2.5 / (1 + x), 0.6)) * c0 * (1 - c1);
+    return out.copy(this.A).addScaledVector(this.X, u).addScaledVector(this.up, -this.sag * Math.pow(1 - Math.min(1, u), 1.4) * (1 - Math.exp(-x / 0.8)) - sign * FLAT * r * Math.sin(th))
+      .addScaledVector(this.dir, sign * (this.ax * (1 - u) + this.bx * u)).addScaledVector(this.da, sign * (1 - c0)).addScaledVector(this.db, sign * c1).addScaledVector(this.side, sign * r * Math.cos(th));
   }
 }
+const FLAT = 0.1;                                   // depth of the weave against its width
+
+/**
+ * The last stretch of a strand laid round whatever of him is in the way (shoulder plate, arm, thigh). Every node
+ * keeps how far it was pushed aside, so the strand stays on the side of the arm it was on; when the way is free
+ * it slides back like a string drawn tight.
+ */
+export class Drape {
+  constructor(n = 28) { this.n = n; this.D = Array.from({ length: n }, () => V()); this.W = 1; this.len = 1; this._p = V(); this._d = V(); this._o = Array.from({ length: n }, () => V()); this.on = false; }
+  reset() { for (const d of this.D) d.set(0, 0, 0); this.on = false; }
+  /** u of node j. */
+  u(j) { return 1 - (this.W / this.len) * (1 - j / (this.n - 1)); }
+  /** One tick. at(u, out): the strand without the detour; push(p): moves p out of the stone, returns how far it was in. */
+  step(dt, len, at, push) {
+    const { n, D, _p: p, _d: d, _o: O } = this;
+    this.len = len; this.W = Math.min(1.9, 0.92 * len);
+    const back = Math.exp(-dt / 0.07); let any = false;
+    for (let j = 0; j < n; j++) O[j].copy(D[j]);
+    for (let j = 1; j < n - 1; j++) D[j].multiplyScalar(back);
+    for (let pass = 0; pass < 6; pass++) {
+      if (pass) for (let j = 1; j < n - 1; j++) D[j].lerp(d.addVectors(D[j - 1], D[j + 1]).multiplyScalar(0.5), 0.45);
+      for (let j = 1; j < n - 1; j++) { at(this.u(j), p).add(D[j]); d.copy(p); if (push(p, j) > 0) { any = true; D[j].add(p.sub(d)); } }
+    }
+    const cap = SLIDE * dt;
+    for (let j = 1; j < n - 1; j++) { d.subVectors(D[j], O[j]); const l = d.length(); if (l > cap) D[j].copy(O[j]).addScaledVector(d, cap / l); }
+    this.on = any || D.some((x) => x.lengthSq() > 1e-8);
+  }
+  offset(u, out) {
+    out.set(0, 0, 0); if (!this.on) return out;
+    const x = (1 - (1 - u) * this.len / this.W) * (this.n - 1); if (x <= 0) return out;
+    const i = Math.min(this.n - 2, Math.floor(x)), t = x - i, D = this.D, a = D[Math.max(0, i - 1)], b = D[i], c = D[i + 1], e = D[Math.min(this.n - 1, i + 2)], t2 = t * t, t3 = t2 * t;
+    return out.addScaledVector(a, (-t3 + 2 * t2 - t) / 2).addScaledVector(b, (3 * t3 - 5 * t2 + 2) / 2).addScaledVector(c, (-3 * t3 + 4 * t2 + t) / 2).addScaledVector(e, (t3 - t2) / 2);
+  }
+}
+const SLIDE = 7;                                    // m/s a strand is shoved aside at most: a faster arm goes through it
