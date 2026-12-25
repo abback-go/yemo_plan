@@ -22,6 +22,7 @@ const BLADE = 0.22;                     // m kept round his blade: it is flung o
 const FLUNG = [0.8, 0.05, 1.12, 1.15, -0.25];   // hand and point of the flung blade: m to his right, m before him, twice; radius (the promise only, no more)
 const LOOK = 0.055;                     // s his movement is carried on
 export const STOP = MELEE.gap + 0.14;            // m between the two when a charge ends: his sword points at you
+const MOST = 60;                        // m/s: the fastest a body is ever carried
 const TOP = 0.2;                        // share of the time after which the dash is at its fastest
 
 /** Way covered 0..1 after the share u 0..1 of the time, from a speed curve. */
@@ -147,11 +148,15 @@ export function createDash(ctx, duel, foeOf, body) {
     h.cost = Math.abs(next - 33) / 14 + Math.max(0, 6 - j) * 0.6 + Math.max(0, j - 7) * 0.12 + Math.max(0, h.distance - 1.35) * 2.5;
     return h;
   }
-  /** Is this the tick to cut? He moves too: a tick before the planned one it is struck if the next would be worse; `due`: now, whatever there is. */
+  /** Is this the tick to cut? He moves too: up to three ticks before the planned one it is struck if the next would be worse; `due`: now, whatever there is. */
   function cutNow(due) {
     const j = Math.round(R.t * HZ) - 1, l = (free((R.t + 1 / HZ) / R.time) - free(R.t / R.time)) * R.distance, d = R.dir || R.wish;
     const then = V(P.eye.x + d.x * l, P.eye.y, P.eye.z + d.z * l), now = rate(P.eye, then, j);
-    if (due) return now || (() => { const h = flank(P.eye); return h && h.distance < 2.1 ? h : null; })();
+    if (due) {
+      if (now) return now;
+      const h = flank(P.eye);                               // a little late: still good if the next picture has him in it. A cut nobody sees is none.
+      return h && h.distance < 2.1 && _d.subVectors(h.point, then).angleTo(P.forward(_e)) < 58 * RAD ? h : null;
+    }
     if (!now || R.t < 0.02) return null;
     const later = rate(then, V(then.x + d.x * l, then.y, then.z + d.z * l), j + 1);
     return !later || later.cost > now.cost + 0.05 ? now : null;
@@ -236,7 +241,7 @@ export function createDash(ctx, duel, foeOf, body) {
     let left = 1 - S(u0), l = (S(u1) - S(u0)) * R.distance, dir = R.wish;
     if (R.mode === 'charge') {
       const d = body.toFoe(_d);
-      if (d) { const far = d.length() - STOP; dir = d.normalize(); l = left > 1e-6 ? Math.max(0, far) * (S(u1) - S(u0)) / left : 0; }      // he moves: the rest of the way is shared out anew
+      if (d) { const far = d.length() - STOP; dir = d.normalize(); l = left > 1e-6 ? Math.min(Math.max(0, far) * (S(u1) - S(u0)) / left, MOST * dt) : 0; }      // he moves: the rest of the way is shared out anew, but nobody jumps after him
     } else if (R.side) {
       sense();
       const a = around(P.eye, R.wish, R.side, left * R.distance + 0.3);

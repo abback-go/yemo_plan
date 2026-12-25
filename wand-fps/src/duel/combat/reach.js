@@ -35,6 +35,7 @@ export function createReach(ctx, duel) {
   const now = { r: V(), p: V() }, was = { r: V(), p: V(), k: 0, hold: 0, out: 0.1 }, want = { r: V(), p: V() };
   const give = { z: 0, y: 0, a: 0, t: 9 };
   let fresh = false, bracing = 0, holding = 0, tBrace = 0, tHold = 0, life = 0, off = 9;
+  const p0 = V(), q0 = Q();
   const last = V(), calm = { on: false, p: V(), q: Q() };
   const T = V(), p = V(), q = V(), c = V(), a = V(), b = V(), e = V(), _q = Q(), _x = V(), _inv = new THREE.Matrix4();
   const axisQ = (v, out) => { const l = v.length(); return l < 1e-7 ? out.identity() : out.setFromAxisAngle(_x.copy(v).multiplyScalar(1 / l), l); };
@@ -46,6 +47,12 @@ export function createReach(ctx, duel) {
     out.x /= k; out.y /= k;
     return out;
   }
+  /** The point of the blade between lo and hi that is nearest to the line of sight b (unit, view space): [rad, u]. */
+  function nearest(A, b, lo, hi) {
+    let best = 9, u = lo;
+    for (let i = 0; i <= 14; i++) { const x = lo + ((hi - lo) * i) / 14, ang = p.lerpVectors(A.base, A.tip, x).angleTo(b); if (ang < best) { best = ang; u = x; } }
+    return [best, u];
+  }
   /** Turn and shift of the fist that bring the blade there. False when it lies behind the eye. */
   function solve(o) {
     const A = duel.arms.anchorsView, R = duel.motion.pose.R;
@@ -53,10 +60,7 @@ export function createReach(ctx, duel) {
     if (T.z > -0.25) return false;
     b.copy(T).normalize();
     let u = goal.u;
-    if (u === null) {
-      let best = 9;
-      for (let i = 0; i <= 14; i++) { const x = goal.lo + ((goal.hi - goal.lo) * i) / 14, ang = p.lerpVectors(A.base, A.tip, x).angleTo(b); if (ang < best) { best = ang; u = x; } }
-    }
+    if (u === null) u = nearest(A, b, goal.lo, goal.hi)[1];
     p.lerpVectors(A.base, A.tip, u);
     c.copy(goal.whole ? SHOULDER : R.p);
     if (goal.depth) {                                       // a guard: the wrist lays the blade across the way of what comes (in the plane of the picture), the fist carries it there
@@ -98,6 +102,8 @@ export function createReach(ctx, duel) {
       if (!goal.on) { was.r.copy(now.r); was.p.copy(now.p); was.k = 1; was.hold = 0; was.out = 0.08; }
       goal.on = fresh = true;
     },
+    /** rad between the drawn blade (its stretch lo..hi) and a world point, as seen from the eye. */
+    away: (at, lo, hi) => (toView(at, T).z > -0.25 ? 9 : nearest(duel.arms.anchorsView, b.copy(T).normalize(), lo, hi)[0]),
     /** Let go of the place: stay for `stay` s, then back to the clip within `out` s. */
     drop(stay = 0, out = goal.out) {
       if (!goal.on) return;
@@ -126,6 +132,7 @@ export function createReach(ctx, duel) {
       const x = give.t, spring = x < 0.6 ? (x < 0.014 ? x / 0.014 : Math.exp(-(x - 0.014) * 24) * Math.cos((x - 0.014) * 38)) : 0;
       const still = bracing <= 0 && now.r.lengthSq() + now.p.lengthSq() < 1e-9 && Math.abs(spring) < 1e-3 && tBrace < 1e-3 && tHold < 1e-3;
       if (!still) {
+        p0.copy(R.p); q0.copy(R.q);
         R.q.premultiply(axisQ(now.r, _q)); R.p.add(now.p); R.elbow.addScaledVector(now.p, 0.7);
         if (tBrace > 1e-3) {
           // the forte in front of the breast; the beam shakes it evenly, a centimetre and a half at the most
@@ -152,6 +159,11 @@ export function createReach(ctx, duel) {
         if (Math.abs(spring) >= 1e-3) {
           e.set(0, give.y * spring, give.z * spring); R.p.add(e); R.elbow.add(e); pose.L.p.addScaledVector(e, 0.35);
           R.q.premultiply(axisQ(b.set(give.a * spring, 0, 0), _q));
+        }
+        // a sword on its way round the fingers has a place of its own (pose.sword): it goes where the fist goes
+        if (pose.sword && pose.sword.free > 0) {
+          _q.copy(R.q).multiply(q0.invert());
+          pose.sword.p.sub(p0).applyQuaternion(_q).add(R.p); pose.sword.q.premultiply(_q);
         }
         arms.apply(pose);
         arms.rig.updateMatrixWorld(true);

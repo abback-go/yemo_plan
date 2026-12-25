@@ -200,7 +200,8 @@ export function createCombat(ctx, duel) {
     const r = ctx.spells.dealDamage(target, amount, info);
     if (r.applied > 0 || r.killed) {
       const blocked = !!info.blocked;                              // his blade was in the way (foe/guard.js): the blow is met there
-      if (blocked) position.copy(info.at);
+      // a thrust is met on his blade only where the arm can take the point to; is that blade somewhere else, on what the point has struck
+      if (blocked && (id !== 'thrust' || ranged || info.at.clone().sub(P.eye).angleTo(P.forward(V())) < STAB.turn)) position.copy(info.at);
       S.met = position.clone();
       emit(DEV.HIT, {
         id, serial, target, part: blocked ? 'blade' : part, blocked, position: position.clone(), normal: normal.clone(), direction: direction.clone(), amount: r.applied,
@@ -266,12 +267,12 @@ export function createCombat(ctx, duel) {
     if (!charge && S.halt >= 0 && act.t < def.active[1]) act.t = Math.min(def.active[1], act.t + 0.02 * Math.min(1, act.t / 0.05));
     if (!e || S.grazed || !dash.run.cut && !charge) return;
     let h = null;
-    if (charge) { if (ended || (S.halt < 0 && t > act.cutT + 0.02)) h = pointed(MELEE.gap + 0.35); } else if (t >= act.cutT - 0.013 && t <= act.cutT + 0.035) h = dash.cutNow(t >= act.cutT - EPS);
+    if (charge) { if (ended || (S.halt < 0 && t > act.cutT + 0.02)) h = pointed(MELEE.gap + 0.35); if (h && h.point.clone().sub(P.eye).angleTo(P.forward(V())) > POINT.turn) h = null; } else if (t >= act.cutT - 0.026 && t <= act.cutT + 0.035) { h = dash.cutNow(t >= act.cutT - EPS); if (h && t < act.cutT - EPS && reach.away(h.point, CUT.lo, CUT.hi) > CUT.turn * 0.8) h = null; }     // early: only when the arm is there
     if (!h) return;
     S.grazed = true; act.hitDone = true; act.hitT = t;
     const way = V().copy(charge ? act.dir : dash.run.dir || act.dir);
     strike(e, h, way, { id: 'dash', amount: def.dmg, poise: def.poise, strength: def.heavy, variant: act.variant });
-    touch(S.met || h.point, charge ? 0.03 : 0.018, charge ? { u: 1, turn: 24 * RAD, hand: 0.06, whole: true } : CUT);
+    touch(S.met || h.point, charge ? 0.03 : 0.018, charge ? POINT : CUT);
   }
   /** What the point of a charge meets: him, on the line from the eye to his breast, no farther than `most` from the eye. */
   function pointed(most, eye = P.eye) {
@@ -319,7 +320,7 @@ export function createCombat(ctx, duel) {
   }
 
   // ------------------------------------------------------------------ the steel goes to the contact (reach.js)
-  const STAB = { turn: 15 * RAD, hand: 0.05 }, CUT = { lo: 0.35, hi: 0.92, turn: 42 * RAD, hand: 0.05, out: 0.055 }, FORTE = { u: stones.FORTE, turn: 58 * RAD, hand: 0.27, depth: true };
+  const STAB = { turn: 15 * RAD, hand: 0.05 }, POINT = { u: 1, turn: 24 * RAD, hand: 0.06, whole: true }, CUT = { lo: 0.35, hi: 0.92, turn: 42 * RAD, hand: 0.05, out: 0.055 }, FORTE = { u: stones.FORTE, turn: 58 * RAD, hand: 0.27, depth: true };
   /** The steel is on `at`: it stays there for `left` seconds of action time, then goes back to the clip. */
   function touch(at, left, aim) { S.touch = { at: at.clone(), left, aim }; reach.aim({ at, w: 1, ...aim }); }
   /** Every tick, last: name the place the blade has to be, if there is one. */
@@ -341,7 +342,7 @@ export function createCombat(ctx, duel) {
     } else if (act.id === 'dash' && !S.grazed && S.halt < 0 && act.cutT > 0 && t <= act.cutT + 0.03) {
       if (S.dashMode === 'charge') {
         const e = foeOf(), eye = e ? V().subVectors(P.eye, e.position).setY(0).setLength(MELEE.gap).add(e.position).setY(P.eye.y) : null, h = e && pointed(MELEE.gap + 0.35, eye);
-        if (h) reach.aim({ at: h.point, w: near(act.cutT), u: 1, turn: 24 * RAD, hand: 0.06, whole: true });
+        if (h) reach.aim({ at: h.point, w: near(act.cutT), ...POINT });
       } else if (dash.run.cut) {
         const h = dash.flank(dash.run.cut.eye);
         if (h) dash.run.cut.at.copy(h.point);
@@ -442,7 +443,7 @@ export function createCombat(ctx, duel) {
     const flat = way.clone().setY(0), inFront = flat.lengthSq() < 1e-6 || -flat.normalize().dot(face) >= Math.cos(def.coneDeg * RAD);
     const canParry = b.parryable !== false && b.source !== 'beam' && inFront;
     const guard = act.id === 'parry' && act.t <= S.guard + EPS;
-    const chain = !guard && b.source === 'shard' && T.t <= S.volleyUntil;      // the rest of the same volley
+    const chain = !guard && b.source === 'shard' && sweeping(b.shard ? b.shard.position : P.eye);      // the rest of the same volley
     if (canParry && (guard || chain)) {
       const perfect = guard ? S.full01 && act.t <= def.perfect + EPS : S.volleyPerfect;
       const position = onBlade(b);
@@ -488,12 +489,18 @@ export function createCombat(ctx, duel) {
     return r;
   }
 
+  /** The rest of a volley is swept aside whatever the hands do, as long as the sword can be where the stone is: in the picture, and not out in a dash. */
+  function sweeping(at) {
+    if (T.t > S.volleyUntil || act.id === 'dash') return false;
+    const to = V().subVectors(at, P.eye);
+    return to.length() < 0.35 || to.angleTo(P.forward(V())) < 40 * RAD;
+  }
   /** The guard is up and a stone reaches the steel within this tick: it is taken there, not on the chest behind it. */
   function take(dtA) {
     const guard = act.id === 'parry' && act.t <= S.guard + EPS;
     if (!guard && T.t > S.volleyUntil) return;
     const n = stones.next(dtA);
-    if (!n) return;
+    if (!n || (!guard && !sweeping(n.hit))) return;
     const f = P.forward(V()).setY(0).normalize(), w = V().copy(n.shard.vel).setY(0).normalize();
     if (-w.dot(f) >= Math.cos(MOVES.parry.coneDeg * RAD)) { S.meet = { shard: n.shard, at: n.hit }; stones.offer(n.shard); }
   }
