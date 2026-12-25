@@ -14,10 +14,12 @@
 //   anchors       { tip, blade (its root), handL, handR, head, visor, chest, core } world Vector3, fresh every tick
 //   bodyVolumes() capsules / ellipses per bone in world space, see volumes()
 //   surface(name, u, angle, lift, out)   point on the real stone of a volume: u 0 .. 1 along it
-//   force(id)     start an attack now (clips, playtests); react(kind, dir)   recoil | reel | stagger
+//   force(id)     start an attack now (clips, playtests); react(kind, dir)   recoil | reel | speared | stagger
 //   setBound(level)   0 loose, 0 .. 0.5 the streams are winding round him, 0.55 .. 1 drawn tight (tether, every tick)
 //   A blow he wards: info.blocked = true and info.at (point on his blade) go back to combat, DEV.FOE 'block'.
+//   A full lance that lands: react 'speared'. A stab always moves him (FOE.thrust), even when it cannot break his blow.
 //   DEV.FOE 'launch': the tick the dash leaves the ground (duration: s to the cut).
+//   DEV.FOE 'scrape': the point of a parried third blow drags over the paving (no impact follows).
 //   DEV.FOE has two more phases, 'grab' (hand into the floor) and 'impact' (blade or stone meets
 //   something: { surface, direction, index }), and more fields: index, offscreen, bearing (rad,
 //   + = to the player's right), cut (attack broken off)
@@ -49,7 +51,7 @@ export function createFoe(ctx, duel) {
   const rng = ctx.rng('duel:foe');
   const api = { enemy: null, poise: FOE.poise, maxPoise: FOE.poise, attack: null, FOE, ATTACKS, stats: null };
   const skins = new Map();                       // body instance -> skin
-  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, dying = null, bound = 0;
+  let beam = null, B = null, poiseT = 0, armourT = 0, openT = 0, firmT = 0, dying = null, bound = 0;
   const anchors = api.anchors = { tip: V(), blade: V(), handL: V(), handR: V(), head: V(), visor: V(), chest: V(), core: V() };
   const freshStats = () => ({ attacks: [], offers: [], interrupts: 0, reels: 0, staggers: 0, wards: 0, torn: 0 });
   const guard = createGuard(ctx, duel, api);
@@ -83,7 +85,6 @@ export function createFoe(ctx, duel) {
     const C = duel.combat, b = { attacker: api.enemy, ...blow, damage: blow.amount };
     const r = C.incoming ? C.incoming(b) : null, result = r ? r.result : C.receive(b);
     api.stats.offers.push({ tick: ctx.time.tick, attack: b.attack, index: b.index, result, position: b.position.clone(), t: B.body.act ? B.body.act.t : 0 });
-    if (result === 'parry' && b.source === 'melee') B.body.clank(0.9);          // the string goes on, but the stone feels it
     return result;
   }
 
@@ -95,7 +96,7 @@ export function createFoe(ctx, duel) {
     tick(e, dt) {
       if (!B || B.e !== e) return;
       const { body, attacks, brain } = B, p = ctx.player;
-      poiseT += dt; armourT = Math.max(0, armourT - dt); openT = Math.max(0, openT - dt);
+      poiseT += dt; armourT = Math.max(0, armourT - dt); openT = Math.max(0, openT - dt); firmT = Math.max(0, firmT - dt);
       if (!dying && poiseT > FOE.poiseDelay && api.poise < FOE.poise) api.poise = Math.min(FOE.poise, api.poise + FOE.poiseRegen * dt);
       if (!dying) {
         const d = V().subVectors(p.position, e.position);
@@ -112,7 +113,7 @@ export function createFoe(ctx, duel) {
       }
       if (B.lookAt) body.look.copy(B.lookAt); else p.getAimPoint(body.look).setY(p.eye.y - 0.1);
       body.tick(dt);
-      read(false);
+      read(false); body.remember(B.blade.a, B.blade.b);
       B.shards.tick(dt, B.handAbove, e);
       B.shards.pose(e.rig, e.object3d);
       attacks.tick(dt);
@@ -135,9 +136,10 @@ export function createFoe(ctx, duel) {
       body.flinch(w, dir, part, strength * (e.health <= 0 ? 1.4 : 1), info.kind);
       if (e.health <= 0) { die(e, dmg, dir, at, strength, info); return { applied, killed: true }; }
       emit('flinch', { attack: attacks.id, position: at, duration: 0.25, level: strength, direction: dir.clone(), part });
-      const kind = info.kind || '', heavy = kind === 'thrust' || (kind === 'lance_fire' && strength > 0.95);
+      const kind = info.kind || '', spear = kind === 'lance_fire' && strength >= FOE.spear, heavy = kind === 'thrust' || spear;
       if (api.poise <= 0) stagger(dir);
-      else if (heavy || (openT > 0 && strength >= 0.35)) driveBack(dir);
+      else if (heavy || (openT > 0 && strength >= 0.35)) driveBack(dir, spear);
+      if (kind === 'thrust' || spear) driven(dir, spear ? 0.4 : FOE.thrust.shove, spear);
       return { applied, killed: false };
     },
   };
@@ -157,7 +159,7 @@ export function createFoe(ctx, duel) {
     e.health -= applied; api.stats.wards++;
     strain((info.poise || 0) * FOE.ward.poise);
     body.clank(0.9 + 0.9 * s); body.thud(0.35 + 0.5 * s);
-    const m = 0.1 + 0.16 * s; body.push(body.act.t, body.act.t + 0.12, dir.x * m, dir.z * m, 'brake');
+    const m = info.kind === 'thrust' ? FOE.thrust.shove : 0.1 + 0.16 * s; body.push(body.act.t, body.act.t + 0.12, dir.x * m, dir.z * m, 'brake');
     emit('block', { attack: null, position: info.at.clone(), duration: 0.25, level: s, direction: dir.clone() });
     if (api.poise <= 0) stagger(dir); else B.brain.warded();
     return { applied, killed: false };
@@ -165,20 +167,40 @@ export function createFoe(ctx, duel) {
 
   /** What a blow takes from his poise. Once he has been left without an attack for a while he hardens: he comes back before he breaks again. */
   const hard = () => B.brain.state.quiet > FOE.press.hard;
-  function strain(x) { api.poise = Math.max(hard() ? 1 : 0, api.poise - x); poiseT = 0; }
+  function strain(x) { api.poise = Math.max(hard() || dogged() ? 1 : 0, api.poise - x * (firmT > 0 ? FOE.firm.share : 1)); poiseT = 0; }
+  /** Half dead he finishes the string he has begun: only a perfect parry breaks it off. */
+  const dogged = () => B.attacks.id === 'combo' && api.enemy.health < FOE.health * FOE.dogged;
 
-  function driveBack(dir) {
+  /** A stab or a full spear moves three hundred kilos of stone, whatever else he is doing: ground lost at once, and no new threat until he has it under him again. */
+  function driven(dir, m, spear) {
+    const { body, attacks } = B, id = body.act && body.act.id;
+    body.rattle(spear ? 0.02 : 0.012, spear ? 14 : 10);
+    B.brain.hush(FOE.thrust.hush);
+    if (id === 'stagger' || (id === 'dash_run' && !spear)) return;       // on his knee, or a landslide at eighteen metres a second
+    if (!attacks.id && body.act && id !== 'ward' && body.act.t < 0.02) return;   // driven back this very tick: that carries him already
+    body.shove(dir.x * m, dir.z * m, 0.15); body.balk(dir, 0.3);
+  }
+
+  /** The streams bite: his shoulders are thrown back before he knows what holds him. */
+  function caught() {
+    const id = B.body.act && B.body.act.id;
+    if (id === 'stagger') return;
+    B.body.jerk(id && id !== 'ward' ? 1.0 : 1.5, 0.07); B.body.thud(0.5); B.body.rattle(0.01, 8);
+  }
+
+  function driveBack(dir, spear = false) {
     const a = B.body.act, id = a && a.id;
     if (!duel.foeAwake && !B.attacks.id) return;             // before the bout he is a statue on its plinth: he rocks, he does not step
     // while the stone is already falling it falls; after one shove he is braced for a while
-    if (armourT > 0 || hard() || B.attacks.state.swing || id === 'stagger' || id === 'dash_run' || id === 'recoil') return;
+    if (id === 'stagger' || id === 'dash_run' || id === 'recoil' || dogged()) return;
+    if (!spear && (armourT > 0 || hard() || B.attacks.state.swing)) return;
     armourT = FOE.armour; openT = 0; api.stats.reels++;
     if (B.attacks.id) api.stats.interrupts++;
-    B.attacks.react.reel(dir);
-    B.brain.wait(0.62);
+    B.attacks.react[spear ? 'speared' : 'reel'](dir);
+    B.brain.wait(spear ? 0.8 : 0.62);
   }
   function stagger(dir) {
-    api.poise = FOE.poise; api.stats.staggers++; openT = 0; armourT = FOE.stagger + 0.4;
+    api.poise = FOE.poise; api.stats.staggers++; openT = 0; armourT = FOE.stagger + 0.4; firmT = FOE.stagger + FOE.firm.time;
     if (B.attacks.id) api.stats.interrupts++;
     B.attacks.react.stagger(dir);
     B.brain.wait(FOE.stagger);
@@ -207,6 +229,7 @@ export function createFoe(ctx, duel) {
     emit('death', { attack: null, position: at, duration: 0.6, level: 1, direction: dir.clone() });
     B.attacks.react.collapse(dir, strength, () => {
       const k = 1 + strength;
+      dying.gone = ctx.time.t;
       B.attacks.drop(); B.shards.clear(); B.shards.pose(e.rig, e.object3d);
       e.velocity.copy(dir).multiplyScalar(1.1 * k);
       e.tpl = killTemplate(e.tpl);
@@ -244,7 +267,7 @@ export function createFoe(ctx, duel) {
   // ------------------------------------------------------------------ per-body setup
   function attach(e) {
     const skin = skins.get(e.inst);
-    dying = null; e.dying = false; api.enemy = e; poiseT = 0; armourT = 0; openT = 0; api.poise = FOE.poise; api.attack = null; api.stats = freshStats();
+    dying = null; e.dying = false; api.enemy = e; poiseT = 0; armourT = 0; openT = 0; firmT = 0; api.poise = FOE.poise; api.attack = null; api.stats = freshStats();
     e.T = { ...e.T, turn: FOE.turn };
     skin.reset();
     const body = createBody(ctx, e, skin);
@@ -301,6 +324,7 @@ export function createFoe(ctx, duel) {
       for (const e of list) { refit(e.inst); skins.set(e.inst, createSkin(e.inst.mats[0])); }
       ctx.ai.clear();
       beam = createBeam(ctx);
+      ctx.events.on(DEV.TETHER, (p) => { if (B && duel.active && p.phase === 'latch' && !dying) caught(); });
       ctx.events.on(DEV.RELEASE, (p) => { if (B && duel.active && p.ranged) B.brain.heardShot(); });
     },
     reset() {
@@ -321,9 +345,11 @@ export function createFoe(ctx, duel) {
     parried(p) {
       if (!B || dying) return;
       const dir = flat(V().subVectors(B.e.position, ctx.player.position));
-      api.poise = Math.max(0, api.poise - (p.poise || 0)); poiseT = 0;
+      // whatever the tick has already shown of the swing, the steel was in the way: stone on steel, now
+      if (p.position && B.attacks.id) { B.body.lock(p.position, B.attacks.early); read(false); B.blade.pa.copy(B.blade.a); B.blade.pb.copy(B.blade.b); volumes(); }
+      api.poise = Math.max(0, api.poise - (p.poise || 0) * (firmT > 0 ? FOE.firm.share : 1)); poiseT = 0;
       if (api.poise <= 0) { stagger(dir); return; }
-      if (!p.perfect) return;
+      if (!p.perfect) { B.attacks.react.parry(dir); return; }
       api.stats.interrupts++;
       B.attacks.react.recoil(dir); armourT = 0; openT = 0.8; B.brain.wait(0.95);
     },
@@ -342,7 +368,7 @@ export function createFoe(ctx, duel) {
       return out.set(v.ax * y + Math.sin(angle) * R, y, v.az * y - Math.cos(angle) * R).applyMatrix4(v.object.matrixWorld);
     },
     beamState: () => beam && beam.state,
-    frame() { if (beam) beam.frame(ctx.time.t); },
+    frame() { if (dying && dying.gone !== undefined && B) B.skin.cool(ctx.time.t - dying.gone); if (beam) beam.frame(ctx.time.t); },
     stop() { if (B) { B.attacks.drop(); } if (beam) beam.clear(); api.enemy = null; B = null; },
     dispose() { if (beam) beam.dispose(); },
   });

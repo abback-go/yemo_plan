@@ -289,14 +289,169 @@ export default [
       ];
     },
   },
+  {
+    name: 'duel_foe_beam_walk',
+    desc: '광선은 걸어서 벗어난다: 8·13·20·28 m에서 발사와 함께 옆걸음을 계속하면 한 묶음 이하, 가만히 서면 여섯 묶음, 걷다가 서면 다시 붙잡힌다. 끝점은 초속 5 m 넘게 움직이지 않는다',
+    maxTicks: 12 * 420 + 60,
+    renderEvery: 0,
+    setup(ctx) {
+      R = { t0: ctx.time.tick + 1, runs: [], plan: [8, 13, 20, 28].flatMap((d) => [['stand', d], ['walk', d], ['stop', d]]) };
+      ctx.events.on(DEV.PLAYER_HIT, (p) => { const r = R.runs[R.runs.length - 1]; if (r && r.fire && p.attack === 'beam') r.hits.push((ctx.time.tick - r.fire) / HZ); });
+      ctx.events.on(DEV.FOE, (p) => { const r = R.runs[R.runs.length - 1]; if (r && p.phase === 'strike' && p.attack === 'beam') r.fire = ctx.time.tick; });
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, i = Math.floor(n / 420), p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
+      if (n < 0 || i >= R.plan.length) return;
+      const [mode, d] = R.plan[i], side = i % 2 ? 'left' : 'right';
+      if (n % 420 === 0) { ctx.duel.start({ ready: 999, playerAt: at(-45, 0), foeAt: at(-45 - d, Math.PI) }); R.runs[i] = { mode, d, hits: [], fire: 0, sweep: 0, prev: null }; }
+      if (n % 420 === 40) ctx.duel.foe.force('beam');
+      const r = R.runs[i], t = r.fire ? (tick - r.fire) / HZ : -1;
+      s.hold(side, t >= 0 && t < 1.5 && (mode === 'walk' || (mode === 'stop' && t < 0.45)));
+    },
+    until(ctx) {
+      const r = R.runs[R.runs.length - 1], F = ctx.duel.foe, b = F.beamState();
+      if (r && r.fire && F.attack === 'beam' && b && b.on > 0) { if (r.prev && ctx.time.tick - r.fire > 40) { const S = F.attacks.state, y = S.aimYaw; r.sweep = Math.max(r.sweep, Math.abs(y - r.prev) * S.aimDist * HZ); } r.prev = F.attacks.state.aimYaw; } else if (r) r.prev = null;
+      return ctx.time.tick - R.t0 >= 420 * R.plan.length - 2;
+    },
+    assert() {
+      return R.runs.map((r) => ok(`${r.d} m ${{ stand: '선 채로', walk: '옆걸음을 계속', stop: '0.45초 걷다 섬' }[r.mode]}`, (r.mode === 'stand' ? r.hits.length === 6 : r.mode === 'walk' ? r.hits.length <= 1 : r.hits.length >= 2 && r.hits.length < 6) && r.sweep <= 5, `${r.hits.length}묶음 (${r.hits.map(f2).join(' ')}), 끝점 최고 ${f1(r.sweep)} m/s`));
+    },
+  },
+  {
+    name: 'duel_foe_parry_lock',
+    desc: '쳐낸 돌검은 세검을 넘어가지 않는다: 맞닿은 틱에 별 8 cm 안, 멎은 동안 그 자리, 풀리면 온 쪽으로 25도 이상, 보통 쳐내기에도 다음 타격 시각은 그대로, 쳐낸 3타는 바닥을 찍지 않는다',
+    maxTicks: 8 * 480 + 40,
+    renderEvery: 0,
+    setup(ctx) {
+      // [공격, 쳐낼 타, 예고 뒤 누르는 틱들, 정확한가]
+      R = { t0: ctx.time.tick + 1, runs: [], plan: [['combo', 0, [33], 0], ['combo', 1, [33, 81], 0], ['combo', 2, [33, 81, 143], 0], ['dash', 0, [101], 0], ['combo', 0, [45], 1], ['combo', 1, [33, 93], 1], ['combo', 2, [33, 81, 155], 1], ['dash', 0, [113], 1]] };
+      R.log = log(ctx);
+      ctx.events.on(DEV.PARRY, (p) => { const r = R.runs[R.runs.length - 1]; if (r && ++r.met === r.i + 1) Object.assign(r, { star: p.position.clone(), n: ctx.time.tick, was: p.perfect }); });
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, i = Math.floor(n / 480), k = n % 480, p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
+      if (n < 0 || i >= R.plan.length) return;
+      const [id, blow, taps, perfect] = R.plan[i];
+      if (k === 0) { ctx.duel.start({ ready: 999, playerAt: at(-50, 0), foeAt: at(-50 - (id === 'dash' ? 10 : 3.4), Math.PI) }); R.runs[i] = { id, i: blow, perfect, from: R.log.length, met: 0, past: 0, back: 0, still: 0, jump: 0, first: 9, trail: [] }; }
+      if (k === 40) ctx.duel.foe.force(id);
+      if (taps.includes(k - 40)) s.tap('d_parry');
+    },
+    until(ctx) {
+      const r = R.runs[R.runs.length - 1], A = ctx.duel.foe.anchors;
+      if (r) r.to = R.log.length;
+      if (r && r.star && A) {
+        const n = ctx.time.tick - r.n, d = A.tip.clone().sub(A.blade), L = d.length(), u = d.divideScalar(L), q = r.star.clone().sub(A.blade), t = q.dot(u) / L, across = q.sub(u.clone().multiplyScalar(t * L)), held = r.was ? ctx.time.dt * HZ < 0.05 : n <= 3;
+        if (n === 0) { r.first = across.length(); r.u = u.clone(); const [b0, t0] = r.trail[0], w = b0.clone().lerp(t0, t).sub(A.blade.clone().lerp(A.tip, t)); r.side = w.sub(u.clone().multiplyScalar(w.dot(u))).normalize(); }  // side: from the blade back towards where it was six ticks ago
+        else if (n <= (r.was ? 60 : 24)) {
+          const turn = u.angleTo(r.last) * 57.3;
+          if (t > 0.05 && t < 1 && -across.dot(r.side) < -0.03) r.past++;                                                                                       // the star lies between him and me again: he is through
+          if (held) r.still = Math.max(r.still, u.angleTo(r.u) * 57.3); else r.jump = Math.max(r.jump, turn);
+          r.back = Math.max(r.back, u.angleTo(r.u) * 57.3);
+        }
+      }
+      if (r && A) { r.last = A.tip.clone().sub(A.blade).normalize(); r.trail.push([A.blade.clone(), A.tip.clone()]); if (r.trail.length > 6) r.trail.shift(); }
+      return ctx.time.tick - R.t0 >= 480 * R.plan.length - 2;
+    },
+    assert() {
+      return R.runs.map((r) => {
+        const ev = R.log.slice(r.from, r.to), tell = ev.find((e) => e.phase === 'tell'), st = ev.filter((e) => e.phase === 'strike').map((e) => (e.n - tell.n) / HZ), slam = ev.some((e) => e.phase === 'impact' && e.index === 2), name = `${r.id === 'dash' ? '돌진' : r.i + 1 + '타'} ${r.perfect ? '정확' : '보통'}`;
+        const rhythm = r.perfect || r.id === 'dash' ? st.length === r.i + 1 : st.length === 3 && st.every((t, k) => near(t * HZ, (ATTACKS.combo.tell + ATTACKS.combo.at[k]) * HZ));
+        return ok(name, r.star && !!r.was === !!r.perfect && r.first <= 0.08 && r.past === 0 && r.still <= 8 && r.jump <= 15 && r.back >= 25 && rhythm && !(r.i === 2 && slam), `별까지 ${f1(r.first * 100)} cm, 넘어간 틱 ${r.past}, 멎은 동안 ${f1(r.still)}°, 풀린 뒤 틱당 최고 ${f1(r.jump)}°, ${f1(r.back)}° 되튐, 타격 ${st.map(f2).join(' / ')}${slam ? ', 바닥 충돌' : ''}${!!r.was === !!r.perfect ? '' : ', 판정이 다르다'}`);
+      });
+    },
+  },
+  {
+    name: 'duel_foe_bound',
+    desc: '묶이면 몸에 보인다: 감기는 순간 머리가 10 cm 이상 흔들리고, 묶인 돌진은 초속 12 m를 넘지 못하지만(맨몸 16 이상) 여전히 닿고, 묶인 3연격의 타격 시각은 그대로',
+    maxTicks: 4 * 480 + 40,
+    renderEvery: 0,
+    setup(ctx) {
+      R = { t0: ctx.time.tick + 1, runs: [], plan: [['dash', 0], ['dash', 1], ['combo', 1]] };
+      R.log = log(ctx);
+      const last = () => R.runs[R.runs.length - 1];
+      ctx.events.on(DEV.TETHER, (p) => { const r = last(); if (r && p.phase === 'latch') { r.latch = ctx.time.tick; r.h0 = r.head.clone(); } });
+      ctx.events.on(DEV.PLAYER_HIT, (p) => { const r = last(); if (r) r.hits.push(p.attack); });
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, i = Math.floor(n / 480), k = n % 480, p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
+      if (n < 0 || i >= R.plan.length) return;
+      const [id, tied] = R.plan[i];
+      if (k === 0) { ctx.duel.start({ ready: 999, playerAt: at(-50, 0), foeAt: at(-50 - (id === 'dash' ? 11 : 3.8), Math.PI) }); R.runs[i] = { id, tied, from: R.log.length, hits: [], fast: 0, sway: 0, head: V() }; }
+      if (tied && k === 40) s.tap('d_tether');
+      if (k === 100) ctx.duel.foe.force(id);
+    },
+    until(ctx) {
+      const r = R.runs[R.runs.length - 1], F = ctx.duel.foe;
+      if (r && F.anchors && F.anchors.head) {
+        const v = F.enemy.velocity; r.to = R.log.length; r.head.copy(F.anchors.head);
+        r.fast = Math.max(r.fast, Math.hypot(v.x, v.z));
+        if (r.latch) { let n = ctx.time.tick - r.latch; if (ctx.time.dt * HZ < 0.05) r.latch++, n = 0; if (n <= 14) r.sway = Math.max(r.sway, r.head.distanceTo(r.h0)); }
+      }
+      return ctx.time.tick - R.t0 >= 480 * R.plan.length - 2;
+    },
+    assert() {
+      return R.runs.map((r) => {
+        const ev = R.log.slice(r.from, r.to), tell = ev.find((e) => e.phase === 'tell'), st = ev.filter((e) => e.phase === 'strike').map((e) => (e.n - tell.n) / HZ);
+        const good = r.id === 'dash' ? (r.tied ? r.fast <= 12 : r.fast >= 16) && r.hits.length === 1 : st.length === 3 && st.every((t, k) => near(t * HZ, (ATTACKS.combo.tell + ATTACKS.combo.at[k]) * HZ)) && r.hits.length === 3;
+        return ok(`${r.tied ? '묶인' : '맨몸'} ${r.id}`, good && (!r.tied || (r.latch && r.sway >= 0.1)), `최고 ${f1(r.fast)} m/s, 타격 ${st.map(f2).join(' / ')}, 맞음 ${r.hits.length}${r.tied ? `, 감길 때 머리 ${f1(r.sway * 100)} cm` : ''}`);
+      });
+    },
+  },
+  {
+    name: 'duel_foe_driven',
+    desc: '깊은 찌르기는 무엇을 하던 그를 0.25 m 이상 밀고 0.4초 동안 새 예고를 막는다. 가득 찬 별창은 두 걸음(0.6~0.95 m) 밀고 상체를 12도 이상 젖히며 0.5초 넘게 붙잡는다. 체력이 절반 아래면 찌르기가 3연격을 끊지 못한다',
+    maxTicks: 6 * 420 + 40,
+    renderEvery: 0,
+    setup(ctx) {
+      R = { t0: ctx.time.tick + 1, runs: [], plan: [['쉬는 중', null, 'thrust', 0.85], ['방금 밀린 뒤', 'again', 'thrust', 0.85], ['3연격 타격 중', 'combo', 'thrust', 0.85], ['반피 아래 3연격 예고', 'late', 'thrust', 0.85], ['별창, 쉬는 중', null, 'lance_fire', 1], ['별창, 돌진 베기 뒤', 'dash', 'lance_fire', 1]] };
+      R.log = log(ctx);
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, i = Math.floor(n / 420), k = n % 420, p = ctx.player; s.clear(); p.health = p.maxHealth || 100;
+      if (n < 0 || i >= R.plan.length) return;
+      const [name, how, kind, strength] = R.plan[i], F = ctx.duel.foe;
+      if (k === 0) { ctx.duel.start({ ready: 0, playerAt: at(-50, 0), foeAt: at(-50 - (how === 'dash' ? 8 : 3), Math.PI) }); R.runs[i] = { name, kind, how, from: R.log.length }; }
+      if (F.brain && k < 160) { F.brain.state.rest = Math.max(F.brain.state.rest, 0.3); F.brain.state.quiet = 0; F.brain.state.hop = 0; F.brain.state.want = 3; }
+      if (how === 'late' && k === 30) F.enemy.health = FOE.health * 0.45;
+      if (how === 'again' && k === 110) hit(ctx, 0, -1, 'thrust', 0.85);
+      if (how === 'combo' && k === 110) F.force('combo');
+      if (how === 'late' && k === 140) F.force('combo');
+      if (how === 'dash' && k === 40) F.force('dash');
+      const go = how === 'dash' ? 165 : 162;
+      if (k === go) {
+        const e = F.enemy, r = R.runs[i], q = V(), c = e.rig.b('chest');
+        Object.assign(r, { n: tick, p0: e.position.clone(), up0: V(0, 1, 0).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion())), q0: c.getWorldQuaternion(new THREE.Quaternion()), was: F.attack, push: 0, bend: 0, mark: R.log.length });
+        hit(ctx, 0, -1, kind, strength, 0);
+      }
+    },
+    until(ctx) {
+      const r = R.runs[R.runs.length - 1], F = ctx.duel.foe;
+      if (r && r.n && F.enemy) {
+        const n = ctx.time.tick - r.n, e = F.enemy, c = e.rig.b('chest');
+        r.to = R.log.length;
+        if (n === 1) r.bend = c.getWorldQuaternion(new THREE.Quaternion()).angleTo(r.q0) * 57.3;
+        if (n === 18) r.push150 = Math.hypot(e.position.x - r.p0.x, e.position.z - r.p0.z);
+        if (n === 60) r.push500 = Math.hypot(e.position.x - r.p0.x, e.position.z - r.p0.z);
+        if (F.body.act && F.body.act.id === 'reel') r.down = n;
+      }
+      return ctx.time.tick - R.t0 >= 420 * R.plan.length - 2;
+    },
+    assert() {
+      return R.runs.map((r) => {
+        const ev = R.log.slice(r.mark, r.to), tell = ev.find((e) => e.phase === 'tell'), quiet = tell ? (tell.n - r.n) / HZ : 9, lance = r.kind === 'lance_fire', cut = ev.some((e) => e.phase === 'end' && e.cut);
+        return ok(r.name, (lance ? r.bend >= 12 && r.push500 >= 0.6 && r.push500 <= 0.95 && r.down >= 60 : r.push150 >= 0.25) && quiet >= 0.4 - 1 / HZ && (r.how !== 'late' || (r.was === 'combo' && !cut)),
+          `${r.was || '쉼'}, 첫 틱 상체 ${f1(r.bend)}°, 0.15 s ${f2(r.push150)} m, 0.5 s ${f2(r.push500)} m, 다음 예고 ${quiet > 8 ? '없음' : f2(quiet) + ' s'}${lance ? `, 다시 서기까지 ${f2((r.down || 0) / HZ)} s` : ''}${cut ? ', 끊김' : ''}`);
+      });
+    },
+  },
 ];
 
 /** A foot seen from the body: right / forward (m), hip height. */
 function rel(B, o) { const e = B.e, x = o.x - e.position.x, z = o.z - e.position.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw); return `${f2(x * c - z * s)}, ${f2(-x * s - z * c)}, 골반 ${f2(B.rig.worldPos('hips', V()).y - e.position.y)}`; }
 function chestDir(F) { return V(0, 0, -1).applyQuaternion(F.enemy.rig.b('chest').getWorldQuaternion(new THREE.Quaternion())); }
-function hit(ctx, dx, dz, kind, strength) {
+function hit(ctx, dx, dz, kind, strength, poise = 8) {
   const e = ctx.duel.foe.enemy, dir = V(dx, 0, dz).normalize(), c = e.rig.localToWorld('chest', 0, 0.14, 0, V());
   const h = ctx.physics.sphereCast(c.clone().addScaledVector(dir, -2), dir, 0.05, 3, { team: 'player', statics: false });
   const position = h ? h.point.clone() : c;
-  return ctx.spells.dealDamage(e, 40, { part: h ? h.part : 'body', kind, position, direction: dir, normal: dir.clone().negate(), attacker: ctx.player, multiplied: true, poise: 8, strength });
+  return ctx.spells.dealDamage(e, 40, { part: h ? h.part : 'body', kind, position, direction: dir, normal: dir.clone().negate(), attacker: ctx.player, multiplied: true, poise, strength });
 }

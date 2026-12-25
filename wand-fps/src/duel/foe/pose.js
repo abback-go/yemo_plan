@@ -160,6 +160,27 @@ export function mixPose(a, b, k, out) {
   return tidy(out);
 }
 
+const _c = new THREE.Matrix4(), _ci = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _q = new THREE.Quaternion(), _h = new THREE.Vector3();
+const ARMS = { R: [CH.Rd, CH.Rr, CH.Rq, REST.shoulderR], L: [CH.Ld, CH.Lr, CH.Lq, REST.shoulderL] };
+/** Wrist and attitude of an arm in the character's own frame, whatever the trunk does. */
+export function handOf(P, side, out) {
+  const [iD, iR, iQ, sh] = ARMS[side];
+  chestMatrix(P, _c); _cq.setFromRotationMatrix(_c);
+  out.p.set(P[iD], P[iD + 1], P[iD + 2]).multiplyScalar(P[iR]).add(sh).applyMatrix4(_c);
+  out.q.set(P[iQ], P[iQ + 1], P[iQ + 2], P[iQ + 3]).premultiply(_cq);
+  return out;
+}
+/** The other way: the arm channels that put the wrist there with the trunk P has. */
+export function setHand(P, side, p, q) {
+  const [iD, iR, iQ, sh] = ARMS[side];
+  chestMatrix(P, _c); _cq.setFromRotationMatrix(_c).invert();
+  _h.copy(p).applyMatrix4(_ci.copy(_c).invert()).sub(sh);
+  const l = _h.length() || 1; _q.copy(q).premultiply(_cq);
+  const s = P[iQ] * _q.x + P[iQ + 1] * _q.y + P[iQ + 2] * _q.z + P[iQ + 3] * _q.w < 0 ? -1 : 1;
+  P[iD] = _h.x / l; P[iD + 1] = _h.y / l; P[iD + 2] = _h.z / l; P[iR] = l;
+  P[iQ] = _q.x * s; P[iQ + 1] = _q.y * s; P[iQ + 2] = _q.z * s; P[iQ + 3] = _q.w * s;
+}
+
 /**
  * Inertial blending: at a change of clip the difference in value AND speed between what was on
  * screen and what the new clip wants is kept and dies along a quintic. No cross-fade, no pop.
@@ -177,6 +198,8 @@ export class Inertia {
    */
   cut(seconds, keep = 1) { this.want = seconds; this.keep = keep; }
   snap() { this.fresh = true; this.want = 0; this.t = 1e9; }
+  /** Nothing left to absorb: from now on the target is shown as it comes. */
+  rest() { this.want = 0; this.t = 1e9; }
   /** target: channels of the clip now; ahead: channels one dt later (its own speed). Returns the pose to show. */
   step(target, ahead, dt) {
     const { out, vel } = this;
