@@ -118,7 +118,17 @@ export class Drape {
   /** u of node j. */
   u(j) { return 1 - (this.W / this.len) * (1 - j / (this.n - 1)); }
   /** m along h from p until it is out of the stone, starting `from` m out. */
-  _out(p, h, from, push) { let t = from; for (let k = 0; k < 9 && t < REACH; k++) { const deep = push(this._p.copy(p).addScaledVector(h, t)); if (deep <= 0) return t; t += Math.max(deep, 0.012); } return REACH; }
+  _out(p, h, from, push) {
+    const q = this._p, inside = (t) => push(q.copy(p).addScaledVector(h, t));
+    let lo = from, t = from;
+    for (let k = 0; k < 10; k++) {
+      const deep = inside(t);
+      if (deep <= 0) { if (t > lo) for (let i = 0; i < 3; i++) { const m = (lo + t) / 2; if (inside(m) > 0) lo = m; else t = m; } return t; }
+      if (t >= REACH) return REACH;
+      lo = t; t = Math.min(REACH, t + Math.max(deep, 0.015));
+    }
+    return REACH;
+  }
   _dir(k, out) { const a = k * Math.PI / 4; return out.copy(this._x).multiplyScalar(Math.cos(a)).addScaledVector(this._y, Math.sin(a)); }
   /** Convex hull over `need`, 0 at both ends, into `a`. */
   _hull() {
@@ -151,6 +161,8 @@ export class Drape {
       for (let j = first; j <= last; j++) if (need[j]) need[j] = this._out(P[j], h, 0, push);
       this._hull();
       for (let pass = 0; pass < 2; pass++) { let more = false; for (let j = 1; j < n - 1; j++) if (a[j] > 0) { const t = this._out(P[j], h, a[j], push); if (t > a[j]) { need[j] = t; more = true; } } if (!more) break; a.fill(0); this._hull(); }
+      // a cord has some stiffness: the corners of the hull are rounded, never into the stone
+      for (let pass = 0; pass < 6; pass++) for (let j = 1, was = 0; j < n - 1; j++) { const m = (was + 2 * a[j] + a[j + 1]) / 4; was = a[j]; a[j] = Math.max(need[j], m); }
     }
     const cap = SLIDE * dt, back = 1 - Math.exp(-dt / 0.05); let any = false;
     for (let j = 1; j < n - 1; j++) {
@@ -167,5 +179,5 @@ export class Drape {
     return out.addScaledVector(a, (-t3 + 2 * t2 - t) / 2).addScaledVector(b, (3 * t3 - 5 * t2 + 2) / 2).addScaledVector(c, (-3 * t3 + 4 * t2 + t) / 2).addScaledVector(e, (t3 - t2) / 2);
   }
 }
-const REACH = 0.7;                                  // m: the longest way round that is looked for
+const REACH = 0.5;                                  // m: the longest way round that is looked for
 const SLIDE = 6.5;                                    // m/s a strand is shoved aside at most: a faster arm goes through it
