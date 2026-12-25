@@ -11,12 +11,12 @@ export const FIGHT_LIMIT = 150;                // s: give up
 export const over = (duel) => (duel.state === 'won' && duel.stateT > 4.8) || (duel.state === 'lost' && duel.stateT > 2);
 
 const sum = (o, re) => Object.entries(o).reduce((a, [k, v]) => a + (re.test(k) ? v : 0), 0);
-/** Everything stage 1 has to show in the filmed fight, counted in a report: no zero is allowed there. */
-export const inventory = (a) => ({ 근접: sum(a.hits, /^(slash1|slash2|thrust)(:lunge|:riposte)?$/), 검기: sum(a.hits, /:ranged/), 순보공격: sum(a.hits, /^dash|:lunge/), 되찌르기: sum(a.hits, /:riposte/), '빠른 별창': sum(a.hits, /:quick/), '충전 별창': sum(a.hits, /:full|:half/), '순보 뒤 슬로': a.slows['slow:lance:dash'] || 0, '공중 슬로': a.slows['slow:lance:air'] || 0, '정확한 쳐내기': a.parry.perfect, '되돌린 파편': a.returned, 속박: a.wraps, 묘기: sum(a.flourishes, /./), 슬라이드: a.slides, 도약: a.jumps, 예: a.salute ? 1 : 0 });
+/** Everything stage 1 has to show in the filmed fight, counted in a report, and how it has to look (film below): no zero is allowed there. */
+export const inventory = (a) => ({ 근접: sum(a.hits, /^(slash1|slash2|thrust)(:lunge|:riposte)?$/), 검기: sum(a.hits, /:ranged/), 순보공격: sum(a.hits, /^dash|:lunge/), 되찌르기: sum(a.hits, /:riposte/), '빠른 별창': sum(a.hits, /:quick/), '충전 별창': sum(a.hits, /:full|:half/), '순보 뒤 슬로': a.slows['slow:lance:dash'] || 0, '공중 슬로': a.slows['slow:lance:air'] || 0, '정확한 쳐내기': a.parry.perfect, '되돌린 파편': a.returned, 속박: a.wraps, 묘기: sum(a.flourishes, /./), 슬라이드: a.slides, 도약: a.jumps, 예: a.salute ? 1 : 0, ...film(a) });
 
 /**
  * What a spectator of the filmed fight has to put up with, and what he is owed (critic round 1). Limits, not wishes:
- * a fight outside them is not filmed (tools/pickseed.mjs) and duel_accept_film measures the chosen one.
+ * a fight outside them is not filmed (tools/pickseed.mjs asks inventory()) and duel_accept_film measures the chosen one.
  */
 export const FILM = {
   swings: 3,            // times the picture is thrown one way and back again (10 degrees each) within half a second
@@ -27,21 +27,25 @@ export const FILM = {
   kneel: 1,             // s from his knee touching the floor to the next blow
   aim: 3,               // degrees off his breast when a shot leaves
   beam: 1,              // s the furnace burns at least, once
+  mid: [40, 55],        // s: when that should be, the turn of the fight
   clean: 1.5,           // s before the last blow in which the player is not struck
   killAim: 6, killHold: 8,   // degrees: his breast from the middle when he is struck down / until he breaks apart
 };
-/** -> { why: [what is wrong with it], score } of a report. */
+/** The furnace burnt long enough, he left its line with a step and answered at once. */
+export const whole = (b) => b.burn >= FILM.beam && b.dash && b.answer;
+/** Marks of a report, 0 (outside the limit) or 1 .. 4 (the farther inside the better): the seed with the calmest picture wins. */
 export function film(r) {
-  const c = r.film, F = FILM, why = [];
-  const no = (bad, s) => { if (bad) why.push(s); };
-  no(c.swings.length > F.swings, `되튐 ${c.swings.length}`); no(c.yaw95 > F.yaw95, `회전 ${c.yaw95}`); no(c.astray > F.astray, `벗어남 ${c.astray}`); no(c.gone > F.gone, `화면 밖 ${c.gone}`);
-  no(c.idle > F.idle, `빈틈 ${c.idle}`); no(c.kneel > F.kneel, `무릎 ${c.kneel}`);
-  no(c.shots.some((s) => !s.hit), '별창 빗나감'); no(c.shots.some((s) => s.off > F.aim), '별창 조준');
-  no(!c.beams.some((b) => b.burn >= F.beam && b.dash && b.answer), '광선 없음');
-  no(!c.end || !/^(riposte|spear)$/.test(c.end.with), `마무리 ${c.end ? c.end.with : ''}`);
-  if (c.end) { no(c.end.clean < F.clean, '마무리 전 피격'); no(c.end.off > F.killAim || c.end.most > F.killHold, `마무리 조준 ${c.end.off}/${c.end.most}`); no(c.end.swings > 0, '마무리 되돌림'); }
-  const mid = c.beams.some((b) => b.burn >= F.beam && b.dash && b.answer && b.at >= 40 && b.at <= 55);
-  return { why, score: (mid ? 3 : 0) - c.swings.length * 0.5 - Math.max(0, c.yaw95 - 110) / 20 - c.astray * 40 - c.still * 10 };
+  const c = r.film, e = c.end, F = FILM, mark = (ok, good) => (ok ? 1 + Math.round(3 * Math.min(1, Math.max(0, good))) : 0);
+  return {
+    '되튀지 않는 시점': mark(c.swings.length <= F.swings, 1 - c.swings.length / F.swings),
+    '차분한 회전': mark(c.yaw95 <= F.yaw95, (F.yaw95 - c.yaw95) / 50),
+    '석상을 놓치지 않는 눈': mark(c.astray <= F.astray && c.gone <= F.gone, 1 - c.astray / F.astray),
+    '놀지 않는 손': mark(c.idle <= F.idle, 1 - c.still * 10),
+    '무너지면 때린다': mark(c.kneel <= F.kneel, 1 - c.kneel),
+    '조준한 별창': mark(c.shots.length && c.shots.every((s) => s.hit && s.off <= F.aim), 1),
+    '온전한 광선': mark(c.beams.some(whole), c.beams.some((b) => whole(b) && b.at >= F.mid[0] && b.at <= F.mid[1]) ? 1 : 0),
+    '깨끗한 막타': mark(e && /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean && e.off <= F.killAim && e.most <= F.killHold && e.swings === 0, 1),
+  };
 }
 
 export function watch(ctx) {

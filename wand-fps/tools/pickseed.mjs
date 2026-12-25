@@ -3,9 +3,8 @@
 // of the fight, the foe or the bot changes every fight, so SEED in src/duel/bot/index.js has to be chosen again.
 //   node tools/pickseed.mjs [--seeds 1-40] [--jobs 3] [--need 1] [--write]
 // Plays duel_fight without drawing (about 10 s a fight). A seed is fit when he wins in 60 to 90 s, the
-// pressure never rests 3 s, everything of stage 1 is in it (inventory() in src/duel/bot/fight.js) and it is
-// good to watch (film() there: a calm picture, shots that hit, one whole beam, no idle hand, a clean last blow).
-// Among the fit ones: the most kinds of blow and answers, no long rest, not nearly dead, the calmest picture.
+// pressure never rests 3 s and everything of stage 1 is in it (inventory() in src/duel/bot/fight.js).
+// Among the fit ones: the most kinds of blow and answers, no long rest, not nearly dead.
 // --need N stops after N fit seeds; --write puts the best one into index.js. Exit 1 if none is fit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +24,7 @@ const play = (page, seed) => page.evaluate(async (n) => {
   const W = B.fight.watch(ctx);
   for (let t = 1; t < 150 * 120 && !B.fight.over(ctx.duel); t++) { C.game.tick(); W.step(); if (t % 2 === 0) C.game.frame(1 / 60, false); }
   const r = W.report();
-  return { ...r, saw: B.fight.inventory(r), shown: B.fight.film(r) };
+  return { ...r, saw: B.fight.inventory(r) };
 }, seed);
 
 const srv = await buildAndServe();
@@ -38,8 +37,8 @@ try {
       while (k < seeds.length && out.filter((r) => r.fit).length < need) {
         const seed = seeds[k++], r = await play(cp.page, seed), lack = Object.keys(r.saw).filter((x) => !r.saw[x]);
         cp._check();
-        const why = [!r.won && '짐', (r.seconds < 60 || r.seconds > 90) && '길이', r.quiet > 3 && '공백', ...lack, ...r.shown.why].filter(Boolean);
-        const score = Object.keys(r.hits).length + Object.values(r.saw).reduce((x, v) => x + Math.min(v, 4), 0) / 4 - Math.max(0, r.quiet - 2) * 3 - Math.max(0, 30 - r.low) / 5 + r.shown.score;
+        const why = [!r.won && '짐', (r.seconds < 60 || r.seconds > 90) && '길이', r.quiet > 3 && '공백', ...lack].filter(Boolean);
+        const score = Object.keys(r.hits).length + Object.values(r.saw).reduce((x, v) => x + Math.min(v, 4), 0) / 4 - Math.max(0, r.quiet - 2) * 3 - Math.max(0, 30 - r.low) / 5;
         out.push({ seed, fit: !why.length, score });
         console.log(`${why.length ? '--' : 'ok'} #${String(seed).padStart(2)} ${r.won ? '승' : '패'} ${r.seconds}s 공백 ${r.quiet}s 체력 ${r.low} 점수 ${score.toFixed(1)}${why.length ? ' 없음/벗어남: ' + why.join(', ') : ''}`);
       }
