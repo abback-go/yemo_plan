@@ -5,16 +5,29 @@ import { CH } from './clip.js';
 import { V, Q, RAD, TAU, clamp, spring, expQ } from './math.js';
 
 const S1 = () => ({ x: 0, v: 0 });
+const JOLT = { k: 480, z: 0.68 }, TUG = { k: 620, z: 0.42 };
+const PEAK = Math.acos(JOLT.z) / Math.sqrt(JOLT.k * (1 - JOLT.z * JOLT.z));      // s until a throw is at its end
 
 export function createLayers(ctx, duel) {
-  const s = { yR: S1(), pR: S1(), yL: S1(), pL: S1(), side: S1(), fall: S1(), land: S1(), fwd: S1() };
+  const s = { yR: S1(), pR: S1(), yL: S1(), pL: S1(), side: S1(), fall: S1(), land: S1(), fwd: S1(), hx: S1(), hy: S1(), hz: S1(), lx: S1(), ly: S1(), lz: S1(), tug: S1(), tugL: S1() };
   const _v = V(), _q = Q(), out = { R: V(), L: V(), rR: V(), rL: V() };
-  let yaw = 0, pitch = 0, fresh = true, ring = 0, ringT = 9, ringAxis = 0;
+  let yaw = 0, pitch = 0, fresh = true, ring = 0, ringT = 9, ringAxis = 0, joltT = 9, joltEnd = 0;
 
   ctx.events.on(ctx.EV.PLAYER_LAND, (p) => { if (duel.active) s.land.v -= clamp((p.impactSpeed || 4) / 8, 0.25, 1.2) * 0.62; });
 
+  /** Speed that carries a spring from rest to `peak`. */
+  const throwTo = (s1, peak, { k, z }) => { const w = Math.sqrt(k), r = Math.sqrt(1 - z * z); s1.v += peak * w * Math.exp((z / r) * Math.acos(z)); };
+
   return {
-    reset() { for (const k in s) { s[k].x = 0; s[k].v = 0; } fresh = true; ring = 0; ringT = 9; },
+    /** A blow taken, whatever the hands are doing: both are thrown along it (m, view space), stay there for `rest` s, and come back in 0.25 s. */
+    jolt(x, y, z, rest = 0) {
+      joltT = 0; joltEnd = PEAK + rest;
+      throwTo(s.hx, x, JOLT); throwTo(s.hy, y, JOLT); throwTo(s.hz, z, JOLT);
+      throwTo(s.lx, x * 0.6 + 0.02, JOLT); throwTo(s.ly, y * 0.5 + 0.03, JOLT); throwTo(s.lz, z * 1.2, JOLT);
+    },
+    /** The binding: he throws his weight into it. Both arms are torn toward him, then haul back past where they were. */
+    tug(g) { throwTo(s.tug, g, TUG); throwTo(s.tugL, g, TUG); },
+    reset() { for (const k in s) { s[k].x = 0; s[k].v = 0; } fresh = true; ring = 0; ringT = joltT = 9; },
     /** The blade rings after contact: amp 0..1, axis = 0 sideways, 1 up and down. */
     ring(amp, axis = 0) { ring = Math.max(ring * Math.exp(-ringT * 13), amp); ringT = 0; ringAxis = axis; },
     /**
@@ -39,6 +52,9 @@ export function createLayers(ctx, duel) {
         spring(s.fwd, clamp(ahead, -1, 1.2) * k, 60, 0.9, dt);
         spring(s.fall, P.grounded ? 0 : clamp(P.velocity.y / 7, -1, 1) * k, 120, 0.8, dt);
         spring(s.land, 0, 210, 0.42, dt);
+        // at the end of the push they stand still for a moment, as the picture does
+        joltT += dt; if (joltT < PEAK || joltT > joltEnd) for (const c of ['hx', 'hy', 'hz', 'lx', 'ly', 'lz']) spring(s[c], 0, JOLT.k, JOLT.z, dt);
+        spring(s.tug, 0, TUG.k, TUG.z, dt); spring(s.tugL, 0, TUG.k * 0.8, TUG.z, dt);
       }
       const { R, L, rR, rL } = out;
       // ---- look
@@ -56,6 +72,14 @@ export function createLayers(ctx, duel) {
       R.z += 0.008 * s.fwd.x; L.z += 0.01 * s.fwd.x;
       R.y -= 0.013 * s.fall.x; L.y -= 0.017 * s.fall.x; rR.x -= 2.4 * RAD * s.fall.x;
       R.y += s.land.x; L.y += s.land.x * 1.25; rR.x += s.land.x * 1.5; rL.x += s.land.x * 2;
+      // ---- struck: the fists go with it, the blade a little further
+      R.x += s.hx.x; R.y += s.hy.x; R.z += s.hz.x; L.x += s.lx.x; L.y += s.ly.x; L.z += s.lz.x;
+      rR.x += s.hy.x * 2.2; rR.y -= s.hx.x * 2.6; rR.z -= s.hx.x * 2; rL.x += s.ly.x * 2.4; rL.z += s.lx.x * 3;
+      if (s.tug.x || s.tugL.x) {
+        const g = s.tug.x, h = s.tugL.x;
+        R.x -= 0.013 * g; R.y += 0.01 * g; R.z -= 0.055 * g; rR.x -= 0.045 * g; rR.y += 0.045 * g;
+        L.x += 0.02 * h; L.y += 0.013 * h; L.z -= 0.055 * h; rL.x -= 0.22 * h; rL.y -= 0.1 * h;
+      }
       // ---- contact: 17 Hz ring of the steel, and the fine buzz that keeps a hit-stop alive
       ringT += dt;
       if (ring > 0) {

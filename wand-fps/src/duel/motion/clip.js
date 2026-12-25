@@ -6,6 +6,7 @@
 //   { name: 'slash1',               unique. A clip whose name is an act id plays for that act;
 //                                   flourishes are named freely and set `flourish: true`.
 //     flourish: true,               listed for the flourish key (order: `order`, then name)
+//     act: 'thrust',                a second way to play that act (index.js clipFor picks it)
 //     link: ['thrust', …],          flourish may follow these acts by itself (see links.js), weight 1 each
 //     dur: 0.42,                    s on the action clock; after it the clip holds its last keys
 //     out: [0.2, 0.46],             s: the clip hands over to the live base pose (guard, run, air…).
@@ -14,6 +15,8 @@
 //                                   t = seconds, snap 0..1 = how abruptly it leaves (1 = at once),
 //                                   flow 0 = the clip starts at its own speed (attacks), 1 = speed is
 //                                   continuous (returns), carry = share of the old speed kept
+//                                   point 0..1 = whose way is the shortest when the palm turns over: 0 the forearm's, 1 the
+//                                   steel's (moves that must bring the point somewhere at once: 0.6)
 //     R: [ key, … ],  L: [ key, … ],                    right hand with sword, left hand
 //     S: [ key, … ],                                    finger play: the sword as seen from the hand. p, q = where the sword
 //                                   stands in the frame R describes (the sword of a closed fist). p 0 and no turn = held;
@@ -22,6 +25,7 @@
 //     x: { strain: [[t, v], …], flip: …, free: …, scope: … },   scalar tracks, 0 when absent
 //     family: 'wrist',              a variant of that flourish: the key draws one of them each time (with `hidden: true`)
 //     beats: [[0.2, 'catch'], …],   moments announced as 'duel:flourish_beat' (links.js BEAT) and lit by flourish-light.js
+//     cam: { roll: [[t, deg], …], pitch, yaw, fov },   what the head does with it (camera.js follow; the aim never moves)
 //     stay: 'won',                  the last pose holds while duel.state is this
 //     linkAt: 0.3,                  s: from here an automatic flourish may grow out of this clip (else when the act ends)
 //     own: true,                    runs on its own clock instead of act.t (started by index.js from an event inside an act)
@@ -170,6 +174,7 @@ export function bakeClip(def, { resolve, guard, poles, outer }) {
     c.tracks[side] = T;
   }
   c.scalars = {};
+  if (def.cam) { c.cam = {}; for (const n in def.cam) c.cam[n] = bakeTrack(def.cam[n].map(([t, v, k]) => ({ t, x: [v], k }))); }
   for (const n of SCALARS) if (def.x && def.x[n]) c.scalars[n] = bakeTrack(def.x[n].map(([t, v, k]) => ({ t, x: [v], k })));
   return c;
 }

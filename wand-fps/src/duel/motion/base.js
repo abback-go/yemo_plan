@@ -5,9 +5,9 @@ import { GUARD, RUN, AIR, SLIDE } from './poses.js';
 import { V, Q, RAD, clamp, smooth, spring, expQ } from './math.js';
 
 const S1 = (x = 0) => ({ x, v: 0 });
+const THUMB = CH.Lf + 16;                               // t[0] of the left hand (clip.js fingersToArray)
 /** One soft swell between 0 and 1. */
 const bell = (u) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
-const REST = 2.6, EVERY = [2.6, 4.8];                     // s of standing still before the hands get restless, s between two of these
 
 export function createBase(ctx, duel, lib) {
   const still = (P) => { const c = bakeClip({ dur: 0, R: [{ t: 0, ...P.R }], L: [{ t: 0, ...P.L }] }, lib), o = new PoseV(); return sampleClip(c, 0, o); };
@@ -28,7 +28,7 @@ export function createBase(ctx, duel, lib) {
     x[CH.Rp + 1] += 0.0038 * br; x[CH.Rp] += 0.0022 * a; x[CH.Rp + 2] += 0.0018 * c;
     x[CH.Lp + 1] += 0.0036 * b2 + 0.0015 * c; x[CH.Lp] -= 0.0022 * a; x[CH.Lp + 2] += 0.003 * Math.sin(t * 0.67);
     // in measure the point comes down to threaten and the hand goes forward a little
-    const n = w.near.x; x[CH.Rp + 2] -= 0.014 * n; x[CH.Lp + 2] -= 0.008 * n; turn(o.qR, -4 * n * RAD, 1.5 * n * RAD, 0);
+    const n = w.near.x; x[CH.Rp + 2] -= 0.014 * n; x[CH.Lp + 2] -= 0.008 * n; turn(o.qR, -2.5 * n * RAD, -1.5 * n * RAD, 0);
     turn(o.qR, (0.95 * b2 + 0.6 * c) * RAD, (1.35 * a - 0.5 * c) * RAD, 1.1 * b2 * RAD);
     turn(o.qL, 1.3 * b2 * RAD, 0.9 * a * RAD, 1.6 * c * RAD);
     for (let i = 0; i < 4; i++) {
@@ -48,48 +48,68 @@ export function createBase(ctx, duel, lib) {
     turn(o.qL, (-14 * s + 3 * hop) * RAD, 6 * c * RAD, -6 * s * RAD);
   }
 
-  // ---- small habits of waiting hands, added to the guard: [seconds, (pose, u 0..1)]
-  const habits = [
-    // the last fingers lift one after another and seat the grip again; the blade nods
-    [1.2, (o, u) => {
-      for (let i = 0; i < 4; i++) { const k = bell((u - 0.06 - i * 0.09) / 0.5) * (0.5 + 0.25 * i); o.x[CH.Rf + i * 4] -= 0.14 * k; o.x[CH.Rf + i * 4 + 1] -= 0.2 * k; o.x[CH.Rf + i * 4 + 2] -= 0.12 * k; }
-      turn(o.qR, -6.5 * bell(u) * RAD, 0, 8 * bell(u * 0.9) * RAD); o.x[CH.Rp + 1] -= 0.006 * bell(u * 0.95);
+  // ---- small habits of waiting hands, added to the guard: [seconds, (pose, u 0..1)]. The left hand has its own and more often:
+  // it is the one that is looked at. Every one starts from rest and ends at rest.
+  const left = [
+    // from the little finger on they close one after another and open again the other way round
+    [1.25, (o, u) => {
+      for (let i = 0; i < 4; i++) { const at = 0.05 + (3 - i) * 0.085, k = smooth((u - at) / 0.26) * smooth((0.99 - (3 - i) * 0.05 - u) / 0.34); o.x[CH.Lf + i * 4] += 0.5 * k; o.x[CH.Lf + i * 4 + 1] += 0.62 * k; o.x[CH.Lf + i * 4 + 2] += 0.3 * k; }
+      turn(o.qL, 3 * bell(u) * RAD, 0, 6 * bell(u * 0.95) * RAD); o.x[CH.Lp + 1] += 0.004 * bell(u);
     }],
-    // the wrist rolls the steel over and back while the point draws one small loop: light runs along the blade
-    [1.9, (o, u) => {
-      const k = bell(u), l = bell((u - 0.1) / 0.9), a = 2 * Math.PI * u;
-      o.qR.multiply(_q.setFromAxisAngle(_w.set(0, 0, 1), 44 * l * RAD));
-      turn(o.qR, (-2.5 * l - 5 * Math.sin(a) * k) * RAD, 5.5 * Math.cos(a) * k * RAD, 0); o.x[CH.Rp + 1] += 0.009 * l; o.x[CH.Rp] -= 0.005 * k;
+    // the thumb runs along the index finger and lets it spring off
+    [1.05, (o, u) => {
+      const go = smooth(u / 0.4) * smooth((0.78 - u) / 0.24), off = bell((u - 0.6) / 0.4), s = smooth((u - 0.18) / 0.45);
+      o.x[CH.Lf] += 0.42 * go - 0.2 * off; o.x[CH.Lf + 1] += 0.5 * go - 0.16 * off; o.x[CH.Lf + 2] += 0.2 * go;
+      o.x[CH.Lf + 4] += 0.2 * go - 0.08 * off; o.x[CH.Lf + 5] += 0.2 * go;
+      o.x[THUMB] += 0.42 * go; o.x[THUMB + 1] += (0.16 - 0.3 * s) * go; o.x[THUMB + 3] += 0.3 * go; o.x[THUMB + 4] += (0.1 + 0.3 * s) * go;
+      turn(o.qL, -2.5 * go * RAD, 0, 9 * go * RAD);
     }],
-    // the open hand turns over, fans its fingers and settles
+    // it turns over, fans its fingers and settles
     [1.7, (o, u) => {
       const k = bell(u);
       turn(o.qL, 12 * k * RAD, 0, -52 * k * RAD); o.x[CH.Lp + 1] += 0.032 * bell(u * 0.92); o.x[CH.Lp] += 0.014 * k;
       for (let i = 0; i < 4; i++) { const f = bell((u - 0.08 - i * 0.06) / 0.62); o.x[CH.Lf + i * 4] -= 0.3 * f; o.x[CH.Lf + i * 4 + 1] -= 0.26 * f; o.x[CH.Lf + i * 4 + 3] += (0.09 - 0.06 * i) * f; }
     }],
   ];
+  const right = [
+    // the last fingers lift one after another and seat the grip again; the blade nods
+    [1.3, (o, u) => {
+      for (let i = 0; i < 4; i++) { const k = bell((u - 0.06 - i * 0.09) / 0.5) * (0.5 + 0.25 * i); o.x[CH.Rf + i * 4] -= 0.14 * k; o.x[CH.Rf + i * 4 + 1] -= 0.2 * k; o.x[CH.Rf + i * 4 + 2] -= 0.12 * k; }
+      turn(o.qR, -4.5 * bell(u) * RAD, -3.5 * bell(u) * RAD, 8 * bell(u) * RAD); o.x[CH.Rp + 1] -= 0.006 * bell(u);
+    }],
+    // the wrist rolls the steel over and back while the point draws one small loop: light runs along the blade
+    [2.0, (o, u) => {
+      const l = bell(u), a = 2 * Math.PI * u, m = l * l;
+      o.qR.multiply(_q.setFromAxisAngle(_w.set(0, 0, 1), 44 * l * RAD));
+      turn(o.qR, (-1.5 * l - 4.5 * Math.sin(a) * m) * RAD, (-2.5 * l - 4 * Math.cos(a) * m) * RAD, 0); o.x[CH.Rp + 1] += 0.009 * l; o.x[CH.Rp] += 0.004 * l;
+    }],
+  ];
   const rng = ctx.rng('duel:idle');
-  const idle = { still: 0, next: 0, i: -1, u: 0 };
+  /** [first after s of standing still, s between two of them]; the two hands never answer at once. */
+  const hands = [{ list: left, first: 1.3, every: [1.3, 2.6] }, { list: right, first: 4.2, every: [4.2, 6.5] }];
+  const idle = { still: 0 };
+  const calm = () => { idle.still = 0; for (const h of hands) Object.assign(h, { next: h.first, i: -1, u: 0, last: undefined }); };
+  calm();
   function habit(o, dt) {
     const v = ctx.player.velocity, rest = duel.act.id === 'idle' && !(duel.motion && duel.motion.playing) && Math.hypot(v.x, v.z) < 1.2 && ctx.player.grounded;
     idle.still = rest ? idle.still + dt : 0;
-    if (!rest) { idle.next = 0; if (idle.i < 0) return; }
-    if (idle.i < 0) {
-      if (idle.still < REST) return;
-      if (!idle.next) idle.next = idle.still + rng.float(0, 1.2);
-      if (idle.still < idle.next) return;
-      idle.i = (idle.last === undefined ? 0 : idle.last + rng.int(1, habits.length - 1)) % habits.length; idle.last = idle.i; idle.u = 0;
+    for (const h of hands) {
+      if (!rest) h.next = h.first;
+      if (h.i < 0) {
+        if (!rest || idle.still < h.next || hands.some((x) => x !== h && x.i >= 0 && x.u < 0.8)) continue;
+        h.i = (h.last === undefined ? 0 : h.last + rng.int(1, h.list.length - 1)) % h.list.length; h.last = h.i; h.u = 0;
+      }
+      const [d, f] = h.list[h.i];
+      h.u += dt / d * (rest ? 1 : 3);                       // called away: hurry through it
+      if (h.u >= 1) { h.i = -1; h.next = idle.still + rng.float(...h.every); continue; }
+      f(o, h.u);
     }
-    const [d, f] = habits[idle.i];
-    idle.u += dt / d * (rest ? 1 : 3);                      // called away: hurry through it
-    if (idle.u >= 1) { idle.i = -1; idle.next = idle.still + rng.float(...EVERY); return; }
-    f(o, idle.u);
   }
 
   return {
     pose, w, poses, still,
     get t() { return t; },
-    reset() { t = 0; for (const k in w) { w[k].x = 0; w[k].v = 0; } pose.copy(poses.guard); Object.assign(idle, { still: 0, next: 0, i: -1, u: 0, last: undefined }); },
+    reset() { t = 0; for (const k in w) { w[k].x = 0; w[k].v = 0; } pose.copy(poses.guard); calm(); },
     tick(dt) {
       const P = ctx.player, e = duel.foe && duel.foe.enemy;
       t += dt;
