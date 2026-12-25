@@ -16,7 +16,7 @@ import { createBase } from './base.js';
 import { createHold } from './hold.js';
 import { createLayers } from './layers.js';
 import { createMeet } from './meet.js';
-import { createCameraReaction } from './camera.js';
+import { REST, createCameraReaction } from './camera.js';
 import { createLinks, BEAT } from './links.js';
 import { createBlows } from './blows.js';
 import { createFlourishLight } from './flourish-light.js';
@@ -431,7 +431,7 @@ export function createMotion(ctx, duel) {
   on(DEV.PLAYER_HIT, (p) => {
     if (p.attack === 'beam') return;
     const n = clamp((p.amount || 10) / 26, 0.35, 1.1) * (act.id === 'hurt' ? 0.55 : 1), melee = p.attack === 'combo' || p.attack === 'dash', [x, y] = melee ? JOLT[blows.from] : [0.02, -0.03];
-    layers.jolt(x * n, y * n, 0.055 * n); layers.ring(1.3 * n, 1);
+    layers.jolt(x * n, y * n, 0.055 * n, 0.6 * REST(p.amount || 10)); layers.ring(1.3 * n, 1);
   });
   on(DEV.WALL, (p) => { if (p.id === 'slash1' || p.id === 'slash2' || p.id === 'thrust') layers.ring(0.9, p.id === 'thrust' ? 1 : 0); });
   on(DEV.PARRY, (p) => { layers.ring(p.perfect ? 1.6 : 1.2, 1); st.flash = p.perfect ? 3 : 1.5; });

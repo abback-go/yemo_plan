@@ -1,11 +1,11 @@
 // OWNER: duel/motion. What is coming at the player, read from the stone's announcements (DEV.FOE): from which side the
 // next blow falls, and when each stone of a volley arrives. Clocks run on action time, like everything of his.
 import { DEV } from '../events.js';
+import { AT } from '../combat/stones.js';
 import { V } from './math.js';
 
 /** His timelines (foe/attacks.js): the first cut comes from my left, the second back from my right, the third from above; the dash cuts low. */
 const SIDE = { combo: ['a', 'b', 'c'], dash: ['d'] };
-const AT = 0.74;                                          // m before the eye: where the steel takes a stone
 const OPEN = 0.1;                                         // s a blow can still land after its strike was announced
 
 export function createBlows(ctx, duel) {

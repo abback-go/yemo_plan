@@ -49,11 +49,14 @@ export const KICK = {
   shake: { on: { roll: 0.75, pitch: -0.2 } },                   // the blade is shaken off, hard
 };
 /**
- * A blow taken: the whole picture goes with it (degrees and metres per point of damage), held for as long as the hit-stop
- * lasts. Right / down for a cut from the left, the other way for the next one, straight down under the third.
+ * A blow taken: the whole picture goes with it (degrees and metres per point of damage), stays there for as long as a
+ * hit-stop would (REST, s), then lets go. Time itself does not stop: his next blow would come late, and the guard is learned
+ * on that rhythm; and the legs, which no stop holds, would carry the eye through a blade that stands still in the air.
+ * Right / down for a cut from the left, the other way for the next one, straight down under the third.
  */
-const TAKEN = { deg: 0.128, dip: 0.0029, back: 0.0016, most: 30, stop: [[8, 0.03], [14, 0.045], [24, 0.082], [26, 0.088], [40, 0.095]] };
+const TAKEN = { deg: 0.128, dip: 0.0029, back: 0.0016, most: 30, rest: [[8, 0.03], [14, 0.045], [24, 0.082], [26, 0.088], [40, 0.095]] };
 const WAY = { a: { yaw: -0.62, pitch: -0.42, roll: -0.66 }, b: { yaw: 0.66, pitch: -0.2, roll: 0.72 }, c: { yaw: -0.08, pitch: -0.94, roll: -0.34 }, d: { yaw: -0.6, pitch: 0.3, roll: -0.74 } };
+export const REST = (n) => byAmount(TAKEN.rest, n);
 const byAmount = (t, x) => { let i = 0; while (i < t.length - 2 && x > t[i + 1][0]) i++; const w = clamp((x - t[i][0]) / (t[i + 1][0] - t[i][0]), 0, 1); return t[i][1] + (t[i + 1][1] - t[i][1]) * w; };
 
 export function createCameraReaction(ctx, duel) {
@@ -111,14 +114,13 @@ export function createCameraReaction(ctx, duel) {
   on(DEV.PARRY, (p) => { if (p.perfect) { rumble = 0.6; rumbleT = 0; } });
   on(DEV.TETHER, (p) => { if (p.phase === 'latch') kick(KICK.latch.on); else if (p.phase === 'break') kick(KICK.snap.on); });
   on(DEV.PLAYER_HIT, (p) => {
-    // the head goes with the blow, and the world stands still for a moment with it
+    // the head goes with the blow, and for a moment stays there
     const P = ctx.player, d = p.direction, n = clamp(p.amount || 10, 4, TAKEN.most), melee = p.attack === 'combo' || p.attack === 'dash';
     if (p.attack === 'beam') { kick({ pitch: 0.9, roll: 0.7, z: 0.02 }, clamp(n / 10, 0.4, 1)); return; }
     const side = d.x * Math.cos(P.yaw) - d.z * Math.sin(P.yaw), back = d.x * Math.sin(P.yaw) + d.z * Math.cos(P.yaw);
     const w = melee ? WAY[duel.motion.blows.from] : { yaw: -0.5 * side, pitch: 0.75 * back, roll: -0.8 * side };
     const deg = n * TAKEN.deg;
-    hold({ yaw: w.yaw * deg, pitch: w.pitch * deg, roll: w.roll * deg, x: 0.03 * side * (n / 24), y: -TAKEN.dip * n * (w.pitch < -0.6 ? 1.15 : 0.9), z: TAKEN.back * n * back, fov: 0.05 * n }, 1, 0.05);
-    if (duel.opts.shake > 0) duel.clock.stop(byAmount(TAKEN.stop, n));
+    hold({ yaw: w.yaw * deg, pitch: w.pitch * deg, roll: w.roll * deg, x: 0.03 * side * (n / 24), y: -TAKEN.dip * n * (w.pitch < -0.6 ? 1.15 : 0.9), z: TAKEN.back * n * back, fov: 0.05 * n }, 1, REST(n));
   });
   on(DEV.FOE, (p) => {
     // two tonnes of stone set down a foot (or a fist) nearby

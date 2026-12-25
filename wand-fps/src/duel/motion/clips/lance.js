@@ -36,7 +36,7 @@ export default ({ BLADE, AIM }) => {
     for (let i = 0; i < 4; i++) { o.x[CH.Lf + i * 4] += (0.34 - 0.03 * i) * c + 0.03 * g * n1; o.x[CH.Lf + i * 4 + 1] += 0.5 * c; o.x[CH.Lf + i * 4 + 2] += 0.26 * c; }
     o.x[CH.strain] = 0.55 * ch * on;
   }
-  const BEAR = { p: [-0.176, -0.176, -0.405], d: [50, 26, 36], f: 'guide' };      // left hand under the lance, low at the edge of the picture
+  const BEAR = { p: [-0.176, -0.198, -0.405], d: [50, 22, 36], f: 'guide' };      // left hand under the lance, low at the edge of the picture
   // ---- the shot: small and quick, or the whole arm
   const quick = [
     { t: 0, p: ringAt(0, 0.002, SIGHT - 0.004, 3), d: [0, 3, 0], f: 'grip' },
