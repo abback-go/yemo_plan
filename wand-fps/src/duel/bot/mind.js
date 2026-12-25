@@ -28,6 +28,7 @@ const DASH_TELL = 0.55, DASH_FLY = [[2.5, 0.1], [4, 0.14], [5, 0.21], [6, 0.28],
 const STRING_AT = [0.43, 0.83, 1.35];
 const BEAM_AT = 0.9, BEAM_FOR = 1.5;
 const LAST = 185;                              // health a spear with all its runes lit takes for certain
+const PACE = 66;                               // s: how long the whole of his stone should last
 const RIPOSTE = 66;                            // ... and the thrust after a perfect parry
 const IDLE = [0.3, 0.42];                      // s the hand stays empty before it finds itself something to do
 
@@ -244,7 +245,7 @@ export function createMind(ctx, duel, rng, note) {
       let r = yield* parryAt(th, lead);
       while (th.id === 'combo' && r !== 'perfect' && M.threat === th && th.hit < 2) { th.hit++; r = yield* parryAt(th, lead); }
       if (r === 'perfect' && th.id !== 'shards') yield* riposte();
-      else if (r === 'perfect') { M.threat = null; M.sentBack++; yield* wait(0.3); if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
+      else if (r === 'perfect') { M.threat = null; M.sentBack++; yield* wait(0.3); yield* until(() => !flying(), 0.4); if (rng.chance(0.6) && ready('dash') && !last()) yield* plays.dashThrust.run(); }
     },
     /** Hold the string off blow by blow, the last one with the edge. */
     *guard(th) {
@@ -317,10 +318,14 @@ export function createMind(ctx, duel, rng, note) {
       yield* plays.finish.run(); return;
     }
     legs('face', 2.3);
-    if (rng.chance(0.5)) { yield* until(() => act.id !== 'thrust' || act.t > 0.29, 0.5); yield* strikes(rng.pick([2, 3, 3])); }
+    if (rng.chance(ahead() > 2 ? 0.15 : 0.5)) { yield* until(() => act.id !== 'thrust' || act.t > 0.29, 0.5); yield* strikes(rng.pick([2, 3, 3])); }
     legs('orbit', 5.5);
     yield* wait(0.3);                           // nothing pressed: the hand carries the blade home by itself
   };
+  /** A stone of the volley is still on its way to him: the blade stays up, a thrust now would meet it with the hand. */
+  const flying = () => duel.foe.shards.list.some((s) => s.state === 'fly' && !s.passed);
+  /** The stone is going faster than a fight of a good minute has room for: s. Then he leaves out the cuts nobody asked for. */
+  const ahead = () => { const e = foe(); return e ? (1 - e.health / e.maxHealth) * PACE - duel.fightT : 0; };
   /** Which answers fit an attack: [name, weight]. */
   function choices(th) {
     const d = dist(), D = ready('dash'), F = last();
@@ -339,7 +344,7 @@ export function createMind(ctx, duel, rng, note) {
     ranged: { w: (d) => (d > 5.5 ? 1 : 0), *run() { legs('orbit', 7); yield* until(() => facing() < 4, 0.3); yield* strikes(3); yield* wait(0.2); } },
     melee: {
       w: (d) => (d < 4.2 ? 3 : d < 7 ? 1.4 : 0.4),
-      *run() { legs('close'); if (!(yield* until(() => dist() < 3.2, 1.0))) return; legs('face', 2.3); yield* strikes(rng.pick([2, 3, 3, 3, 5])); legs('away'); yield* wait(0.3); },
+      *run() { legs('close'); if (!(yield* until(() => dist() < 3.2, 1.0))) return; legs('face', 2.3); yield* strikes(rng.pick(ahead() > 2 ? [2, 3] : [2, 3, 3, 3, 5])); legs('away'); yield* wait(0.3); },
     },
     /** Enough of the clinch: one step back into the hall, and from there with light or with the spear. */
     withdraw: {
@@ -358,7 +363,7 @@ export function createMind(ctx, duel, rng, note) {
         M.legs.mode = 'feet'; keys.feet(1, 0); yield;
         keys.tap('d_dash'); yield* wait(rng.float(0.085, 0.12)); keys.tap('d_attack'); yield* wait(0.3);
         legs('face', 2.3); if (last()) return;
-        if (rng.chance(0.65)) yield* strikes(rng.pick([2, 3]));
+        if (rng.chance(ahead() > 2 ? 0.3 : 0.65)) yield* strikes(rng.pick([2, 3]));
         legs('orbit', 5); yield* wait(0.25);
       },
     },
@@ -545,7 +550,10 @@ export function createMind(ctx, duel, rng, note) {
 
   /** It is over: he does not take his eyes off him while he breaks, comes to a stop, and lets the hand do the honours. */
   function after(s) {
-    keys.letGo(['d_attack', 'd_aim', 'forward', 'back', 'left', 'right']);
+    // after the shot that felled him the finger stays on the trigger until he has come apart: a hand let go would start to play with the sword (motion/links.js)
+    const frozen = act.id === 'lance_fire' && duel.state !== 'won';
+    keys.letGo(['d_aim', 'forward', 'back', 'left', 'right', ...(frozen ? [] : ['d_attack'])]);
+    if (frozen) keys.down('d_attack');
     M.precise = 0; M.shot = null; M.ahead = null; M.him = null;
     const e = duel.foe.enemy;
     let g = null;
