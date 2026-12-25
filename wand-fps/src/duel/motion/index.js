@@ -312,8 +312,9 @@ export function createMotion(ctx, duel) {
   /** The rest of a volley is struck out of the first parry: each beat sets off so that its contact falls on the stone (combat: MOVES.parry.volley). */
   function volley() {
     const s = blows.stones[0], c = s && clips.get(`parry_s${s.i + 1}`);
-    if (!c || !c.own || !st.volley || (act.id !== 'parry_hit' && act.id !== 'idle') || st.clip === c || s.eta > c.meet.at || s.eta < 0.01) return;
-    play(c, c.meet.at - s.eta, { from: 0 });
+    if (c && c.own && st.clip === c && st.t < c.meet.at && s.due >= 0) st.t += clamp(c.meet.at - s.due - st.t, -0.003, 0.003);      // the clock runs up out of the slow motion meanwhile
+    if (!c || !c.own || !st.volley || (act.id !== 'parry_hit' && act.id !== 'idle') || st.clip === c || s.due > c.meet.at || s.due < 0.01) return;
+    play(c, c.meet.at - s.due, { from: 0 });
   }
   /**
    * The ring at the eye, 0..1. While the aim key stays down a shot does not close it: combat's own aim01 (which decides when
@@ -345,7 +346,7 @@ export function createMotion(ctx, duel) {
     if (n === 'parry') {
       const s = blows.stones[0];
       st.side = blows.side; st.volley = !!s && s.eta < 0.22;
-      if (st.volley) { st.cut = Math.max(0.012, s.eta); return clips.get('parry_s1'); }
+      if (st.volley) { st.cut = Math.max(0.012, s.due + st.dtA); return clips.get('parry_s1'); }
       if (st.side !== 'a') n = `parry_${st.side}`;
     } else if (n === 'parry_hit') {
       if (st.volley) { const c = st.clip; if (c && c.meet && c.name.startsWith('parry_s')) return c; }

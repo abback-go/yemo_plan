@@ -94,6 +94,28 @@ export default [
     checks.push(ok('놓고 받는 모든 틱에서 엄지 ≤ 10 mm', thumb <= 0.01, `${(thumb * 1000).toFixed(1)} mm, ${n}틱 ${out.slice(0, 3)}`), ok('다른 손가락 하나 ≤ 10 mm', other <= 0.01, `${(other * 1000).toFixed(1)} mm`));
     yield;
   }),
+  play('duel_volley_three_ways', '한 번 눌러 되받는 돌 셋은 서로 다른 세 동작이고, 칼은 닿는 순간 이미 달리고 있다. 돌이 틱의 어디에 오든', 4000, function* (ctx, k, checks) {
+    const D = ctx.duel, hits = k.on(DEV.PARRY), all = [], lean = (l) => (Math.atan2(l[3] - l[1], l[0] - l[2]) * DEG + 360) % 360, turn = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+    for (const far of [10, 9.94, 9.88, 9.82]) {
+      D.start({ ready: FAR, foe: true, playerAt: { position: V(0, 0.6, -52), yaw: 0 }, foeAt: { position: V(0, 0.6, -52 - far), yaw: Math.PI } }); yield* wait(60);
+      D.foe.force('shards');
+      const out = []; let pressed = false, seen = hits.length, line = [0, 0, 0, 0], was = 0, run = 0, drawn = ctx.time.frame;
+      for (let i = 0; i < 700 && out.length < 3; i++) {
+        yield;
+        if (!pressed && D.foe.shards.list.some((s) => s.state === 'fly' && s.position.distanceTo(ctx.player.eye) < 0.74 + D.foe.ATTACKS.shards.speed * 0.06)) { pressed = true; k.tap('d_parry'); }
+        if (ctx.time.frame === drawn) continue;
+        const A = D.arms.anchorsView, a = line; drawn = ctx.time.frame; line = [...px(ctx, A.tip), ...px(ctx, A.guard)]; was = run; run = Math.hypot(line[0] - a[0], line[1] - a[1]);      // picture by picture: the one that shows the contact, and the one before it
+        if (hits.length === seen) continue;
+        seen = hits.length; const b = line;
+        out.push({ name: D.motion.playing ? D.motion.playing.name : 'none', run: out.length ? run : Math.max(was, run), at: hits[seen - 1].tick < ctx.time.tick ? (lean(a) + lean(b)) / 2 : lean(b) });      // between two pictures: the mean of both
+      }
+      all.push(out); yield* wait(20);
+    }
+    const told = all.map((o) => o.map((h) => `${h.name} ${h.run.toFixed(0)}px ${h.at.toFixed(0)}°`).join(', ')).join(' / '), full = all.every((o) => o.length === 3);
+    checks.push(ok('한 번 눌러 셋을 받았다', full, told), ok('세 동작이 서로 다르다', all.every((o) => new Set(o.map((h) => h.name)).size === 3), told),
+      ok('닿는 프레임에 칼끝은 100px 넘게 달린다(세상이 멎는 첫 돌은 멎기 전 프레임까지)', full && all.every((o) => o.every((h) => h.run >= 100)), told),
+      ok('화면에 놓인 검날의 기울기가 서로 25° 넘게 다르다', full && all.every(([a, b, c]) => turn(a.at, b.at) >= 25 && turn(b.at, c.at) >= 25 && turn(a.at, c.at) >= 25), told));
+  }),
   play('duel_sight_kept', '조준 키를 누르고 있는 동안은 쏘아도 고리가 눈앞에 남고, 놓아야 검을 내린다', 900, function* (ctx, k, checks) {
     const D = ctx.duel, M = D.motion; let low = 1, back = [], shots = 0;
     const off = ctx.events.on(DEV.RELEASE, (p) => { if (p.id === 'lance_fire') shots++; });

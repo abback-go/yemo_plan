@@ -9,7 +9,7 @@
 // parry_hit_*  perfect: it gives 4 degrees while the world stands still, then throws the stone back the way it came,
 //              fastest in the first picture after the freeze. parry_set_*  a plain parry: it gives more and pushes less.
 // Hit clips: t 0 contact, GIVE the bottom of the give (index.js times it to the end of the hit-stop), then the throw.
-import { lerp } from '../math.js';
+import { lerp, RAD } from '../math.js';
 
 export const GIVE = 0.022;
 
@@ -85,21 +85,29 @@ const hold = (id, W) => {
 /** `hold` = the blade is drawn back, `at` = steel on the stone, at full speed (index.js puts it on the tick it comes). */
 const beat = (name, R, L, more) => ({ name, dur: 0.36, out: [0.17, 0.42], in: { t: 0.045, snap: 0.5, carry: 0.5 }, meet: { hold: 0.03, at: 0.06 }, R, L, ...more });
 const off = (t, x, f, d = [0, 38, 54]) => ({ t, p: [x, -0.2, -0.396], d, f });
+/**
+ * A stone comes at the face and is taken STONE before the eye by the forte (combat/stones.js, which brings the last inches
+ * by itself: reach.js). So each beat is written from that place outward: the blade turns about it, the fist goes round it.
+ * at = which stone, [yaw, pitch, roll] = attitude of the sword, out = metres the forte still is from the place.
+ */
+const STONE = [[0.004, 0.033, -0.746], [0.068, -0.003, -0.75], [0.056, 0.019, -0.754]], FORTE = 0.375;
+const along = ([yaw, pitch]) => [Math.sin(yaw * RAD) * Math.cos(pitch * RAD), Math.sin(pitch * RAD), -Math.cos(yaw * RAD) * Math.cos(pitch * RAD)];
+const taken = (i, d, out = [0, 0, 0]) => { const s = along(d); return { p: STONE[i].map((v, k) => v + out[k] - s[k] * FORTE), d }; };
 const VOLLEY = [
   // taken high left, driven up over the right shoulder
   beat('parry_s1', [
-    key(0, [[0.15, -0.166, -0.41], [-22, 12, 40]]), key(0.03, [[0.118, -0.18, -0.408], [-53, -4, 20]], { k: 0.35 }), key(0.06, [[0.118, -0.16, -0.462], [-24, 8, 15]]),
-    key(0.084, [[0.15, -0.118, -0.468], [10, 28, 26]]), key(0.12, [[0.186, -0.108, -0.448], [28, 38, 34]]), key(0.19, [[0.196, -0.124, -0.42], [27, 33, 44]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+    key(0, [[0.15, -0.166, -0.41], [-22, 12, 40]]), { t: 0.03, ...taken(0, [-58, 2, 22], [-0.06, -0.08, 0.03]), f: 'grip', k: 0.6 }, { t: 0.06, ...taken(0, [-37, 31, 24]), f: 'grip', k: 1.7 },
+    { t: 0.084, ...taken(0, [-16, 36, 28], [0.04, 0.03, 0]), f: 'grip' }, key(0.12, [[0.178, -0.112, -0.448], [26, 38, 34]]), key(0.19, [[0.2, -0.13, -0.42], [14, 30, 56]], { f: 'whip' }), { t: 0.36, ...HOME_R },
   ], [off(0, -0.2, 'ready'), off(0.045, -0.24, 'flat'), off(0.11, -0.29, 'release', [-12, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])]),
-  // back across from right to left, the back of the hand to the eye
+  // back again from right to left: the blade turns about the stone while the fist goes the other way under it
   beat('parry_s2', [
-    key(0, [[0.19, -0.13, -0.41], [30, 32, 100]]), key(0.028, [[0.176, -0.136, -0.402], [31, 25, 146]], { k: 0.7, f: 'whip' }), key(0.058, [[0.094, -0.15, -0.446], [8, 14, 176]]),
-    key(0.082, [[0.05, -0.144, -0.456], [-22, 10, 188]]), key(0.12, [[0.03, -0.142, -0.436], [-43, 8, 190]]), key(0.19, [[0.05, -0.15, -0.418], [-40, 6, 150]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+    { t: 0, p: [0.17, -0.166, -0.43], d: [18, 32, 76], f: 'whip' }, { t: 0.032, ...taken(1, [31, 25, 100], [0.12, 0.02, 0.02]), f: 'whip', k: 0.2 }, { t: 0.058, ...taken(1, [-1, 32, 112]), f: 'grip', k: 2.2 },
+    { t: 0.086, ...taken(1, [-36, 21, 104], [0, 0.01, 0]), f: 'grip' }, { t: 0.12, p: [0.25, -0.12, -0.45], d: [-46, 6, 70], f: 'grip' }, { t: 0.17, p: [0.24, -0.13, -0.43], d: [-42, 2, 54], f: 'whip' }, { t: 0.36, ...HOME_R },
   ], [off(0, -0.25, 'release', [-6, 34, 62]), off(0.05, -0.234, 'clench', [4, 40, 50]), off(0.12, -0.262, 'balance', [-6, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, meet: { hold: 0.028, at: 0.058 }, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
-  // out of the low left, straight up: the last one is lifted off
+  // and up: from low on the left the blade comes under the last one, level when it meets it, and lifts it over
   beat('parry_s3', [
-    key(0, [[0.07, -0.152, -0.418], [-42, -8, 110]]), key(0.03, [[0.086, -0.166, -0.404], [-40, -27, 34]], { k: 0.4, f: 'whip' }), key(0.06, [[0.1, -0.112, -0.462], [-31, -10, 14]]),
-    key(0.084, [[0.122, -0.07, -0.47], [-20, 22, 22]]), key(0.12, [[0.152, -0.05, -0.456], [-4, 45, 34]]), key(0.2, [[0.18, -0.09, -0.426], [16, 42, 46]], { f: 'whip' }), { t: 0.36, ...HOME_R },
+    { t: 0, p: [0.26, -0.13, -0.44], d: [-46, 0, 50], f: 'whip' }, { t: 0.032, ...taken(2, [-47, -20, 28], [0, -0.1, 0.02]), f: 'whip', k: 0.2 }, { t: 0.06, ...taken(2, [-45, 2, 18]), f: 'grip', k: 2 },
+    { t: 0.084, ...taken(2, [-34, 33, 20], [0, 0.03, 0]), f: 'grip' }, key(0.124, [[0.206, -0.058, -0.46], [-4, 45, 34]]), key(0.2, [[0.18, -0.09, -0.426], [16, 42, 46]], { f: 'whip' }), { t: 0.36, ...HOME_R },
   ], [off(0, -0.25, 'balance', [-4, 32, 66]), off(0.05, -0.236, 'clench', [6, 36, 48]), off(0.12, -0.3, 'release', [-18, 26, 70]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
 ];
 
