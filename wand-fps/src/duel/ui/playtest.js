@@ -313,7 +313,120 @@ function* restartFlow(ctx) {
   ctx.flags.menus = false;
 }
 
+/** What the HUD must keep clear of (critic round 1), measured on the page and on the sword that is drawn. */
+function* clearView(ctx) {
+  const d = ctx.duel, U = d.ui, P = ctx.player, F = d.foe, cam = ctx.render.camera, _p = new THREE.Vector3();
+  const ms = (t) => `${((t * 1000) / HZ).toFixed(0)} ms`;
+  const seen = (n) => (n && n.getClientRects().length && +getComputedStyle(n).opacity > 0.02 ? +getComputedStyle(n).opacity : 0);
+  const hint = document.querySelector('.wd-hint'), card = document.querySelector('.wd-card');
+  const says = () => (seen(hint) ? hint.lastChild.textContent : '');
+  const post = (dist, foe = 'idle') => d.start({ ready: 0, foe, playerAt: { position: V(0, 0.6, -60), yaw: 0 }, foeAt: { position: V(0, 0.6, -60 - dist), yaw: Math.PI } });
+  /** Hands and sword as they are drawn: capsules in screen px. */
+  function limbs() {
+    const H = window.innerHeight, W = window.innerWidth, A = d.arms.anchors, f = H / 2 / Math.tan((cam.fov * Math.PI) / 360);
+    const at = (v, r) => { _p.copy(v).applyMatrix4(cam.matrixWorldInverse); const z = Math.max(0.05, -_p.z); return { x: W / 2 + (_p.x / z) * f, y: H / 2 - (_p.y / z) * f, r: (r / z) * f }; };
+    const s = d.motion.pose.scope01 > 0.05 ? [[{ x: W / 2, y: H / 2, r: 0.155 * H }]] : [];        // the ring of the sight
+    return [[at(A.base, 0.02), at(A.tip, 0.006)], [at(A.guard, 0.075)], [at(A.palmR, 0.085)], [at(A.palmL, 0.085)], ...s];
+  }
+  /** Gap in px between a box on the page and the nearest limb (negative: they overlap). */
+  function gap(n, L) {
+    const b = n.getBoundingClientRect(); let g = Infinity;
+    for (const [p, q = p] of L) for (let i = 0; i <= 40; i++) {
+      const u = i / 40, x = p.x + (q.x - p.x) * u, y = p.y + (q.y - p.y) * u, r = p.r + (q.r - p.r) * u;
+      g = Math.min(g, Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) - r);
+    }
+    return g;
+  }
+  const worst = {};
+  const watch = (n, who) => { if (!seen(n)) return; const g = gap(n, limbs()); if (!worst[who] || g < worst[who].g) worst[who] = { g, n: ((worst[who] || {}).n || 0) + 1, act: d.act.id }; else worst[who].n++; };
+
+  // ---------------------------------------------------------------- the title: no blade crosses it
+  d.stop(); d.start({ ready: 1.4 });
+  yield* wait(4);
+  const T = {}; let cardTicks = 0;
+  for (let t = 0; t < 300; t++) {
+    if (t === 56) R.s.tap('d_flourish');
+    R.hold.forward = t > 130; yield;
+    if (t % 2 === 0 && seen(card)) { cardTicks += 2; for (const n of card.querySelectorAll('div')) watch(n, 'card'); }
+  }
+  R.hold.forward = false;
+  check('제목이 떠 있는 동안 검과 손이 글자에 닿지 않는다(가만히, 묘기, 달리기)', worst.card && worst.card.g > 0 && cardTicks / HZ > 1.4, `가장 가까울 때 ${worst.card && worst.card.g.toFixed(0)} px (${worst.card && worst.card.act}), ${(cardTicks / HZ).toFixed(2)}초`);
+  for (const [key, id] of [['d_attack', 'slash1'], ['d_aim', 'lance_aim']]) {
+    d.stop(); d.start({ ready: 1.4 }); yield* wait(84);
+    const up = seen(card); R.hold[key] = true; yield* until(() => d.act.id === id, 6);
+    const t = yield* until(() => !seen(card), 60); R.hold[key] = false;
+    T[id] = up > 0.9 && t >= 0 ? t : 999;
+  }
+  check('공격이나 조준을 시작하면 제목은 0.1초 안에 비킨다', Object.values(T).every((t) => t <= 12), JSON.stringify(T));
+
+  // ---------------------------------------------------------------- the line of help
+  const ready = function* (dist, foe) { U.hints.forget(); post(dist, foe); return yield* until(() => seen(hint) > 0.98 && /검무/.test(says()), 240); };
+  const go = {};
+  for (const [name, act] of [['베기', () => R.s.tap('d_attack')], ['순보', () => R.s.tap('d_dash')], ['쳐내기', () => R.s.tap('d_parry')], ['묘기', () => R.s.tap('d_flourish')], ['속박', () => R.s.tap('d_tether')], ['예', () => d.combat.force('salute')]]) {
+    const up = yield* ready(12); act(); yield* until(() => d.act.id !== 'idle', 6);
+    const t = yield* until(() => !/검무/.test(says()), 60);
+    go[name] = up >= 0 && t >= 0 ? t : 999; yield* wait(80);
+  }
+  check('무엇을 하든 떠 있던 안내는 0.1초 안에 사라진다', Object.values(go).every((t) => t <= 12), JSON.stringify(go));
+  yield* ready(12); R.hold.d_aim = true; yield* until(() => d.act.id === 'lance_aim', 6);
+  let old = -1, fresh = -1;
+  for (let t = 1; t <= 40; t++) { yield; if (old < 0 && !/검무/.test(says())) old = t; if (fresh < 0 && /충전/.test(says()) && seen(hint) > 0.9) fresh = t; watch(hint, 'hint'); }
+  check('겨누면 0.1초 안에 검무 안내가 지워지고 0.15초 안에 충전 안내가 뜬다', old > 0 && old <= 12 && fresh > 0 && fresh <= 18, `${ms(old)}, ${ms(fresh)}`);
+  R.hold.d_attack = true; for (let t = 0; t < 130; t++) { yield; watch(hint, 'hint'); }
+  const full = says(); R.hold.d_attack = false; yield* until(() => d.act.id === 'lance_fire', 10);
+  const off = yield* until(() => !seen(hint), 60); R.hold.d_aim = false;
+  check('충전하는 동안 "떼면 발사"가 남아 있다가 쏘면 0.1초 안에 사라진다', /떼면 발사/.test(full) && off >= 0 && off <= 12, `"${full}", ${ms(off)}`);
+  // every stance in which a quiet line may stand, and the warnings, which stand in any
+  const moves = { 서서: {}, 달리며: { forward: true }, 옆으로: { left: true }, 뒤로: { back: true } };
+  for (const m in moves) { yield* ready(m === '달리며' ? 40 : 14); Object.assign(R.hold, moves[m]); for (let t = 0; t < 110; t++) { if (t === 30 && m === '달리며') R.s.tap('jump'); if (t === 86 && m === '달리며') R.s.tap('crouch'); yield; watch(hint, 'hint'); } for (const k in moves[m]) R.hold[k] = false; }
+  U.hints.forget(); post(6); ctx.events.emit(DEV.FOE, { phase: 'tell', attack: 'combo', duration: 1, position: F.enemy.position.clone(), level: 1 });
+  for (let t = 0; t < 150; t++) { yield; watch(hint, 'hint'); }
+  check('안내 글자는 손, 검, 고리 조준경과 한 번도 겹치지 않는다', worst.hint && worst.hint.g > 0 && worst.hint.n > 400, `가장 가까울 때 ${worst.hint && worst.hint.g.toFixed(0)} px (${worst.hint && worst.hint.act}), 표본 ${worst.hint && worst.hint.n}`);
+
+  // ---------------------------------------------------------------- the marks leave the point of the sword free
+  const pic = document.querySelector('.wd-mid'), scale = () => Math.min(window.innerWidth / 1280, window.innerHeight / 720), dot = pic.querySelector('g');
+  /** Nearest any drawn line comes to the middle, in design px. */
+  function nearest() {
+    let m = Infinity;
+    for (const n of pic.querySelectorAll('path')) {
+      if (!n.getClientRects().length) continue;
+      let o = 1; for (let g = n; g && g !== pic; g = g.parentNode) o *= g.getAttribute('opacity') === null ? 1 : +g.getAttribute('opacity');
+      if (o < 0.02) continue;
+      const M = n.getScreenCTM(), len = n.getTotalLength(), w = ((+n.getAttribute('stroke-width') || 0) / 2) * Math.hypot(M.a, M.b);
+      for (let i = 0; i <= 60; i++) { const q = n.getPointAtLength((len * i) / 60).matrixTransform(M); m = Math.min(m, Math.hypot(q.x - window.innerWidth / 2, q.y - window.innerHeight / 2) - w); }
+    }
+    return m / scale();
+  }
+  const near = {}, hid = [];
+  U.hints.forget(); post(2.2); yield* wait(20);
+  const evs = []; const off2 = ctx.events.on(DEV.HIT, (p) => evs.push(p.id));
+  for (let k = 0; k < 3; k++) {
+    R.s.tap('d_attack'); yield* until(() => evs.length > k, 60);
+    for (let t = 0; t < 20; t++) { yield; if (U.state().cuts.length) near[evs[k]] = Math.min(near[evs[k]] || 99, nearest()); if (evs[k] === 'thrust' && t >= 2) hid.push(dot.style.display === 'none'); }
+  }
+  yield* wait(60); post(9); R.hold.d_aim = true; yield* wait(40); R.hold.d_attack = true; yield* wait(130); R.hold.d_attack = false;
+  yield* until(() => evs.length > 3, 60); for (let t = 0; t < 30; t++) { yield; if (U.state().cuts.length) near.lance_fire = Math.min(near.lance_fire || 99, nearest()); } R.hold.d_aim = false;
+  check('적중 표시는 가운데 24 px 안에 아무것도 그리지 않는다', ['slash1', 'slash2', 'thrust', 'lance_fire'].every((k) => near[k] >= 24 && near[k] < 99), Object.entries(near).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
+  check('찌르기가 꽂혀 있는 동안에는 가운데 점도 비켜 준다', hid.length > 0 && hid.slice(0, 15).every(Boolean), `${hid.filter(Boolean).length}/${hid.length}틱`);
+
+  // ---------------------------------------------------------------- the last blow
+  yield* wait(80); post(2.2); yield* wait(20);
+  d.combat.incoming({ attack: 'combo', source: 'melee', damage: 30, position: P.position.clone().setY(1.7), direction: V(0, 0, 1), attacker: F.enemy });
+  yield* wait(20);
+  const w0 = U.state().wounds.length, r0 = ctx.render.fx.damage;
+  F.enemy.health = 5; const n0 = evs.length; R.s.tap('d_attack'); yield* until(() => evs.length > n0, 60);
+  const clean = yield* until(() => U.state().wounds.length === 0 && ctx.render.fx.damage < 0.01, 120);
+  check('처치하면 붉은 호와 붉은 가장자리가 0.1초 안에 지워진다', w0 === 1 && r0 > 0.2 && clean >= 0 && clean <= 12, `호 ${w0}, 가장자리 ${r0.toFixed(2)} → ${ms(clean)}`);
+  off2();
+
+  // ---------------------------------------------------------------- the standing instrument
+  d.restart(); yield* wait(60); R.s.tap('d_dash'); yield* wait(20);
+  const px = [...document.querySelectorAll('.wd-pip-t')].map((n) => ({ s: (parseFloat(getComputedStyle(n).fontSize) * scale() * 720) / window.innerHeight, o: seen(n), key: (parseFloat(getComputedStyle(n.querySelector('.wh-key')).fontSize) * scale() * 720) / window.innerHeight }));
+  check('기술 이름은 720p에서 16 px 이상이고, 재사용을 기다리는 동안에도 흐려지지 않는다', d.combat.cooldowns.dash.k < 1 && px.length === 2 && px.every((p) => p.s >= 16 && p.key >= 12 && p.o > 0.98), px.map((p) => `${p.s.toFixed(1)}/${p.key.toFixed(1)} px ${p.o}`).join(', '));
+}
+
 export default [
+  { name: 'duel_ui_clear', desc: 'HUD가 비켜야 할 것을 비킨다: 제목과 안내는 손과 검을, 표시는 칼끝을, 붉은 호는 승리를', maxTicks: 9000, setup: init, ...play(clearView) },
   { name: 'duel_ui_states', desc: '결투 HUD의 모든 상태: 제목 카드, 가운데 점, 적중·쳐내기 표시, 피격 방향, 막대와 잔상, 재사용 표시, 화면 밖 경고, 안내, 기록', maxTicks: 6000, setup: init, ...play(states) },
   { name: 'duel_options_apply', desc: '설정이 바로 듣고 저장되며, 저장소가 거절해도 멈추지 않는다', maxTicks: 1500, setup: init, ...play(optionsApply) },
   { name: 'duel_restart_flow', desc: '승리·쓰러짐·일시정지에서 다시 시작, 타이틀로 갔다가 다시: 모두 처음 상태, 1초 안에 재개, 새는 것 없음', maxTicks: 6000, renderEvery: 200, setup: init, ...play(restartFlow) },

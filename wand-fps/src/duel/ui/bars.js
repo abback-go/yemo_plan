@@ -1,17 +1,19 @@
 // OWNER: duel/ui. The two standing instruments.
 //   foe     top centre: his name, a hair-thin line of health with the lag of the last blows, and ten
 //           stone tiles of poise under it that break away one by one. In the opening the name first
-//           stands large in the upper third, then settles above the line that draws itself from the middle.
+//           stands large in the upper left, the side the sword never rests on, beside a rule of gold
+//           that runs down; then it goes out and the instrument draws itself from the middle.
 //   player  bottom left: health, and one lozenge each for the dash and the binding that fills
 //           from below while it recovers.
 import { el, svg, svgIcon, css, txt, attr, fade, keycap, r2 } from '../../hud/dom.js';
-import { clamp, smooth, lerp, easeOutCubic, easeOutBack } from '../../hud/theme.js';
+import { clamp, smooth, easeOutCubic, easeOutBack } from '../../hud/theme.js';
 import { FLAME_ICON } from '../../hud/icons.js';
 import { TEXT } from './text.js';
 
-const TILES = 10;
-/** Seconds of the opening: the card stands, the name travels, everything is in place. */
-export const CARD = { in: 0.4, hold: 1.55, settle: 2.15, end: 2.5 };
+const TILES = 10, CARD_H = 150;        // CARD_H: length of the card's rule (style.js)
+/** Seconds of the opening: the card stands until `hold`; `settle` later the instrument is in place. It
+ *  goes out in `out`, or in `quick` when the player strikes or takes aim: no blade ever crosses it. */
+export const CARD = { hold: 1.55, settle: 0.6, out: 0.35, quick: 0.09, skip: 0.1 };        // skip: sent away before this it never comes up
 
 /** Falls behind a dropping value: waits, then follows. */
 function lag(wait, rate) {
@@ -31,14 +33,11 @@ function lag(wait, rate) {
 export function createFoeBar(U, A) {
   const { ctx, duel } = U;
   const box = el('div', 'wd-foe', A.tc);
-  const veil = el('div', 'wd-veil', box);
-  const card = el('div', 'wd-card', box);
-  const kick = el('div', 'wd-card-k', card);
-  el('span', 'wh-rule', kick); el('span', '', kick, TEXT.place); el('span', 'wh-rule r', kick);
-  const orn = el('div', 'wd-card-o', card);
-  el('span', 'wh-rule', orn); el('i', '', orn); el('span', 'wh-rule r', orn);
-  const line = el('div', 'wd-card-s', card, TEXT.card);
-  const name = el('div', 'wd-foe-n', box, TEXT.foe);
+  el('div', 'wd-veil', box);
+  const card = el('div', 'wd-card', A.cc);
+  const rule = el('i', 'wd-card-r', card), stud = el('i', 'wd-card-d', card);
+  const words = [el('div', 'wd-card-k', card, TEXT.place), el('div', 'wd-card-n', card, TEXT.foe), el('div', 'wd-card-s', card, TEXT.card)];
+  el('div', 'wd-foe-n', box, TEXT.foe);
   const gauge = el('div', 'wd-gauge', box);
   const bar = el('div', 'wd-fb', gauge);
   const ghost = el('div', 'wd-fb-g', bar), fill = el('div', 'wd-fb-f', bar), edge = el('div', 'wd-fb-e', bar);
@@ -49,49 +48,53 @@ export function createFoeBar(U, A) {
     tiles.push({ f: el('i', '', t), chip: el('b', '', t), v: 1, t0: -9 });
   }
   const L = lag(0.42, 6.5);
-  const st = { t0: -9, card: false, hp: 1, hitT: -9, stagger: null, deadT: -1, poise: 1 };
+  // leave: when the card began to go out (-1: it stands), over `out` seconds
+  const st = { t0: -9, card: false, leave: -1, out: CARD.out, hp: 1, hitT: -9, stagger: null, deadT: -1, poise: 1 };
+  const cardUp = () => st.card && (st.leave < 0 || U.now - st.leave < CARD.settle);
 
   return {
     /** card: play the title card (first fight), otherwise the gauge is simply there. */
     reset(withCard) {
-      Object.assign(st, { t0: U.now, card: withCard, hp: 1, hitT: -9, stagger: null, deadT: -1, poise: 1 });
+      Object.assign(st, { t0: U.now, card: withCard, leave: -1, out: CARD.out, hp: 1, hitT: -9, stagger: null, deadT: -1, poise: 1 });
       L.set(1);
       for (const t of tiles) { t.v = 1; t.t0 = -9; }
     },
-    get cardUp() { return st.card && U.now - st.t0 < CARD.settle; },
+    get cardUp() { return cardUp(); },
     hit() { st.hitT = U.now; this.clear(); },
-    /** The fight does not wait for the card: it gives way as soon as the two are close. */
-    clear() {
-      const age = U.now - st.t0;
-      if (!st.card || age >= CARD.hold) return;
-      if (age < CARD.in) { st.card = false; st.t0 = U.now; } else st.t0 = U.now - CARD.hold;
+    /** The fight does not wait for the card: it gives way as soon as the two are close or a blade is drawn back. */
+    clear(out = CARD.out) {
+      if (!st.card) return;
+      if (st.leave >= 0) {                         // on its way out already: at most faster, from where it is
+        if (out < st.out) { st.leave = U.now - out * clamp((U.now - st.leave) / st.out, 0, 1); st.out = out; }
+        return;
+      }
+      if (U.now - st.t0 < CARD.skip) { st.card = false; st.t0 = U.now; } else { st.leave = U.now; st.out = out; }
       U.cardGone();
     },
     stagger(seconds) { st.stagger = { t0: U.now, dur: Math.max(0.3, seconds) }; for (const t of tiles) t.t0 = U.now; },
     draw(dt) {
       const e = duel.foe.enemy;
-      if (!e && st.deadT < 0 && !duel.withFoe) { fade(box, 0); return; }
-      if (st.card && U.near(9)) this.clear();
+      if (!e && st.deadT < 0 && !duel.withFoe) { fade(box, 0); fade(card, 0); return; }
       const age = U.now - st.t0;
+      if (st.card && st.leave < 0 && (age >= CARD.hold || U.near(9))) this.clear();
       // ---- values
       if (e) st.hp = clamp(e.health / (e.maxHealth || duel.foe.FOE.health), 0, 1);
       if ((duel.state === 'won' || (e && (!e.alive || e.dying))) && st.deadT < 0) { st.deadT = U.now; st.hp = 0; }
       const dead = st.deadT >= 0, gone = dead ? smooth(1.0, 1.7, U.now - st.deadT) : 0;
-      fade(box, (st.card ? 1 : smooth(0, 0.25, age)) * (1 - gone));
-      if (gone >= 1) return;
+      // ---- the card. The words come out of the rule one after the other
+      const gone01 = !st.card ? 1 : st.leave < 0 ? 0 : smooth(0, st.out, U.now - st.leave);
+      fade(card, st.card ? smooth(0, 0.2, age) * (1 - gone01) : 0);
+      if (st.card && gone01 < 1) {
+        const r = easeOutCubic((age - 0.05) / 0.55);
+        css(rule, 'transform', `scaleY(${r2(r)})`); css(stud, 'transform', `translateY(${r2(CARD_H * r)}px) rotate(45deg)`);
+        words.forEach((w, i) => { const u = easeOutCubic((age - [0.22, 0.1, 0.34][i]) / 0.45); css(w, 'opacity', String(r2(u))); css(w, 'transform', `translateX(${r2(-16 * (1 - u))}px)`); });
+      }
 
-      // ---- the card, and the name on its way to its place
-      const c = st.card, up = c ? smooth(CARD.hold, CARD.settle, age) : 1, on = c ? smooth(0.05, CARD.in + 0.1, age) : 1;
-      fade(card, c ? smooth(0.2, 0.75, age) * (1 - smooth(CARD.hold - 0.1, CARD.hold + 0.25, age)) : 0);
-      css(orn, 'transform', `scaleX(${r2(c ? easeOutCubic((age - 0.15) / 0.8) : 1)})`);
-      fade(name, on);
-      // large blurred letters are costly to draw: on the way they are one picture that only moves
-      css(name, 'willChange', c && age < CARD.end ? 'transform, opacity' : 'auto');
-      css(name, 'transform', `translateY(${r2(lerp(126, 0, up))}px) scale(${(lerp(1 + 0.05 * (1 - easeOutCubic(age / 1.1)), 0.31, up)).toFixed(4)})`);
-      const draw = c ? easeOutCubic((age - CARD.settle + 0.1) / 0.5) : easeOutCubic(age / 0.3);
-      fade(veil, Math.max(c ? smooth(0, 0.4, age) : 0, draw));
-      fade(gauge, draw);
+      // ---- the instrument draws itself from the middle as soon as the card is out of the way
+      const draw = st.card ? (st.leave < 0 ? 0 : easeOutCubic((U.now - st.leave - 0.6 * st.out) / 0.45)) : easeOutCubic(age / 0.3);
+      fade(box, draw * (1 - gone));
       css(gauge, 'transform', `scaleX(${r2(Math.max(0.02, draw))})`);
+      if (gone >= 1 || draw <= 0) return;
 
       // ---- health
       const g = L.step(st.hp, U.now, dt), flash = 1 - smooth(0, 0.16, U.now - st.hitT);
@@ -119,7 +122,7 @@ export function createFoeBar(U, A) {
       });
       row.classList.toggle('open', open);
     },
-    state: () => ({ card: st.card && U.now - st.t0 < CARD.settle, hp: st.hp, ghost: L.v, poise: st.poise, open: !!st.stagger, shown: st.deadT < 0 }),
+    state: () => ({ card: cardUp(), hp: st.hp, ghost: L.v, poise: st.poise, open: !!st.stagger, shown: st.deadT < 0 }),
   };
 }
 
@@ -155,7 +158,7 @@ function createPip(U, parent, { id, label, key, left, right }) {
       attr(halo, 'opacity', r2(pop < 1 ? 0.9 * (1 - pop) : 0));
       attr(halo, 'transform', `translate(10 10) scale(${r2(1 + 0.42 * easeOutCubic(pop))}) translate(-10 -10)`);
       css(pic, 'transform', `translateX(${r2(no < 1 ? 3 * Math.sin(no * 19) * (1 - no) : 0)}px) scale(${r2(pop < 1 ? 1 + 0.2 * (1 - easeOutBack(pop)) : 1)})`);
-      css(text, 'opacity', String(r2(ready ? 0.86 : 0.42)));
+      css(text, 'color', ready ? '#f6f0e0' : '#c6bca6');             // never by opacity: the word has to be read while it recovers
     },
     state: () => ({ k: st.k, denied: U.now - st.denyT < 0.28 }),
   };

@@ -19,7 +19,7 @@ import { el, css, fade, keycap } from '../../hud/dom.js';
 import { DEV } from '../events.js';
 import { CSS } from './style.js';
 import { createMarks } from './marks.js';
-import { createFoeBar, createPlayerBar } from './bars.js';
+import { createFoeBar, createPlayerBar, CARD } from './bars.js';
 import { createHints } from './hints.js';
 import { createOptions } from './options.js';
 import { createMenus } from './menus.js';
@@ -29,6 +29,7 @@ const COMBO_GAP = 2;                // s without a hit after which a string of h
 const FALL = 0.3;                   // s from the last blow taken to the retry screen
 const AGAIN = 0.8;                  // s until the foe acts in every fight after the first
 const NOTHING = Object.freeze({});  // key map while the record or the fall is on the screen
+const STRIKES = new Set(['slash1', 'slash2', 'thrust', 'lance_aim', 'lance_fire', 'tether']);     // the title card makes way at once
 const LEGS = new Set(['forward', 'back', 'left', 'right']);
 
 export function createUi(ctx, duel) {
@@ -56,6 +57,7 @@ export function createUi(ctx, duel) {
     run.lastHit = U.now; run.best = Math.max(run.best, run.combo);
     marks.hit(p); if (!p.blocked) foe.hit();
   });
+  on(DEV.ACTION, (p) => { if (STRIKES.has(p.id)) foe.clear(CARD.quick); });
   on(DEV.PARRY, (p) => { if (p.chain) return; if (p.perfect) run.perfect++; marks.parry(p); });
   on(ctx.EV.PLAYER_DAMAGED, (p) => { run.taken += p.amount || 0; run.combo = 0; run.lastHit = -9; marks.wound(p); me.hurt(); });
   on(DEV.FOE, (p) => { marks.tell(p); if (p.phase === 'stagger') foe.stagger(p.duration || 1.4); });
@@ -96,7 +98,7 @@ export function createUi(ctx, duel) {
       U.options = createOptions(ctx, duel);
       U.options.apply();
       S.onMenu = (name) => { hold(name === 'death' || name === 'results'); if (name === null && duel.active) walkOn(); if (menus) menus.opened(name); };
-      free = el('div', 'wd-hint', A.bc);
+      free = el('div', 'wd-hint', A.cc);
       keycap('클릭', el('span', 'wd-hint-k', free)); el('span', '', free, TEXT.unlocked); fade(free, 0);
       css(U.root, 'display', 'none');
       listen();
