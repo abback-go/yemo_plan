@@ -36,17 +36,17 @@ const CAP = 1.34;
 export function fingerSection(i, s, o = sec) {
   const F = F_MM[i], { J1, J2, T, L } = F, rt = F.r * 0.84, tc = rt * CAP;
   const u = clamp(s / (T - tc), 0, 1);
-  let r = F.r * (1 - 0.125 * u);
+  let r = F.r * (1.03 - 0.2 * u);                    // 19 % slimmer at the tip than at the root
   const waist = (a, b, k) => { const q = (s - a) / (b - a); if (q > 0 && q < 1) r *= 1 - k * Math.sin(Math.PI * q) ** 2; };
-  waist(6, J1 - 1, 0.055); waist(J1 + 1, J2, 0.055);
+  waist(6, J1 - 1, 0.075); waist(J1 + 1, J2, 0.07);
   const kP = g2(s - (J1 - 0.8), 0.62 * F.r), kD = g2(s - (J2 - 0.6), 0.5 * F.r);
   const nail = ss(J2 + 0.18 * L[2], J2 + 0.5 * L[2], s);
-  o.rx = r * (1 + 0.075 * kP + 0.06 * kD);
-  o.rd = r * (0.9 + 0.13 * kP + 0.08 * kD - 0.13 * nail);
+  o.rx = r * (1 + 0.1 * kP + 0.07 * kD);
+  o.rd = r * (0.9 + 0.17 * kP + 0.1 * kD - 0.13 * nail);
   // soft pads between the folds
   o.rp = r * (0.93 + 0.1 * g2(s - 0.56 * L[0], 0.2 * L[0]) + 0.1 * g2(s - (J1 + 0.52 * L[1]), 0.24 * L[1]) + 0.14 * g2(s - (J2 + 0.46 * L[2]), 0.3 * L[2])
-    - 0.045 * g2(s - (J1 - 0.6), 0.22 * F.r) - 0.045 * g2(s - (J2 - 0.5), 0.2 * F.r));
-  o.ed = 2 + 0.5 * Math.max(kP, kD) + 0.45 * nail; o.ep = 2.08;
+    - 0.075 * g2(s - (J1 - 0.6), 0.24 * F.r) - 0.07 * g2(s - (J2 - 0.5), 0.22 * F.r));
+  o.ed = 2 + Math.max(1.3 * kP, 0.7 * kD) + 0.45 * nail;         // the knuckle is a box under the leather, not a bead o.ep = 2.08;
   o.x0 = F.lean * (s > 0 ? (s / T) ** 2 : 0); o.y0 = 0;
   const q = (s - (T - tc)) / tc;
   if (q > 0) {
@@ -291,6 +291,8 @@ export function chartPoint(chart, a, b, out) {
   if (chart === 'thumb') { const s = mix(THUMB_START, T_MM.T, b); return thumbPoint(s, th, out); }
   const F = F_MM[chart]; return fingerPoint(chart, mix(FINGER_START, F.T, b), th, out);
 }
+/** The pieces of two neighbours overlap by this much (mm) in the web: a column of a tube is 4 mm wide there, with less the skin gapes when the fist closes. */
+const OVER = 4.6;
 /** out = { p[3], n[3], g: own ground (mm), s, u } */
 function fingerPoint(i, s, th, out) {
   const F = F_MM[i]; out.s = s; out.g = 9;
@@ -298,12 +300,12 @@ function fingerPoint(i, s, th, out) {
   onSection(fingerSection(i, s), th, _xy);
   out.p[0] = F.bx + _xy[0]; out.p[1] = F.by + _xy[1]; out.p[2] = F.bz - s;
   if (zone) {
-    const c = Math.cos(th), n = Math.sin(th), hi = i < 3 ? MID[i] + 1.2 : 99, lo = i > 0 ? MID[i - 1] - 1.2 : -99;
+    const c = Math.cos(th), n = Math.sin(th), hi = i < 3 ? MID[i] + OVER : 99, lo = i > 0 ? MID[i - 1] - OVER : -99;
     // room to the middle between two fingers along this ray
     const room = Math.min(20, c > 1e-3 ? (hi - F.bx) / c : c < -1e-3 ? (lo - F.bx) / c : 20);
     cast(F.bx, F.by, F.bz - s, c, n, 0, room, out.p);
     const [x, y, z] = out.p, sk = knuckleZ(x) - z;
-    out.g = Math.min(sk - seamS(dors01(x, y, z)), sk < WEB_END + 4 ? Math.min(hi - 1.2 - x, x - lo - 1.2) : 9);
+    out.g = Math.min(sk - seamS(dors01(x, y, z)), sk < WEB_END + 4 ? Math.min(hi - OVER - x, x - lo - OVER) : 9);
     bodyNormal(x, y, z, out.n);
   } else sectionNormal((q) => fingerSection(i, q), s, th, F.T, out.n);
   return out;
@@ -354,7 +356,7 @@ function palmPoint(a, b, out) {
   const cx = Math.sign(c) * Math.pow(Math.abs(c), 0.8);
   const xe = cx * 39.6;
   let reach = n >= 0 ? mix(14, 9.5, ss(0, 0.6, n)) : mix(14, 20.5, ss(0, 0.6, -n));
-  if (n < 0) for (const m of MID) reach -= 5 * g2(xe - m, 3.6) * ss(0, 0.6, -n);      // scalloped round the roots of the fingers
+  if (n < 0) for (const m of MID) reach -= 2.5 * g2(xe - m, 3.6) * ss(0, 0.6, -n);      // scalloped round the roots of the fingers
   // rows follow the arc of the knuckles toward the fingers
   const zEnd = knuckleZ(xe) - reach, bb = b * (0.86 + 0.14 * b);
   const z = mix(PALM_Z0, zEnd, bb);
@@ -382,12 +384,12 @@ function stations(s0, T, tc, joints, step) {
   return S;
 }
 /**
- * Emits all charts: emit(chart, rows, cols, at(row, col) -> { p (mm), n, a, b, w }).
+ * Emits all charts: emit(chart, rows, cols, at(row, col) -> { p (mm), n, a, b, w, g: mm inside its own ground }).
  * B = bone table of hands.js.
  */
 export function sculpt(B, emit) {
   const Q = () => ({ p: [0, 0, 0], n: [0, 0, 0], g: 0, s: 0 }), q = Q();
-  const put = (a, b, w) => { const h = dive(q.g); return { p: [q.p[0] - q.n[0] * h, q.p[1] - q.n[1] * h, q.p[2] - q.n[2] * h], n: q.n.slice(), a, b, w }; };
+  const put = (a, b, w) => { const h = dive(q.g); return { p: [q.p[0] - q.n[0] * h, q.p[1] - q.n[1] * h, q.p[2] - q.n[2] * h], n: q.n.slice(), a, b, w, g: q.g }; };
   // ---- palm: two halves
   const NT = 40, NP = 25;
   for (const half of [0, 1]) emit(half ? 'palm' : 'back', NT + 1, NP + 1, (i, j) => {
@@ -396,7 +398,7 @@ export function sculpt(B, emit) {
     return put(a, b, bodyWeights(q.p[0], q.p[1], q.p[2], B).slice());
   });
   // ---- fingers
-  const NR = 20;
+  const NR = 22;
   for (let i = 0; i < 4; i++) {
     const F = F_MM[i], S = stations(FINGER_START, F.T, F.r * 0.84 * CAP, [F.J1, F.J2], 2.7);
     const chain = [B.finger(i, 0), B.fingerH(i, 1), B.finger(i, 1), B.fingerH(i, 2), B.finger(i, 2)];

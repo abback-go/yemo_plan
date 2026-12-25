@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { POSES, copyPose } from './poses.js';
 import { FINGERS, THUMB, CUP, CUFF, CUFF_CY, STRAP, GLOVE_ATLAS as GA, atlasUV, fingerSpan, thumbSpan } from './anatomy.js';
 import { sculpt, fingerRadius, thumbRadius, knuckleZ, THUMB_REST } from './sculpt.js';
+import { lampLight, lampUniform } from './lamps.js';
 export { fingerRadius, thumbRadius };
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -74,13 +75,17 @@ function buildSkin(P, ranges) {
   sculpt(BONES, (name, rows, cols, at) => {
     const base = P.n, palm = name === 'back' || name === 'palm';
     const rect = palm ? GA.palm : name === 'thumb' ? GA.thumb : GA.fingers[+name[6]];
+    const own = [];
     const tag = name === 'back' ? 1 : name === 'palm' ? 2 : name === 'thumb' ? 20 : 10 + +name[6];
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
       const q = at(i, j);
-      atlasUV(rect, q.a, q.b, _uv);
+      atlasUV(rect, q.a, q.b, _uv); own.push(q.g);
       P.v(q.p[0] / 1000, q.p[1] / 1000, q.p[2] / 1000, _uv[0], _uv[1], q.w, tag, q.n);
     }
-    P.grid(base, rows, cols);
+    // what lies deep under a neighbour is never seen: drop it, or a clenched fist turns it inside out through the skin
+    const from = P.idx.length; P.grid(base, rows, cols);
+    const all = P.idx.splice(from), seen = (i) => own[i - base] > -3.5;
+    for (let t = 0; t < all.length; t += 3) if (seen(all[t]) || seen(all[t + 1]) || seen(all[t + 2])) P.idx.push(all[t], all[t + 1], all[t + 2]);
     const key = palm ? 'palm' : name;
     ranges[key] = [ranges[key] ? ranges[key][0] : base, P.n]; ranges[key].cols = cols;
   });
@@ -316,33 +321,58 @@ export function thumbChain(t, out) {
  * fingers sit on the grip, on each other and on the palm instead of floating.  Both hands use one program.
  * occ: vec4[27] in the hand frame (m, radius): four chains of 5 (wrist, MCP, PIP, DIP, tip), one of 4, handle a, b.
  */
-export function gloveMaterial(params) {
+export function gloveMaterial(params, lamps = [1, 1]) {
   const m = new THREE.MeshStandardMaterial(params), occ = Array.from({ length: 27 }, () => new THREE.Vector4());
-  m.name = 'duel_glove'; m.userData.occ = occ;
+  const U = {
+    uOcc: { value: occ }, uLamp: lampUniform(...lamps), uLampAt: { value: [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -1)] },   // lamps in the hand frame
+    uRim: { value: new THREE.Color(0, 0, 0) }, uRimDir: { value: new THREE.Vector3(0, 1, 0) },                                          // edge light of the windows (direction in view space)
+    uSign: { value: new THREE.Color(0, 0, 0) },                                                                                        // light in the linked rings on the back of the hand
+  };
+  m.name = 'duel_glove'; m.userData.occ = occ; m.userData.U = U;
   m.onBeforeCompile = (s) => {
-    s.uniforms.uOcc = { value: occ };
+    Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uOcc[ 27 ]; varying float vShade;
+        uniform vec4 uOcc[ 27 ]; uniform vec3 uLampAt[ 2 ]; varying float vShade; varying vec2 vLamp;
         float under( vec3 p, vec3 n, vec4 a, vec4 b ) {
           vec3 ab = b.xyz - a.xyz; float t = clamp( dot( p - a.xyz, ab ) / max( dot( ab, ab ), 1e-9 ), 0.0, 1.0 );
-          vec3 v = a.xyz + ab * t - p; float r = mix( a.w, b.w, t ), d = max( length( v ), r );
-          return clamp( dot( n, v ) / d, 0.0, 1.0 ) * r * r / ( d * d );
+          vec3 v = a.xyz + ab * t - p; float r = mix( a.w, b.w, t ), l = length( v ), d = max( l, r ), k = r / d;
+          // skin pressed into the fold behind a bone lies inside it: no light at all; else the share of the sky a long bone covers
+          return max( clamp( dot( n, v ) / d, 0.0, 1.0 ) * k * sqrt( k ), 1.0 - smoothstep( 0.45 * r, 0.7 * r, l ) );
+        }
+        // 1 = the lamp sees p, 0 = the bone a..b stands between them (soft at its flanks; the skin over a bone is not shaded by that bone)
+        float past( vec3 p, vec3 dir, float len, vec4 a, vec4 b ) {
+          vec3 u = b.xyz - a.xyz, w = a.xyz - p; float uu = max( dot( u, u ), 1e-9 ), ud = dot( u, dir );
+          float s = clamp( ( dot( w, dir ) * ud - dot( w, u ) ) / max( uu - ud * ud, 1e-9 ), 0.0, 1.0 );
+          float t = clamp( dot( w + u * s, dir ), 0.0, len ); s = clamp( dot( p + dir * t - a.xyz, u ) / uu, 0.0, 1.0 );
+          float r = mix( a.w, b.w, s ), d = length( w + u * s - dir * t );
+          return 1.0 - ( 1.0 - smoothstep( 0.6 * r, 1.25 * r, d ) ) * smoothstep( 0.2 * r, 1.2 * r, t );
         }`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         {
-          float open = 1.0;
-          for ( int i = 0; i < 26; i ++ ) if ( uOcc[ i + 1 ].w > 0.0 && uOcc[ i ].w > 0.0 && ( i > 19 || i % 5 != 4 ) ) open *= 1.0 - 0.92 * under( transformed, objectNormal, uOcc[ i ], uOcc[ i + 1 ] );
-          vShade = open;
+          float open = 1.0; vec2 sees = vec2( 1.0 );
+          vec3 o = transformed + 0.001 * objectNormal, l0 = uLampAt[ 0 ] - o, l1 = uLampAt[ 1 ] - o; float n0 = length( l0 ), n1 = length( l1 );
+          for ( int i = 0; i < 26; i ++ ) if ( uOcc[ i + 1 ].w > 0.0 && uOcc[ i ].w > 0.0 && ( i > 19 || i % 5 != 4 ) ) {
+            open *= 1.0 - 0.92 * under( transformed, objectNormal, uOcc[ i ], uOcc[ i + 1 ] );
+            sees *= vec2( past( o, l0 / n0, n0, uOcc[ i ], uOcc[ i + 1 ] ), past( o, l1 / n1, n1, uOcc[ i ], uOcc[ i + 1 ] ) );
+          }
+          vShade = open; vLamp = sees;
         }`);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;')
+    s.fragmentShader = lampLight(s.fragmentShader, 'clamp( UNROLLED_LOOP_INDEX == 0 ? vLamp.x : vLamp.y, 0.0, 1.0 )')
+      .replace('#include <common>', '#include <common>\nvarying float vShade; varying vec2 vLamp; uniform vec3 uRim, uRimDir, uSign;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float open = clamp( vShade, 0.0, 1.0 );                      // (pixels at the rim of a triangle extrapolate)
+        {
+          vec3 V0 = normalize( vViewPosition ); float ndv = clamp( dot( normal, V0 ), 0.0, 1.0 );
+          totalEmissiveRadiance += uRim * pow( 1.0 - ndv, 2.4 ) * smoothstep( -0.1, 0.75, dot( normal, uRimDir ) ) * open * open * ( 1.3 - roughnessFactor );
+          totalEmissiveRadiance += uSign * texture2D( roughnessMap, vRoughnessMapUv ).r;
+        }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        reflectedLight.indirectDiffuse *= vShade; reflectedLight.indirectSpecular *= vShade * vShade;
-        float inFist = smoothstep( 0.08, 0.72, vShade );             // lamps do not shine through the fingers
+        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open * open;
+        float inFist = smoothstep( 0.08, 0.72, open );               // the lamps of the hall do not shine through the fingers
         reflectedLight.directDiffuse *= inFist; reflectedLight.directSpecular *= mix( 0.42, 1.0, metalnessFactor ) * inFist;`);
   };
-  m.customProgramCacheKey = () => 'duel_glove_1';
+  m.customProgramCacheKey = () => 'duel_glove_2';
   return m;
 }
 const _oc = [0, 1, 2, 3].map(() => new THREE.Vector3());
@@ -481,7 +511,9 @@ function chainSamples(J, lens, radiusAt, seg, out, n = 6) {
  * spec: { rc (shaft radius incl. wrap, m), dir [x,y,z] (toward the implement tip, hand space),
  *         through [x, z] (the axis passes here; y is solved so the shaft presses `seat` into the palm),
  *         seat (m, default 0.0007), cup (palm arch, rad), spread (share of the squaring yaw, 0..1),
- *         thumb: { pref: [5], win: [3] }, touch (target contact gap, m), bend ([mcp, pip] per finger, weak pull) }
+ *         thumb: { pref: [5], win: [3] }, touch (target contact gap, m), bend ([mcp, pip] per finger, pull of strength bendK),
+ *         close (rad per finger, turned toward the little finger), coup (dip / pip per finger),
+ *         hold (per finger: how much the first, middle, last phalanx insist on touching the shaft) }
  * Returns { pose, axis (unit Vector3), point (Vector3 on the axis), rc, fit (mm gaps per digit) }.
  */
 export function solveGrip(spec) {
@@ -514,7 +546,7 @@ export function solveGrip(spec) {
   };
   const FS = FINGERS.map((F) => {
     const { J1, J2, T, rt } = fingerSpan(F);
-    return { F, seg: [[0, J1, 0], [J1, J2, 1], [J2, T - 0.55 * rt, 2]], rAt: (s) => fingerRadius(F, s), spr0: -F.spread * (spec.unfan ?? 0.75) - ideal * (spec.spread ?? 0) };
+    return { F, seg: [[0, J1, 0], [J1, J2, 1], [J2, T - 0.55 * rt, 2]], rAt: (s) => fingerRadius(F, s), spr0: -F.spread * (spec.unfan ?? 0.75) - ideal * (spec.spread ?? 0) - (spec.close ? spec.close[FINGERS.indexOf(F)] : 0) };
   });
   const evalF = (i, a, others, detail) => {
     const { F, seg, rAt, spr0 } = FS[i];
@@ -540,9 +572,10 @@ export function solveGrip(spec) {
     }
     if (detail) return { g0, g1, g2s, g2p, gf, pen };
     const gt = Math.min(g2s, g2p);
-    let E = 40 * pen + Math.max(0, g0 - touch) ** 2 + Math.max(0, g1 - touch) ** 2 + 0.7 * Math.max(0, gt - touch) ** 2;
-    E += 4 * (a[2] - 0.55 * a[1]) ** 2 + 20 * (a[3] - spr0) ** 2;
-    if (spec.bend) E += 2 * (a[0] - spec.bend[i][0]) ** 2 + 2 * (a[1] - spec.bend[i][1]) ** 2;      // how this grip is usually held
+    const hold = spec.hold ? spec.hold[i] : [1, 1, 0.7];
+    let E = 40 * pen + hold[0] * Math.max(0, g0 - touch) ** 2 + hold[1] * Math.max(0, g1 - touch) ** 2 + hold[2] * Math.max(0, gt - touch) ** 2;
+    E += 4 * (a[2] - (spec.coup ? spec.coup[i] : 0.55) * a[1]) ** 2 + 20 * (a[3] - spr0) ** 2;
+    if (spec.bend) E += (spec.bendK ?? 2) * ((a[0] - spec.bend[i][0]) ** 2 + (a[1] - spec.bend[i][1]) ** 2);      // how this grip is usually held
     return E;
   };
   const others = (i) => [0, 1, 2, 3].filter((j) => j !== i && pose.f[j]);

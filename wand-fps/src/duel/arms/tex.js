@@ -35,7 +35,7 @@ export const mix = (a, b, t) => a + (b - a) * t;
 // ---------------------------------------------------------------- builder
 /**
  * paint(u, v, out) fills out = { r,g,b (albedo 0..1 linear-ish sRGB), h (height 0..1),
- * rough, metal, e (emissive mask 0..1) } for u,v in [0,1).
+ * rough, metal, e (emissive mask 0..1, also in the red channel of rm) } for u,v in [0,1).
  */
 export function buildSet(name, W, H, paint, { normalStrength = 2.0, emissive = false } = {}) {
   const N = W * H;
@@ -50,7 +50,7 @@ export function buildSet(name, W, H, paint, { normalStrength = 2.0, emissive = f
       paint(u, v, o);
       const i = y * W + x;
       alb[i * 4] = clamp(o.r) * 255; alb[i * 4 + 1] = clamp(o.g) * 255; alb[i * 4 + 2] = clamp(o.b) * 255; alb[i * 4 + 3] = 255;
-      rm[i * 4] = 255; rm[i * 4 + 1] = clamp(o.rough) * 255; rm[i * 4 + 2] = clamp(o.metal) * 255; rm[i * 4 + 3] = 255;
+      rm[i * 4] = clamp(o.e) * 255; rm[i * 4 + 1] = clamp(o.rough) * 255; rm[i * 4 + 2] = clamp(o.metal) * 255; rm[i * 4 + 3] = 255;
       hgt[i] = o.h;
       if (em) { const e = clamp(o.e) * 255; em[i * 4] = e; em[i * 4 + 1] = e; em[i * 4 + 2] = e; em[i * 4 + 3] = 255; }
     }
