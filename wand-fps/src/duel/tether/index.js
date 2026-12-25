@@ -209,6 +209,7 @@ export function createTether(ctx, duel) {
   /** They take him along: half a step at the bite, and when the bow snaps straight two strides more, feet stumbling after. Not in the middle of his own blow, which is a fight for every inch already. */
   function haul([reach, time]) {
     const B = duel.foe.body; if (!B || !B.shove || duel.foe.attack || !S.target) return;
+    if (live() && B.halt) B.halt(0.15);                        // a spring away from the hands is over: they have him
     b.subVectors(ctx.player.position, S.target.position).setY(0); const d = b.length(), m = clamp(d - HAUL.stop, 0, reach);
     if (m > 0.1) B.shove(b.x / d * m, b.z / d * m, time);
   }
