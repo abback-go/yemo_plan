@@ -1,5 +1,5 @@
-// OWNER: duel/combat. The player's body around the foe: steps into and out of reach, the path of
-// the dash, and the rule that two bodies never share a place. Moves the feet only; the view is
+// OWNER: duel/combat. The player's body around the foe: steps into and out of reach, the dash
+// straight at him, and the rule that two bodies never share a place. Moves the feet only; the view is
 // never turned.
 import * as THREE from 'three';
 import { MELEE, MOVES } from '../moves.js';
@@ -112,46 +112,22 @@ export function createBody(ctx, duel, foeOf) {
   }
 
   /**
-   * Path of a dash that wants to go along `dir`. Aimed at the foe from afar it is a charge: it ends in
-   * striking distance in front of him. Otherwise, where the straight path would touch him, it bends to
-   * pass beside. While he strikes it always passes: a dash into a blow is a dodge.
-   * -> { dir, distance, mode, along: m until he is abeam (charge: until contact), side: +1 he is on the right }
+   * A dash along `dir` that is aimed at the foe from afar: straight at him, ending in striking distance.
+   * -> { dir, distance } or null (then dash.js finds the way). While he strikes it is never a charge: a dash
+   * into a blow is a dodge.
    */
-  function planDash(dir, striking) {
-    const def = MOVES.dash, out = { dir: dir.clone(), distance: def.distance, mode: 'free', along: 0, side: 0 };
-    const d = toFoe(V());
-    if (!d) return out;
-    const D = d.length();
-    if (D < 0.05) return out;
-    const n = d.clone().multiplyScalar(1 / D), along = dir.dot(d);
-    if (along <= 0) return out;
-    const f = P.forward(V()).setY(0).normalize();
-    const ang = Math.acos(clamp(dir.dot(n), -1, 1));
-    const cross = dir.x * n.z - dir.z * n.x;                        // > 0: he stands to the right of the path
-    if (!striking && ang <= def.chargeDeg * RAD && f.dot(n) > Math.cos(20 * RAD) && D >= def.chargeMin && D - MELEE.gap <= def.distance + 0.4) {
-      out.dir = n; out.distance = Math.min(def.distance, D - MELEE.gap); out.mode = 'charge'; out.along = D;
-      return out;
-    }
-    const side = Math.sin(ang) * D;
-    const reachEnd = Math.hypot(d.x - dir.x * def.distance, d.z - dir.z * def.distance);
-    if (side >= def.clear || (along > def.distance && reachEnd >= def.clear)) return out;
-    // tangent to a circle of radius `clear` around him, on the side the path already leans to; dead
-    // centre: he stays on the right, where the blade is. Very close the bend is capped and separate()
-    // carries the player around him.
-    const need = Math.min(42 * RAD, Math.asin(clamp(def.clear / Math.max(D, def.clear), 0, 1)));
-    const bend = (sgn) => { const a = need * sgn; return V(n.x * Math.cos(a) - n.z * Math.sin(a), 0, n.x * Math.sin(a) + n.z * Math.cos(a)); };
-    const onRight = Math.abs(cross) < 0.02 ? true : cross > 0;
-    let best = bend(onRight ? -1 : 1);                              // turn left to keep him on the right
-    if (duel.arena.room(P.position, best.x, best.z) < Math.min(def.distance, D + 0.8)) {
-      const other = bend(onRight ? 1 : -1);
-      if (duel.arena.room(P.position, other.x, other.z) > duel.arena.room(P.position, best.x, best.z)) best = other;
-    }
-    out.dir = best; out.mode = 'pass'; out.along = best.dot(d); out.side = best.x * d.z - best.z * d.x > 0 ? 1 : -1;
-    return out;
+  function planCharge(dir, striking) {
+    const def = MOVES.dash, d = toFoe(V());
+    if (!d || striking) return null;
+    const D = d.length(), f = P.forward(V()).setY(0).normalize();
+    if (D < def.chargeMin || D - MELEE.gap > def.distance + 0.4) return null;
+    d.multiplyScalar(1 / D);
+    if (dir.dot(d) < Math.cos(def.chargeDeg * RAD) || f.dot(d) <= Math.cos(20 * RAD)) return null;
+    return { dir: d, distance: Math.min(def.distance, D - MELEE.gap) };
   }
 
   return {
-    shift, toFoe, wish, push, stepIn, stepGlide, separate, planDash,
+    shift, toFoe, wish, push, stepIn, stepGlide, separate, planCharge,
     gap,
     /** Spacing the running action keeps from the foe (0 = none). */
     set spacing(v) { keep = v; },
