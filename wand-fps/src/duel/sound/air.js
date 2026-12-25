@@ -14,7 +14,7 @@ import * as THREE from 'three';
 const HZ = 120, AHEAD = 0.014;                             // s the curve is read ahead: the smoothing of a volume change and the slope of the loop
 const PX = 720 / 2 / Math.tan(28 * Math.PI / 180) / 60;    // rad/s → px per picture (vmFov 56)
 const FLOOR = 7;                                           // px per picture: slower than this moves no air
-const SWELL = [0.4, 0.93, 0.022, 0.06], EARLY = 0.007;          // a round comes up until its tip is fastest (at least and at most this share of its way), is gone in so many s (between two rounds slower), so long before the ring is whole
+const SWELL = [0.4, 0.93, 0.022, 0.06], EARLY = 0.01;           // a round comes up until its tip is fastest (at least and at most this share of its way), is gone in so many s (between two rounds slower), so long before the ring is whole
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (x) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
 
@@ -29,7 +29,7 @@ export const VOICES = {
   reverse: { name: 'duel_air_reverse', vol: 1, pow: 1.1, bite: 0.6, f: [0.75, 1.25], until: [], rise: 0 },
   salute: { name: 'duel_air_salute', vol: 1, pow: 1.1, bite: 0.6, f: [0.6, 1.25], until: [], rise: 0 },
   roll: { name: 'duel_air_wrist', vol: 0.7, pow: 1.3, bite: 1.2, f: [0.66, 1.12], until: [], rise: 0.2 },
-  arc: { name: 'duel_air_circle', vol: 0.7, pow: 1.2, bite: 0.8, f: [0.8, 1.2], until: [], rise: 0.2 },
+  arc: { name: 'duel_air_circle', vol: 0.7, pow: 1.2, bite: 0.3, f: [0.8, 1.2], until: [], rise: 0.2 },
   snap: { name: 'duel_air_wrist', vol: 0.75, pow: 1.4, bite: 1, f: [0.8, 1.45], until: [], rise: 0 },
 };
 
@@ -49,7 +49,8 @@ export function score(clip, gripToTip) {
   const n = Math.ceil(Math.min(clip.end || clip.dur || 1, 3) * HZ) + 2, pose = new PoseV(), at = [];
   for (let i = 0; i <= n; i++) at.push(tipAt(clip, i / HZ, gripToTip, pose, new THREE.Vector3()));
   const raw = at.map((v, i) => (i ? v.angleTo(at[i - 1]) * HZ * PX : 0)); raw[0] = raw[1];
-  const px = raw.map((_, i) => { let s = 0, w = 0; for (let k = -2; k <= 2; k++) { const v = raw[i + k]; if (v !== undefined) { const g = 3 - Math.abs(k); s += v * g; w += g; } } return s / w; });
+  const soften = (r) => raw.map((_, i) => { let s = 0, w = 0; for (let k = -r; k <= r; k++) { const v = raw[i + k]; if (v !== undefined) { const g = r + 1 - Math.abs(k); s += v * g; w += g; } } return s / w; });
+  const px = soften(2), slow = soften(4);                   // what the eye sees; the same without its small jerks, for the ear
   const beat = (name) => { const b = (clip.beats || []).filter((x) => x[1] === name).map((x) => x[0]); return b.length ? b : null; };
   const out = clip.out || [clip.dur, clip.dur], win = new Array(n + 1), lift = new Array(n + 1).fill(0);
   let last = Infinity; for (const u of voice.until) { const b = beat(u); if (b) last = Math.min(last, b[b.length - 1]); }
@@ -63,7 +64,7 @@ export function score(clip, gripToTip) {
     phase = (i) => (i < a ? -1 : i >= b ? rounds : run[i - a] / sum * rounds);
     phase.rounds = rounds;
     phase.up = Array.from({ length: rounds }, (_, k) => { let top = -1; for (let i = a; i < b; i++) if (Math.floor(phase(i)) === k && (top < 0 || px[i] > px[top])) top = i; return clamp(phase(top) - k, SWELL[0], SWELL[1]); });
-    phase.end = Array.from({ length: rounds }, (_, k) => { let i = a; while (i < b && phase(i) < k + 1) i++; return i / HZ - (k === rounds - 1 ? EARLY : 0); });
+    phase.end = Array.from({ length: rounds }, (_, k) => { if (k === rounds - 1) return close[0] - EARLY; let i = a; while (i < b && phase(i) < k + 1) i++; return i / HZ; });
   }
   let top = 0;
   for (let i = 0; i <= n; i++) {
@@ -84,8 +85,8 @@ export function score(clip, gripToTip) {
   const level = [], rate = [], mean = (i) => { let v = 0, w = 0; for (let k = -7; k <= 7; k++) if (px[i + k] !== undefined) { v += px[i + k]; w++; } return Math.max(FLOOR, v / w); };
   // rounds and passes climb: the second swing of a figure is the louder and the higher one
   for (let i = 0; i <= n; i++) {
-    const u = clamp((px[i] - FLOOR) / Math.max(12, top - FLOOR), 0, 1), late = clamp(i / HZ / Math.min(last, out[0]), 0, 1);
-    level.push(voice.vol * win[i] * Math.pow(u, voice.pow) * Math.min(1.5, Math.pow(px[i] / mean(i), voice.bite)) * (1 - voice.rise * (1 - late)));
+    const u = clamp((Math.min(px[i], slow[i]) - FLOOR) / Math.max(12, top - FLOOR), 0, 1), late = clamp(i / HZ / Math.min(last, out[0]), 0, 1);
+    level.push(voice.vol * win[i] * Math.pow(u, voice.pow) * Math.min(1.5, Math.pow(slow[i] / mean(i), voice.bite)) * (1 - voice.rise * (1 - late)));
     rate.push(voice.f[0] + (voice.f[1] - voice.f[0]) * Math.pow(u, 0.8) * (1 - 0.35 * voice.rise * (1 - late)) + lift[i]);
   }
   const loud = Math.max(...level) || 1; if (voice.bite) for (let i = 0; i <= n; i++) level[i] *= voice.vol / loud;      // however fast this clip is
