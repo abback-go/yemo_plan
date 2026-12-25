@@ -40,7 +40,7 @@ export const MELEE = Object.freeze({
   reach: 3.6,                     // m: beyond this a swing sends sword-light instead
   gap: 1.7,                       // m: a lunge stops this far from the target's axis
   bodies: 1.3,                    // m: the two bodies never get closer than this
-  slashFanDeg: 38, thrustFanDeg: 14,
+  slashFanDeg: 38, thrustFanDeg: 12,   // no wider than the arm can carry the point to what it strikes (combat/reach.js)
   lungeTime: 0.085,               // s: the step in has arrived when the blade does
   tip: [1.4, 1.65],              // m from the eye: how far the point of a thrust is, coiled / run out
   blade: 1.55,                    // m from the eye: longest visible reach (blade against stone)
