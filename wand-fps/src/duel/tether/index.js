@@ -42,6 +42,7 @@ const SNAP = 0.34, CUT = 0.16;                          // s: a break; streams d
 const LIFT = { fly: 0.024, open: 0.028, taut: 0.012 };  // m of air under the strand: while winding, extra right behind the head, drawn tight
 const HAUL = { bite: [0.45, 0.3], tight: [1.6, 0.24], stop: 2.4, quiet: 1.35 };   // they win ground: m he is jerked toward the hands and s it takes, at the bite and when they are drawn tight; m from the player where that ends; s from the bite in which he can announce nothing new
 const ROOT = 0.09;                                      // m a strand reaches back into the hand it leaves
+const SPIN = 1100;                                      // degrees per second the first touch slides over the stone at most: 13 cm in a picture
 const LEAN = [-100, 120];                               // degrees the first touch may move from the edge of the trunk: toward his back (when he bows before the player), toward his front
 const FORK = 322;                                       // degrees of the first turn at which the arm's branch leaves: below the breast, in front
 const GOLD_HOT = [3.4, 1.7, 0.35], GOLD_THIN = [1.5, 0.62, 0.08];      // threads round the blade (HDR)
@@ -68,7 +69,7 @@ export function createTether(ctx, duel) {
   let state = 'idle', draw = null, lights = null, frames = null, solids = null;
   const pair = new Pair();
   const sides = [0, 1].map((i) => ({
-    i, sign: i ? -1 : 1, string: new Strand(), drape: new Drape(), paths: null, psi: { trunk: 0, arm: 0, leg: 0 }, lean: 0, leanTo: 0, look: 0,
+    i, sign: i ? -1 : 1, string: new Strand(), drape: new Drape(), paths: null, psi: { trunk: 0, arm: 0, leg: 0 }, edge: 0, lean: 0, leanTo: 0, look: 0,
     from: V(), head: V(), touch: V(), arm0: V(), end: V(),
     ...line(420), n: 0, spanN: 0, arm: line(90), an: 0,
     tip: V(), tipDir: V(), armTip: V(), armTipDir: V(), tail: 0, wound: 0,
@@ -89,7 +90,11 @@ export function createTether(ctx, duel) {
   function contacts(s, dt) {
     const P = s.paths, F = frames, g = s.psi;
     const slew = (k, want, rate) => { g[k] = dt > 0 ? g[k] + clamp(want - g[k], -rate * dt, rate * dt) : want; };
-    slew('trunk', way(s, P.trunk.touch(F, s.from, g.trunk + s.lean), dt), 620);
+    // he spins: the touch stays where it is in the air and slides over the stone as fast as the eye still follows. What is left is the strand's own way
+    const edge = P.trunk.touch(F, s.from, g.trunk + s.lean), was = g.trunk;
+    if (dt > 0) g.trunk += edge - s.edge;
+    s.edge = edge; slew('trunk', way(s, edge, dt), 620);
+    if (dt > 0) g.trunk = was + clamp(g.trunk - was, -SPIN * dt, SPIN * dt);
     P.trunk.at(F, Math.max(FORK, g.trunk + 8), LIFT.taut, a); slew('arm', P.arm.touch(F, a, g.arm), 1000);
     P.trunk.at(F, P.trunk.psi1, LIFT.taut, a); slew('leg', P.leg.touch(F, a, g.leg), 1000);
     P.trunk.at(F, g.trunk, liftNow(), s.touch);
