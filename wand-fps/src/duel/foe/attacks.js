@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep, wrapA } from '../../ai/kit/rig.js';
 import { ATTACKS, FOE } from './tuning.js';
 import { DASH_TELL, DASH_SLASH, DASH_PARRIED, STRING, PARRIED, SHARDS, BEAM, RECOIL, REEL, SPEARED, STAGGER, COLLAPSE, chargePose } from './anims.js';
+import { CH } from './pose.js';
 import { sweepCapsule } from './shards.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -243,6 +244,8 @@ export function createAttacks(B) {
   // ------------------------------------------------------------------ reactions
   /** dir: world direction he is thrown. */
   function stepBack(metres, t0, t1, dir) { body.push(t0, t1, dir.x * metres, dir.z * metres, 'lunge'); }
+  /** s more for the seam: struck while bowed over or deep in a lunge he has further to come up than from his guard (0 … 0.05). */
+  const bent = () => { const o = body.blend.out; return clamp(0.02 * (o[CH.hipR] + o[CH.sp] + o[CH.chR]) - 0.08 * o[CH.hip + 1] - 0.02, 0, 0.05); };
   const back2 = (t = 0.02) => [{ t, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.42, yaw: -0.65 }, lift: 0.1 }, { t: t + 0.17, foot: 0, dur: 0.17, at: { r: -0.28, f: 0.3, yaw: 0.05 }, lift: 0.09 }];
   const react = {
     /** Perfect parry: which way the blade was going decides which way it flies. */
@@ -276,19 +279,19 @@ export function createAttacks(B) {
     },
     speared(dir) {
       over(true, 0.8);
-      body.halt(); body.run({ id: 'reel', clip: SPEARED, dur: SPEARED.dur, blend: 0.13, keep: 0, free: 0.6, turn: 2, steps: [{ t: 0.01, foot: 1, dur: 0.17, at: { r: 0.38, f: -0.5, yaw: -0.7 }, lift: 0.12 }, { t: 0.19, foot: 0, dur: 0.17, at: { r: -0.32, f: 0.28, yaw: 0.1 }, lift: 0.1 }, { t: 0.37, foot: 1, dur: 0.13, at: { r: 0.36, f: -0.5, yaw: -0.7 }, lift: 0.06 }], cues: [[0.36, () => body.thud(0.9)]] });
+      body.halt(); body.run({ id: 'reel', clip: SPEARED, dur: SPEARED.dur, blend: 0.13 + bent(), keep: 0, free: 0.6, turn: 2, steps: [{ t: 0.01, foot: 1, dur: 0.17, at: { r: 0.38, f: -0.5, yaw: -0.7 }, lift: 0.12 }, { t: 0.19, foot: 0, dur: 0.17, at: { r: -0.32, f: 0.28, yaw: 0.1 }, lift: 0.1 }, { t: 0.37, foot: 1, dur: 0.13, at: { r: 0.36, f: -0.5, yaw: -0.7 }, lift: 0.06 }], cues: [[0.36, () => body.thud(0.9)]] });
       stepBack(0.8, 0.0, 0.42, dir);
     },
     stagger(dir) {
       over(true, FOE.stagger);
-      body.halt(); body.run({ id: 'stagger', clip: STAGGER, dur: FOE.stagger, blend: 0.1, keep: 0.1, free: 1.18, turn: 0.6, steps: [{ t: 0.02, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.36, yaw: -0.4 }, lift: 0.08 }, { t: 0.2, foot: 0, dur: 0.14, at: { r: -0.34, f: 0.34, yaw: 0.2 }, lift: 0.07 }, { t: 1.04, foot: 1, dur: 0.2, at: { r: 0.33, f: -0.14, yaw: -0.6 }, lift: 0.08 }],
+      body.halt(); body.run({ id: 'stagger', clip: STAGGER, dur: FOE.stagger, blend: 0.1 + bent(), keep: 0.1, free: 1.18, turn: 0.6, steps: [{ t: 0.02, foot: 1, dur: 0.17, at: { r: 0.36, f: -0.36, yaw: -0.4 }, lift: 0.08 }, { t: 0.2, foot: 0, dur: 0.14, at: { r: -0.34, f: 0.34, yaw: 0.2 }, lift: 0.07 }, { t: 1.04, foot: 1, dur: 0.2, at: { r: 0.33, f: -0.14, yaw: -0.6 }, lift: 0.08 }],
         cues: [[0.29, () => { body.plant(1.08); body.thud(1.2); emit('kneel', { duration: 0.7, level: 1, attack: null }); emit('impact', { attack: null, position: B.blade.b.clone().setY(B.e.position.y), surface: 'stone', level: 0.8, index: -1, direction: V(0, -1, 0) }); }], [1.05, () => emit('rise', { duration: 0.35, level: 0.6, attack: null })]] });
       body.clank(1); stepBack(0.7, 0.0, 0.28, dir);
     },
     collapse(dir, strength, done) {
       over(true, 0);
       const T = lerp(0.62, 0.38, smoothstep(0.7, 1, strength));
-      body.halt(); body.run({ id: 'collapse', clip: COLLAPSE, dur: 9, blend: 0.05, keep: 0, turn: 0, steps: [{ t: 0.0, foot: 1, dur: 0.12, at: { r: 0.4, f: -0.3, yaw: -0.7 }, lift: 0.05 }], cues: [[0.1, () => body.thud(0.8)], [T, done]], every: (a) => skin.shatter(a.t) });
+      body.halt(); body.run({ id: 'collapse', clip: COLLAPSE, dur: 9, blend: 0.1 + bent(), keep: 0, turn: 0, steps: [{ t: 0.0, foot: 1, dur: 0.12, at: { r: 0.4, f: -0.3, yaw: -0.7 }, lift: 0.05 }], cues: [[0.1, () => body.thud(0.8)], [T, done]], every: (a) => skin.shatter(a.t) });
       body.rattle(0.012, 18);
       stepBack(0.22 + 0.2 * strength, 0, 0.1, dir);
     },

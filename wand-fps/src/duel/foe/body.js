@@ -33,12 +33,12 @@ const FOLLOW = [[CH.fi, 3, 0.02], [CH.chR, 3, 0.012], [CH.sp, 3, 0.02], [CH.hipR
 /**
  * Blows that go in and stay in him a moment, instead of rocking him. fold: the point drives his breast-bone in,
  * the trunk closes round it, the knees give. slam: the spear stops his shoulders dead, bent back and wrung round.
- * first: share of it on the very tick; stay, dur: s until he starts to straighten / has; from: least strength.
+ * first: share of it on the very tick; rise: s until the whole of it (a spear breaks his poise as well: the fall adds its own way); stay, dur: s until he starts to straighten / has; from: least strength.
  * last: the same share when the blow kills: he falls in that very tick as well, together they would throw his head.
  */
 const LONG = {
-  thrust: { shape: 'fold', first: 0.38, stay: 0.1, dur: 0.5, from: 0.5 },
-  lance_fire: { shape: 'slam', first: 0.57, last: 0.36, stay: 0.1, dur: 0.6, from: FOE.spear },
+  thrust: { shape: 'fold', first: 0.38, rise: 0.034, stay: 0.1, dur: 0.5, from: 0.5 },
+  lance_fire: { shape: 'slam', first: 0.57, last: 0.36, rise: 0.055, stay: 0.1, dur: 0.6, from: FOE.spear },
 };
 const PAST = 10;                                              // ticks he remembers of his own blade
 
@@ -106,7 +106,7 @@ export function createBody(ctx, e, skin) {
   const ring = (t, dur, k0, f) => {
     if (t >= dur) return 0;
     if (f && f.long) {                                                     // a stab or a spear: driven in at once, it stays in him, then he straightens
-      const a = lerp(f.long.first, 1, Math.sin(Math.min(1, t / 0.034) * Math.PI / 2));
+      const a = lerp(f.long.first, 1, Math.sin(Math.min(1, t / f.long.rise) * Math.PI / 2));
       return a * (1 - smoothstep(f.long.stay, dur, t));
     }
     const u = t / dur;
