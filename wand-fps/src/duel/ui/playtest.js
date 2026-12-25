@@ -418,6 +418,11 @@ function* clearView(ctx) {
   const clean = yield* until(() => U.state().wounds.length === 0 && ctx.render.fx.damage < 0.01, 120);
   check('처치하면 붉은 호와 붉은 가장자리가 0.1초 안에 지워진다', w0 === 1 && r0 > 0.2 && clean >= 0 && clean <= 12, `호 ${w0}, 가장자리 ${r0.toFixed(2)} → ${ms(clean)}`);
   off2();
+  // the blade of the salute rises over the name and the bars: they are gone before it gets there
+  const foeBox = document.querySelector('.wd-foe'), meBox = document.querySelector('.wd-me');
+  yield* until(() => d.state === 'won', 200); R.s.tap('d_flourish'); if (d.act.id !== 'salute') d.combat.force('salute');
+  yield* until(() => d.act.id === 'salute', 60); yield* wait(22);
+  check('승리의 예에서 올라오는 칼 앞에 이름과 막대가 남아 있지 않는다', d.act.id === 'salute' && seen(foeBox) === 0 && seen(meBox) === 0, `${d.act.id}, ${seen(foeBox)} ${seen(meBox)}`);
 
   // ---------------------------------------------------------------- the standing instrument
   d.restart(); yield* wait(60); R.s.tap('d_dash'); yield* wait(20);

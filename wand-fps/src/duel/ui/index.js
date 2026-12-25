@@ -16,6 +16,7 @@
 //   duel.ui.hud            false hides the duel's HUD (menus stay)
 //   duel.ui.options        see options.js      duel.ui.state()   snapshot for playtests
 import { el, css, fade, keycap } from '../../hud/dom.js';
+import { smooth } from '../../hud/theme.js';
 import { DEV } from '../events.js';
 import { CSS } from './style.js';
 import { createMarks } from './marks.js';
@@ -36,7 +37,7 @@ export function createUi(ctx, duel) {
   const U = { ctx, duel, S: null, root: null, now: 0, last: null, options: null };
   let marks = null, foe = null, me = null, hints = null, menus = null, style = null;
   let fresh = true;                 // the next fight opens with the title card
-  let run = null, held = null, wonAt = -1;
+  let run = null, held = null, wonAt = -1, bow = -1;                  // bow: U.now when the salute of the victory began
   let free = null, freeT = 0, caught = false;       // line for a mouse that is not caught; it has been caught before
   const fingers = new Set();        // keys that are down (play mode)
 
@@ -45,6 +46,8 @@ export function createUi(ctx, duel) {
   U.near = (m) => U.foeDistance() <= m;
   U.cardUp = () => foe.cardUp;
   U.cardGone = () => me.arrive();
+  /** How far the instruments have left after the last blow, 0..1. The blade raised in the salute passes over both of them: they make way as it starts. */
+  U.curtain = () => (duel.state !== 'won' ? 0 : Math.max(smooth(1.0, 1.7, duel.stateT), bow < 0 ? 0 : smooth(0.02, 0.16, U.now - bow)));
   U.record = () => ({ time: duel.fightT, hits: run.hits, perfect: run.perfect, combo: run.best, taken: Math.round(run.taken) });
   const freshRun = () => ({ hits: 0, perfect: 0, combo: 0, best: 0, taken: 0, lastHit: -9 });
   run = freshRun();
@@ -114,7 +117,7 @@ export function createUi(ctx, duel) {
       if (U.S.menu === 'results') ctx.hud.menu(null);  // a new fight never starts under the record of the last
       hold(false);
       U.now += 1;                                    // nothing of the last fight is still "a moment ago"
-      run = freshRun(); wonAt = -1;
+      run = freshRun(); wonAt = bow = -1;
       const card = fresh && duel.withFoe; fresh = false;
       marks.reset(); foe.reset(card); me.reset(card); hints.reset(); walkOn();
       css(U.root, 'display', api.hud ? '' : 'none');
@@ -137,6 +140,7 @@ export function createUi(ctx, duel) {
         // the browser refused the mouse after a pause: back to the menu instead of a blind fight
         if (S.lockError && S.resumed && caught && !ctx.input.locked) { ctx.hud.menu('pause'); ctx.game.setPaused(true); S.lockError = true; S.resumed = false; }
       }
+      if (bow < 0 && duel.state === 'won' && duel.act.id === 'salute') bow = U.now;
       css(U.root, 'display', api.hud ? '' : 'none');
       if (!api.hud || !S.hudOn()) return;
       freeT = ctx.mode === 'play' && !ctx.input.locked ? freeT + dt : 0;

@@ -80,7 +80,7 @@ export function createFoeBar(U, A) {
       // ---- values
       if (e) st.hp = clamp(e.health / (e.maxHealth || duel.foe.FOE.health), 0, 1);
       if ((duel.state === 'won' || (e && (!e.alive || e.dying))) && st.deadT < 0) { st.deadT = U.now; st.hp = 0; }
-      const dead = st.deadT >= 0, gone = dead ? smooth(1.0, 1.7, U.now - st.deadT) : 0;
+      const dead = st.deadT >= 0, gone = dead ? Math.max(smooth(1.0, 1.7, U.now - st.deadT), U.curtain()) : 0;
       // ---- the card. The words come out of the rule one after the other
       const gone01 = !st.card ? 1 : st.leave < 0 ? 0 : smooth(0, st.out, U.now - st.leave);
       fade(card, st.card ? smooth(0, 0.2, age) * (1 - gone01) : 0);
@@ -184,7 +184,7 @@ export function createPlayerBar(U, A) {
     draw(dt) {
       const P = ctx.player, f = clamp(P.health / (P.maxHealth || 100), 0, 1), age = U.now - st.t0;
       const a = st.card ? smooth(0.9, 1.5, age) : smooth(0, 0.2, age);
-      fade(box, a * (duel.state === 'won' ? 1 - smooth(1.0, 1.7, duel.stateT) : 1));
+      fade(box, a * (1 - U.curtain()));
       css(box, 'transform', `translateX(${r2(-14 * (1 - easeOutCubic((age - (st.card ? 0.9 : 0)) / 0.5)))}px)`);
       const g = L.step(f, U.now, dt), hurt = 1 - smooth(0, 0.3, U.now - st.hurtT), low = 1 - smooth(0.2, 0.36, f);
       css(fill, 'width', `${r2(f * 100)}%`);
