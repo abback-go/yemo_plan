@@ -10,8 +10,8 @@
 
 /** Quad looks. uv ranges in the comment: u, v. */
 export const KIND = {
-  BLADE: 0,    // age 0 now .. 1 oldest,  0 hilt .. 1.04 just past the tip
-  SPARK: 1,    // 0 tail .. 1 head,       -1..1 across
+  BLADE: 0,    // age 0 now .. 1 oldest,  0 hilt .. 1.04 just past the tip   p = body 0 (only the line the tip draws) .. 1 (crescent)
+  SPARK: 1,    // 0 tail .. 1 head,       -1..1 across       p = keep the colour at the head 0..1
   CRESCENT: 2, // 0..1 along the arc,     0 back .. 1 cutting edge
   WAKE: 3,     // 0 at the edge .. 1 far behind, 0..1 along the arc
   BEAM: 4,     // 0..1 along,             -1..1 across       p = core share
@@ -21,6 +21,8 @@ export const KIND = {
   GLOW: 8,     // -1..1, -1..1
   STRAND: 9,   // metres along,           -1..1 across       p = tension 0..1
   STREAK: 10,  // 0..1 along,             -1..1 across       speed line, soft at both ends
+  STONE: 11,   // age 0 now .. 1 oldest,  0 root .. 1.03 tip of the statue's sword   p = body: molten edge, dark dust behind it
+  SHELL: 12,   // 0..1 along,             -1..1 across       afterimage of a limb or a blade: its two outlines, almost no filling
 };
 
 const HASH = /* glsl */`
@@ -79,22 +81,24 @@ float ray(float x, float y, float L, float W) {
 void main() {
   float u = vUv.x, v = vUv.y, p = vMisc.x, seed = vMisc.y;
   float I = 0.0, white = 0.0;
+  float veil = 0.0;                                            // how much of what is behind it a kind hides (dark dust)
   if (vKind == 0) {
-    float fade = pow(max(0.0, 1.0 - u), 1.35);
-    // fine brushed lines that run with the sweep, denser and brighter toward the tip
-    float n = noise2(vec2(v * 61.0 + seed, u * 1.7 + seed)) * 0.65 + noise2(vec2(v * 23.0 - seed, u * 0.9)) * 0.35;
-    float body = smoothstep(0.18, 0.98, v); body *= body;
-    float d = 1.0 - v;                                        // distance from the tip path, < 0 outside
-    float line = exp(-abs(d) * (d < 0.0 ? 190.0 : 62.0));     // the thin bright edge drawn by the point
-    float halo = exp(-max(d, 0.0) * 11.0) * smoothstep(-0.04, 0.0, d);
-    float lead = exp(-u * 15.0) * smoothstep(0.05, 0.7, v) * smoothstep(-0.02, 0.01, d);
-    float shade = body * mix(0.25, 1.25, n * n) * smoothstep(-0.015, 0.005, d);
-    I = fade * (shade * 0.30 + halo * 0.24 + line * 1.5 * (0.35 + 0.65 * fade)) + lead * 0.42;
-    white = fade * line * 0.8 + lead * 0.5;
+    // a crescent the point leaves in the air: a sharp outer line, light that is gone 40 % of the blade further
+    // in, pointed at the old end, at the young end and wherever the stroke was slow (strength carries the width)
+    float a = clamp(vCol.a, 0.0, 1.0), d = 1.0 - v;
+    float fade = pow(max(0.0, 1.0 - u), 1.15);
+    float lens = pow(max(0.0, sin(3.14159 * pow(clamp(u, 0.0, 1.0), 0.62))), 0.7);
+    float W = 0.012 + 0.40 * p * sqrt(a) * lens;
+    float x = clamp(d / W, 0.0, 1.0);
+    float n = noise2(vec2(v * 34.0 + seed, u * 1.3 + seed));
+    float body = (1.0 - x) * (1.0 - x) * (1.0 - x) * step(0.0, d) * p * mix(1.0, 0.55 + 0.9 * n, 0.5);
+    float line = exp(-abs(d) * (d < 0.0 ? 260.0 : 120.0));
+    I = fade * (line * 1.7 + body * 0.62);
+    white = fade * line * (0.35 + 0.45 * p);
   } else if (vKind == 1) {
     float a = 1.0 - v * v;
     I = a * a * pow(clamp(u, 0.0, 1.0), 1.4);
-    white = smoothstep(0.55, 1.0, u) * a;
+    white = smoothstep(0.55, 1.0, u) * a * (1.0 - p);
   } else if (vKind == 2) {
     float taper = pow(sin(3.14159 * clamp(u, 0.0, 1.0)), 0.55);
     float d = 1.0 - v;
@@ -144,6 +148,20 @@ void main() {
     float core = exp(-sq(a / (0.16 + 0.10 * flow)));
     I = core * (0.9 + 0.8 * flow) + exp(-a * 3.6) * (1.0 - a) * (0.30 + 0.35 * flow);
     white = core * (0.35 + 0.4 * p);
+  } else if (vKind == 11) {
+    // two tonnes of stone going past: a broad molten edge, torn streaks, and the dust it drags along
+    float a = clamp(vCol.a, 0.0, 1.0), d = 1.0 - v, fade = pow(max(0.0, 1.0 - u), 0.9);
+    float n = noise2(vec2(v * 19.0 + seed, u * 1.6)) * 0.6 + noise2(vec2(v * 53.0 - seed, u * 3.1)) * 0.4;
+    float inner = 1.0 - (0.25 + 0.75 * p) * sqrt(a);
+    float body = smoothstep(inner - 0.02, inner + 0.42, v) * smoothstep(-0.03, 0.01, d);
+    float edge = exp(-abs(d) * (d < 0.0 ? 70.0 : mix(26.0, 11.0, p)));
+    float torn = smoothstep(0.52, 0.74, n);
+    I = fade * (edge * 1.5 + torn * body * 0.75);
+    white = fade * edge * edge * 0.30;
+    veil = fade * body * a * (0.30 + 0.45 * n) * (1.0 - 0.6 * edge);
+  } else if (vKind == 12) {
+    float e = 1.0 - abs(v), ends = smoothstep(0.0, 0.12, u) * smoothstep(1.0, 0.86, u);
+    I = (exp(-sq((e - 0.10) / 0.075)) + 0.16 * smoothstep(0.0, 0.2, e)) * mix(1.0, ends, p);
   } else {
     float a = 1.0 - v * v;
     I = a * a * a * sq(sin(3.14159 * clamp(u, 0.0, 1.0)));
@@ -153,11 +171,12 @@ void main() {
     float z = texture(uDepth, gl_FragCoord.xy * uDepthInfo.zw).r * 2.0 - 1.0;
     float n = uDepthInfo.x, f = uDepthInfo.y;
     float sceneD = 2.0 * n * f / (f + n - z * (f - n));
-    I *= clamp((sceneD - vDepth) / vMisc.z, 0.0, 1.0);
+    float soft = clamp((sceneD - vDepth) / vMisc.z, 0.0, 1.0);
+    I *= soft; veil *= soft;
   }
-  if (I <= 0.0015) discard;
+  if (I + veil <= 0.0015) discard;
   float peak = max(vCol.r, max(vCol.g, vCol.b));
-  fragColor = vec4(mix(vCol.rgb, vec3(peak), clamp(white, 0.0, 1.0) * 0.75) * I, 0.0);
+  fragColor = vec4(mix(vCol.rgb, vec3(peak), clamp(white, 0.0, 1.0) * 0.75) * I, clamp(veil, 0.0, 0.85));
 }
 `;
 

@@ -45,16 +45,16 @@ export function createMarks(core) {
 
   /**
    * kind MARK.*, at: world point, normal: out of the stone, along: world direction of the cut,
-   * half: half length (m), wide: half width (m), tint: linear colour, actor/part: what was hit (null = static)
+   * half: half length (m), wide: half width (m), tint: linear colour, actor/part: what was hit (null = static), life: s (0: by kind)
    */
-  function add({ kind, at, normal, along, half, wide, tint, t, seed, cover = 1, actor = null, part = null, heat = 1, depth = 0.3 }) {
+  function add({ kind, at, normal, along, half, wide, tint, t, seed, cover = 1, actor = null, part = null, heat = 1, depth = 0.3, life = 0 }) {
     const N = normal.clone().normalize();
     const X = along.clone().addScaledVector(N, -along.dot(N));
     if (X.lengthSq() < 1e-4) { X.set(1, 0, 0).addScaledVector(N, -N.x); if (X.lengthSq() < 1e-3) X.set(0, 0, 1); }
     X.normalize();
     const Y = V().crossVectors(N, X);
     const m = {
-      kind, t0: t, seed, cover, heat, tint: [...tint], half, wide, depth,
+      kind, t0: t, seed, cover, heat, tint: [...tint], half, wide, depth, life, hot: 0,
       p: at.clone(), x: X, n: N.negate(), y: Y, bone: actor ? boneAt(actor, part, at) : null, actor,
     };
     if (m.bone) {
@@ -66,17 +66,19 @@ export function createMarks(core) {
     return m;
   }
 
-  function frame(t, flash) {
+  /** t: action time; dtR: real seconds of this picture. Heat goes on cooling in a hit-stop, or the held picture is a white hole. */
+  function frame(t, flash, dtR = 0) {
     let k = 0;
     for (let i = 0; i < list.length; i++) {
-      const m = list[i], age = t - m.t0, life = LIFE[m.kind];
+      const m = list[i], age = t - m.t0, life = m.life || LIFE[m.kind];
       if (age > life || (m.actor && !m.actor.alive)) { list.splice(i--, 1); continue; }
       if (m.bone) {
         const M = m.bone.matrixWorld; _n.setFromMatrix4(M);
         c.copy(m.p).applyMatrix4(M); x.copy(m.x).applyMatrix3(_n).normalize(); y.copy(m.y).applyMatrix3(_n).normalize(); n.copy(m.n).applyMatrix3(_n).normalize();
       } else { c.copy(m.p); x.copy(m.x); y.copy(m.y); n.copy(m.n); }
-      const u = Math.max(0, age), q = Math.max(0, 1 - u / HEAT), h = m.heat * q * q * (4.2 * q * q * q + 0.55) * (0.25 + 0.75 * flash);
-      const open = Math.min(1, 0.55 + u * 9), fade = Math.min(1, (life - u) / 1.2);
+      const u = Math.max(0, age); m.hot = Math.max(u, m.hot + (m.shown ? 0.6 * dtR : 0)); m.shown = true;
+      const q = Math.max(0, 1 - m.hot / HEAT), h = m.heat * q * q * (4.2 * q * q * q + 0.55) * (0.25 + 0.75 * flash);
+      const open = Math.min(1, 0.55 + u * 9), fade = Math.min(1, (life - u) / Math.min(1.2, life * 0.8));
       x.multiplyScalar(m.half * open); y.multiplyScalar(m.wide); n.multiplyScalar(m.depth);
       attr.aC.setXYZW(k, c.x, c.y, c.z, m.kind);
       attr.aX.setXYZW(k, x.x, x.y, x.z, h);
