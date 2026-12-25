@@ -49,7 +49,7 @@ export function createBody(ctx, e, skin) {
   const vel = V(), want = V(), disp = V(), was = V(), acc = V(), lastVel = V(), look = V();
   const past = Array.from({ length: PAST }, () => ({ P: new Float64Array(CH.N), x: 0, z: 0, yaw: 0, a: V(), b: V() })), held = new Float64Array(CH.N);
   let pastN = 0;
-  const S = { t: 0, act: null, bounce: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, loose: 0, heaveT: 0.3, heaveWas: 0.3, heaveN: 0, loosed: 0, jerk: null, rattle: null, idleT: 0, idleN: 0 };
+  const S = { t: 0, act: null, bounce: null, moves: [], yawRate: 0, face: null, turn: FOE.turn, run: 0, walk: 0, back: 0, side: 0, accel: FOE.accel, tremble: 0, bound: 0, bind: 0, loose: 0, heaveT: 0.3, heaveWas: 0.3, heaveN: 0, loosed: 0, jerk: null, rattle: null, balk: null, idleT: 0, idleN: 0 };
   const P = { x: 0, z: 0, yaw: 0 };
 
   function displacement(t, out) {
@@ -119,7 +119,7 @@ export function createBody(ctx, e, skin) {
     get act() { return S.act; },
     get speed() { return Math.hypot(vel.x, vel.z); },
     reset() {
-      S.act = null; S.bounce = null; pastN = 0; S.moves.length = 0; shoves.length = 0; S.loosed = 0; S.jerk = S.rattle = null; S.idleT = S.idleN = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = S.loose = 0; S.heaveT = S.heaveWas = 0.3; S.heaveN = 0; S.turn = FOE.turn; S.accel = FOE.accel;
+      S.act = null; S.bounce = null; pastN = 0; S.moves.length = 0; shoves.length = 0; S.loosed = 0; S.jerk = S.rattle = S.balk = null; S.idleT = S.idleN = 0; S.yawRate = 0; S.t = 0; S.run = S.walk = S.back = S.side = 0; S.face = null; S.tremble = 0; S.bound = S.bind = S.loose = 0; S.heaveT = S.heaveWas = 0.3; S.heaveN = 0; S.turn = FOE.turn; S.accel = FOE.accel;
       vel.set(0, 0, 0); want.set(0, 0, 0); lastVel.set(0, 0, 0); flinches.length = 0;
       for (const s of [lean, jolt, shake]) s.reset(); dip.reset();
       feet.reset(e.position.x, e.position.y, e.position.z, e.yaw, HOME.guard); blend.snap(); sk.reset();
@@ -187,11 +187,11 @@ export function createBody(ctx, e, skin) {
     },
     end() { if (!S.act) return; S.act = null; S.bounce = null; S.moves.length = 0; S.home = null; blend.cut(0.16); },
     /** What is left of his own way forward, against `dir`, shrinks to share k: the blow took it out of his legs. */
-    balk(dir, k) { for (const m of S.moves) if (m.x * dir.x + m.z * dir.z < 0) { m.x *= k; m.z *= k; } },
+    balk(dir, k, hold = 0.2) { S.balk = { x: dir.x, z: dir.z, k, until: S.t + hold }; for (const m of S.moves) if (m.x * dir.x + m.z * dir.z < 0) { m.x *= k; m.z *= k; } },
     shove(x, z, dur = 0.15) { shoves.push({ t: 0, dur, x, z }); S.loosed = dur + 0.3; },
     jerk(k, hold = 0.09) { S.jerk = { t: 0, k, hold }; },
     rattle(k, n = 12) { S.rattle = { k, n, from: ctx.time.tick }; },
-    push(t0, t1, x, z, kind = 'smooth') { S.moves.push({ t0, t1: Math.max(t1, t0 + 0.02), x, z, kind }); },
+    push(t0, t1, x, z, kind = 'smooth') { const b = S.balk; if (b && S.t < b.until && x * b.x + z * b.z < 0) { x *= b.k; z *= b.k; } S.moves.push({ t0, t1: Math.max(t1, t0 + 0.02), x, z, kind }); },
     predict,
 
     /**
