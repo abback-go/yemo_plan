@@ -180,7 +180,7 @@ export function createFoe(ctx, duel) {
     if (id === 'stagger' || (id === 'dash_run' && !spear)) return;       // on his knee, or a landslide at eighteen metres a second
     if (!duel.foeAwake && !spear && !loosened) return;                    // a statue on its plinth gives ground to the end of a string, not to a single stab
     if (!attacks.id && body.act && id !== 'ward' && body.act.t < 0.02) return;   // driven back this very tick: that carries him already
-    body.shove(dir.x * m, dir.z * m, 0.15); body.balk(dir, 0.3);
+    body.shove(dir.x * m, dir.z * m, 0.15); body.balk(dir, 0.08);
   }
 
   /** The streams bite: his shoulders are thrown back before he knows what holds him. */
