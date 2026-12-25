@@ -31,7 +31,7 @@ function cells(x, y, z, s) {
 }
 
 // ---- marks collected per texel
-const A = { h: 0, crease: 0, wear: 0, burn: 0, thread: 0, silver: 0, hole: 0, twist: 1 };
+const A = { h: 0, crease: 0, wear: 0, burn: 0, thread: 0, silver: 0, hole: 0, twist: 1, sign: 0 };
 /** Row of stitches: d = mm from the row, t = mm along it. */
 function stitch(d, t, { k = 1, pitch = 1.9, len = 1.35, w = 0.24, silver = 0 } = {}) {
   if (Math.abs(d) > 1.2 || k <= 0) return;
@@ -87,8 +87,8 @@ export function paintGloveAtlas(seed, detail = 1) {
 
   return (u, v, o) => {
     const px = u * W, py = v * H;
-    A.h = 0; A.crease = 0; A.wear = 0; A.burn = 0; A.thread = 0; A.silver = 0; A.hole = 0; A.twist = 1;
-    let col = HIDE, rough = 0.56, metal = 0, grain = 1, size = 0.72, stud = -1, shade = 1, tone = 0;
+    A.h = 0; A.crease = 0; A.wear = 0; A.burn = 0; A.thread = 0; A.silver = 0; A.hole = 0; A.twist = 1; A.sign = 0;
+    let col = HIDE, rough = 0.56, metal = 0, grain = 1, size = 0.72, stud = -1, shade = 1, tone = 0, gloss = 0;
 
     let dg = null; for (const q of digits) if (inRect(q.rect, px, py)) { dg = q; break; }
     if (dg) {
@@ -111,7 +111,8 @@ export function paintGloveAtlas(seed, detail = 1) {
         const d = s - J; if (Math.abs(d) > 9) return;
         const amp = (k ? 0.7 : 1), wob = 0.9 * (n2(P[0] * 0.28 + k * 7, P[1] * 0.28, seed + 41) - 0.5);
         for (let q = -1; q <= 1; q++) fold(d - q * (2.3 + 0.3 * wob) - wob + 0.5 * (1 - sn), 0.55, back * amp * (q ? 0.34 : 0.5) * smooth(0.12, 0.5, sn + 0.4 * (n2(P[0] * 0.5, q * 5 + k, seed + 43) - 0.5)));
-        fold(d + 1.0 - 0.5 * wob, 0.5, front * amp * 0.95); fold(d + 3.1 - wob, 0.42, front * amp * 0.45); fold(d - 1.5 + wob, 0.4, front * amp * 0.4);
+        fold(d + 1.0 - 0.5 * wob, 0.55, front * amp * 1.5); fold(d + 3.2 - wob, 0.45, front * amp * 0.85); fold(d - 1.6 + wob, 0.42, front * amp * 0.8);
+        gloss = Math.max(gloss, (k ? 0.7 : 1) * g2(d + 0.6, 3.4) * smooth(0.45, 0.95, sn));            // drawn tight over the bone
         A.wear = Math.max(A.wear, 0.62 * amp * g2(d + 1, 4.4) * smooth(0.35, 0.95, sn));
       });
       A.burn = Math.max(A.burn, 0.75 * smooth(T - 20, T - 9, s) * smooth(0.1, 0.8, -sn));
@@ -135,15 +136,15 @@ export function paintGloveAtlas(seed, detail = 1) {
         for (const k of KN) A.wear = Math.max(A.wear, 0.6 * g2(Math.hypot(x - k[0], z - k[1]), 7));
         // three points: cords that run up between the knuckles, drawn together toward the wrist
         for (let k = 0; k < 3; k++) {
-          const f = smooth(-24, -84, z), xk = mix(MID[k][0] * 0.42 - 1.5, MID[k][0], f), on = smooth(-79, -76.5, z) * (1 - smooth(-37, -34, z));
+          const f = smooth(-34, -84, z), xk = mix(MID[k][0] * 0.32 - 15.5, MID[k][0], f), on = smooth(-79, -76.5, z) * (1 - smooth(-51.5, -48, z));
           const d = x - xk; if (Math.abs(d) > 3) continue;
           A.h += 0.16 * on * g2(d, 0.8); cord(d, z, 0.42, on); stitch(Math.abs(d) - 1.0, z, { k: on * 0.8, pitch: 1.6, len: 1.0, w: 0.17 });
           // a small leaf closes each cord at the knuckles
           const lz = (z + 80.5) / 4.6, lw = Math.abs(lz) < 1 ? 1.5 * Math.pow(1 - lz * lz, 0.8) * (1 - 0.35 * lz) : 0;
           if (lw > 0 && Math.abs(d) < lw + 0.3) { const c = 1 - smooth(lw - 0.25, lw + 0.1, Math.abs(d)); if (c > A.thread) { A.thread = c; A.silver = 1; A.twist = 0.62 + 0.38 * Math.abs(Math.sin((z * 1.4 + Math.abs(d) * 2.6) * 2.4)); } }
         }
-        // two linked rings where the cords meet
-        for (const [cx, cz, rr] of [[-4.6, -26.5, 5.2], [1.6, -26.5, 5.2]]) { const q = Math.hypot(x - cx, z - cz) - rr; cord(q, Math.atan2(z - cz, x - cx) * rr, 0.46); A.h += 0.12 * g2(q, 0.7); }
+        // two linked rings where the cords meet, on the thumb side: that is the side the eye sees of an idle left hand
+        for (const [cx, cz, rr] of [[-22.2, -39.5, 6.0], [-14.6, -39.5, 6.0]]) { const q = Math.hypot(x - cx, z - cz) - rr; cord(q, Math.atan2(z - cz, x - cx) * rr, 0.6); A.h += 0.12 * g2(q, 0.7); A.sign = Math.max(A.sign, g2(q, 0.7)); }
         // fine stretch folds between the knuckles and across the wrist
         for (const m of MID) { const dz = z - m[1]; if (dz > 1 && dz < 18) for (const sg of [-1, 1]) fold(x - m[0] - sg * 0.24 * dz, 0.6, 0.35 * smooth(1, 5, dz) * (1 - smooth(9, 18, dz))); }
         for (let q = 0; q < 3; q++) fold(z + 3 + q * 4.4 - 1.6 * n2(x * 0.09, q * 7.7, seed + 60), 0.75, 0.34 * smooth(0.25, 0.6, n2(x * 0.12, q * 3.1, seed + 61)));
@@ -205,6 +206,7 @@ export function paintGloveAtlas(seed, detail = 1) {
     // rubbed crowns: lighter and smoother, never a clean stripe
     if (A.wear > 0.01) { const w = Math.min(1, A.wear * smooth(0.12, 0.85, 0.75 * n2(x / 3.1 + y / 4, z / 3.1 - y / 5, seed + 11) + 0.3 * plate)); r = mix(r, RUB[0] * shade, w); g = mix(g, RUB[1] * shade, w); bl = mix(bl, RUB[2] * shade, w); rough -= 0.1 * w; }
     if (A.burn > 0.01) { r *= 1 - 0.2 * A.burn; g *= 1 - 0.22 * A.burn; bl *= 1 - 0.22 * A.burn; rough -= 0.12 * A.burn; }
+    rough -= 0.2 * gloss; A.h *= 1 - 0.5 * gloss;
     const cd = clamp(A.crease); r *= 1 - 0.46 * cd; g *= 1 - 0.5 * cd; bl *= 1 - 0.5 * cd; rough += 0.1 * cd;
     if (A.hole > 0) { const k = 1 - 0.55 * A.hole; r *= k; g *= k; bl *= k; A.h -= 0.1 * A.hole; }
     if (A.thread > 0.01) {
@@ -212,6 +214,6 @@ export function paintGloveAtlas(seed, detail = 1) {
       r = mix(r, C[0] * k, A.thread); g = mix(g, C[1] * k, A.thread); bl = mix(bl, C[2] * k, A.thread);
       A.h += (A.silver ? 0.3 : 0.14) * A.thread * k; rough = mix(rough, A.silver ? 0.4 : 0.62, A.thread); if (A.silver) metal = 0.75 * A.thread;
     }
-    o.r = r; o.g = g; o.b = bl; o.h = A.h; o.rough = clamp(rough, 0.3, 0.95); o.metal = metal;
+    o.r = r; o.g = g; o.b = bl; o.h = A.h; o.rough = clamp(rough, 0.3, 0.95); o.metal = metal; o.e = A.sign;
   };
 }
