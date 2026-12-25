@@ -262,7 +262,8 @@ export function createCombat(ctx, duel) {
       if (charge) reach.kick(0.05, -0.012, 0.1); else reach.kick(0.045, 0.006, 0.12);
     }
     act.phase = t <= def.active[1] && S.halt < 0 ? 'active' : 'recover';
-    if (!charge && S.halt >= 0 && act.t < def.active[1]) act.t = Math.min(def.active[1], act.t + 0.02);      // the reaching arm has nothing left to reach for
+    // the reaching arm has nothing left to reach for; stopped at the very start it first has to get out of whatever it was doing
+    if (!charge && S.halt >= 0 && act.t < def.active[1]) act.t = Math.min(def.active[1], act.t + 0.02 * Math.min(1, act.t / 0.05));
     if (!e || S.grazed || !dash.run.cut && !charge) return;
     let h = null;
     if (charge) { if (ended || (S.halt < 0 && t > act.cutT + 0.02)) h = pointed(MELEE.gap + 0.35); } else if (t >= act.cutT - 0.013 && t <= act.cutT + 0.035) h = dash.cutNow(t >= act.cutT - EPS);

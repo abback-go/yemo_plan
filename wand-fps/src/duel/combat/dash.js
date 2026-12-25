@@ -244,6 +244,10 @@ export function createDash(ctx, duel, foeOf, body) {
       dir = turned(R.wish, R.turn, V());
     }
     const last = u1 >= 1 - 1e-6;
+    // brushing the edge of the floor he glides along it: pushed into it at this speed he would catch on the pier behind
+    _d.copy(P.position).addScaledVector(dir, l); duel.arena.clamp(_d).sub(P.position).setY(0);
+    const offX = Math.abs(dir.x * l - _d.x) > 1e-6, offZ = Math.abs(dir.z * l - _d.z) > 1e-6;
+    if ((offX || offZ) && (!offX || Math.abs(dir.x) < 0.5) && (!offZ || Math.abs(dir.z) < 0.5) && _d.length() > 1e-4) { l = _d.length(); dir = _d.clone().divideScalar(l); }
     R.t += dt; R.dir = dir.clone();
     const dur = Math.max(1 / HZ, (last ? 1 : 2) * dt);
     P.dash(dir, Math.max(1e-4, (l / dt) * dur), dur);
