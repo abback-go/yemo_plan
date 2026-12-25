@@ -77,11 +77,12 @@ export function createDash(K) {
     const ahead = -D.dot(K.camB), foot = V(p.x, K.floorY, p.z), X = V().crossVectors(D, UP).normalize();
     // a pillar is as often met with a shoulder as with the chest, and its plinth with the shin: his own width is swept, at two heights.
     // Cut short with nothing at his nose (the edge of the arena): the air he pushed goes on and knocks the dust off the stone behind it
-    const cut = S.still >= 2, far = cut ? 1.9 : 0.45;
+    const cut = S.t < 0.14, far = cut ? 1.9 : 0.45;
     let wall = null;
-    for (const y of [1, P.radius + 0.08]) {
-      const h = wall ? null : ctx.physics.sphereCast(V(p.x, p.y + y, p.z).addScaledVector(D, -0.12), D, P.radius - 0.03, far, { hitboxes: false });
-      if (h && !h.actor && -h.normal.dot(D) > 0.3) wall = h;
+    for (const g of cut ? [0, -0.38, 0.38] : [0]) for (const y of [1, P.radius + 0.08]) {
+      if (wall) break;
+      const w = V().copy(D).multiplyScalar(Math.cos(g)).addScaledVector(X, Math.sin(g)), h = ctx.physics.sphereCast(V(p.x, p.y + y, p.z).addScaledVector(D, -0.12), w, P.radius - 0.03, far, { hitboxes: false });
+      if (h && !h.actor && -h.normal.dot(w) > 0.3) wall = h;
     }
     for (let i = 0; i < 3; i++) {
       // the way he looks is the way he flew: a puff at his own feet is under the picture, so they roll on ahead to where he sees them
@@ -99,7 +100,7 @@ export function createDash(K) {
     if (!hit) return;
     const N = wall.normal.clone().normalize(), at = wall.point.clone().addScaledVector(N, 0.05), low = at.y - p.y < 0.7 ? 1 : 0, near = 1 - 0.45 * smooth(0.3, 1.9, wall.distance);      // off a plinth it is thrown up into the picture
     K.stone(at, V().copy(N).multiplyScalar(1 - 0.6 * low).addScaledVector(UP, 0.35 + 1.1 * low).normalize(), 14, { size: [0.008, 0.038], speed: [0.8 + 1.4 * low, 2.9 + 1.4 * low], cone: 0.9, spread: 0.3, life: 1 });
-    for (let i = 0; i < 7; i++) dust(at.clone().addScaledVector(X, rng.float(-0.35, 0.35)).add(V(0, low ? rng.float(0, 0.5) : rng.float(-0.6, 0.7), 0)), 1, V().copy(N).multiplyScalar(1 - 0.7 * low).addScaledVector(X, rng.float(-0.9, 0.9)).addScaledVector(UP, -0.2 + 1.5 * low).normalize(), { low: true, albedo: PALE, speed: [0.6 + 1.6 * low, 1.8 + 1.6 * low], cone: 0.7, size0: [0.08, 0.13], size1: [0.32, 0.55], life: [0.45, 0.85], alpha: 0.75 * near, drag: 3 });
+    for (let i = 0; i < 7; i++) dust(at.clone().addScaledVector(X, rng.float(-0.35, 0.35)).add(V(0, low ? rng.float(0, 0.5) : rng.float(-0.6, 0.7), 0)), 1, V().copy(N).multiplyScalar(1 - 0.7 * low).addScaledVector(X, rng.float(-0.9, 0.9)).addScaledVector(UP, -0.2 + 1.5 * low).normalize(), { low: true, albedo: PALE, speed: [0.6 + 1.6 * low, 1.8 + 1.6 * low], cone: 0.7, size0: [0.07, 0.11], size1: [0.26, 0.42], life: [0.4, 0.7], alpha: 0.6 * near, drag: 3 });
     const cam = duel.motion && duel.motion.camera;                        // the shoulder takes it: half a degree, gone in a tenth of a second
     if (cam && cam.kick) { const sx = D.dot(K.camR), f = -D.dot(K.camB); cam.kick({ pitch: 0.5 * Math.sign(f || 1) * Math.max(0.5, Math.abs(f)), roll: -1.1 * sx, z: 0.02 * f, x: -0.02 * sx }); }
   }
