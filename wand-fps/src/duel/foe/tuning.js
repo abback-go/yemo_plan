@@ -16,7 +16,7 @@ export const FOE = {
   dogged: 0.5,                                    // below this share of health only a perfect parry breaks his string off
   ward: { damage: 0.12, poise: 1.2, cos: 0.42, answer: 0.16 },   // a blow taken on the blade: share of the damage, factor on the poise, how far round he sees (cos), s off his rest per warded blow
   bound: { move: 0.3, turn: 0.35, hold: 1.0, dash: 11.5, hitch: 0.1 },    // drawn tight by the streams: share of his pace and turning left, s before he tears loose, m/s his dash still makes, s a blow of his hangs in them before it comes free
-  pace: { length: 72, k: 1, min: 0.85, max: 1.3 },   // the bout keeps its length: his stone gives a little more when it drags, a little less when it runs ahead of `length` s
+  pace: { length: 68, k: 1, min: 0.85, max: 1.3 },   // the bout keeps its length: his stone gives a little more when it drags, a little less when it runs ahead of `length` s
   partMul: { head: 1.5, weak: 2, body: 1, limb: 0.85 },
 };
 
