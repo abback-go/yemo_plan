@@ -20,6 +20,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const FOE_ONLY = { team: 'player', statics: false };
 const STONE_ONLY = { hitboxes: false };
+const BOW = 0.14;                             // m: the middle of the young arc off `visual` (fx/index.js drawCrescent)
 
 export function createShots(ctx, duel, foeOf, strike) {
   const list = [];
@@ -45,11 +46,13 @@ export function createShots(ctx, duel, foeOf, strike) {
     const def = act.def, bolt = !def.sweep, S = SWORDLIGHT, B = S.bolt;
     const dir = assist(P.eye, basis.f.clone()), roll = cutRoll(def);
     const right = basis.r.clone().multiplyScalar(Math.cos(roll)).addScaledVector(basis.u, Math.sin(roll));
-    const from = bolt ? duel.arms.anchors.tip.clone() : P.eye.clone().addScaledVector(dir, 1.15).addScaledVector(basis.u, -0.08);
+    // a crescent peels off the film of light where the edge crosses the line of aim; fx draws its arc BOW beside `visual`
+    const bow = V().crossVectors(dir, right).normalize(); if (bow.dot(basis.u) - 0.35 * bow.dot(basis.r) < 0) bow.negate();
+    const from = bolt ? duel.arms.anchors.tip.clone() : P.eye.clone().addScaledVector(dir, 1.1).addScaledVector(bow, -BOW).addScaledVector(right, 0.15);
     const s = {
       kind: bolt ? 'bolt' : 'crescent', id: def.id, serial: act.serial, combo: act.combo, def, alive: true, struck: false, expired: false,
       position: P.eye.clone(), prev: P.eye.clone(), origin: P.eye.clone(), visual: from.clone(), from, offset: from.clone().sub(P.eye),
-      direction: dir, right, roll, q: orient(new THREE.Quaternion(), dir, right),
+      direction: dir, right, roll, q: orient(new THREE.Quaternion(), dir, right), mid: bow.multiplyScalar(BOW),       // visual + mid = middle of the drawn arc
       speed: bolt ? B.speed : S.speed, range: bolt ? B.range : S.range, radius: bolt ? B.radius : S.radius, width: bolt ? 0 : S.width, length: bolt ? B.length : 0.5,
       travelled: 0, age: 0, pierce: bolt, hit: null, charge: 0,
     };
@@ -166,8 +169,23 @@ export function createShots(ctx, duel, foeOf, strike) {
     }
   }
   function place(s) {
-    const k = clamp(1 - s.travelled / (s.kind === 'lance' ? 12 : 6), 0, 1);
+    const k = clamp(1 - (s.travelled - (s.born || 0)) / (s.kind === 'lance' ? 12 : 6), 0, 1);
     s.visual.copy(s.position).addScaledVector(s.offset, k * k);
+  }
+
+  /**
+   * Per frame, when the sword of this picture stands: a crescent that is about to be seen for the first time lies
+   * on the edge, where the blade is nearest to the line of aim, and peels off from there.
+   */
+  function frame() {
+    for (const s of list) {
+      if (s.kind !== 'crescent' || s.born !== undefined) continue;
+      const A = duel.arms.anchors, at = V(), p = V(); let least = 9;
+      for (let i = 0; i <= 10; i++) { p.lerpVectors(A.base, A.tip, 0.5 + 0.045 * i).sub(P.eye); const a = p.angleTo(s.direction); if (a < least) { least = a; at.copy(p); } }
+      s.born = s.travelled;
+      s.visual.copy(P.eye).add(at).sub(s.mid);
+      s.offset.subVectors(s.visual, s.position);
+    }
   }
 
   /** The far side of the body along the flight: where a piercing blow comes out. */
@@ -192,5 +210,5 @@ export function createShots(ctx, duel, foeOf, strike) {
     });
   }
 
-  return { list, swordLight, lance, sendBack, step, clear() { for (const s of list) spend(s); list.length = 0; } };
+  return { list, swordLight, lance, sendBack, step, frame, clear() { for (const s of list) spend(s); list.length = 0; } };
 }
