@@ -68,9 +68,9 @@ export function paintSleeve(seed) {
     if (v < B.lining) {
       r = 0.05; g = 0.055; b = 0.085; h = 0; rough = 0.5;
     } else if (v < B.hem) {                                            // twisted silver cord
-      const p = (v - B.lining) / (B.hem - B.lining), tw = Math.sin((u * 58 + p * 1.2) * TAU) * 0.5 + 0.5;
-      const k = 0.5 + 0.5 * tw;
-      r = 0.68 * k; g = 0.7 * k; b = 0.75 * k; h = 0.9 * Math.pow(tw, 0.7); rough = 0.36; metal = 0.9;
+      const p = (v - B.lining) / (B.hem - B.lining), tw = Math.sin((u * 27 + p * 0.9) * TAU) * 0.5 + 0.5;
+      const k = 0.55 + 0.45 * tw;                                      // (a finer twist is as wide as a pixel and flickers in rainbow colours)
+      r = 0.62 * k; g = 0.64 * k; b = 0.68 * k; h = 0.9 * Math.pow(tw, 0.7); rough = 0.44; metal = 0.75;
     } else {
       // close-napped wool, a fine diagonal twill you only see near by
       const tw = Math.sin((u * 150 + v * 260) * TAU) * 0.5 + 0.5, wool = 0.6 * fiber + 0.4 * tw;
