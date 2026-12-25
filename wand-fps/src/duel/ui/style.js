@@ -16,21 +16,10 @@ export const CSS = `
 
 /* ---------- foe ---------- */
 .wd-foe { position: absolute; left: -400px; top: 0; width: 800px; height: 0; }
-.wd-veil { position: absolute; left: 40px; right: 40px; top: -40px; height: 128px;
+.wd-veil { position: absolute; left: 40px; right: 40px; top: -46px; height: 128px;
   background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(5,6,12,0.7) 0%, rgba(5,6,12,0.42) 45%, rgba(5,6,12,0) 100%); }
-.wd-foe-n { position: absolute; left: 0; right: 0; top: 15px; text-align: center; transform-origin: 50% 0; font: 700 55px/1 ${SERIF}; letter-spacing: 0.24em; text-indent: 0.24em;
-  color: ${C.parch}; text-shadow: 0 3px 4px rgba(0,0,0,0.95), 0 0 20px rgba(0,0,0,0.8); white-space: nowrap; }
-.wd-card { position: absolute; left: 0; right: 0; top: 112px; height: 170px; }
-.wd-card::before { content: ''; position: absolute; left: 0; right: 0; top: -92px; bottom: -58px; z-index: -1;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(4,5,10,0.8) 0%, rgba(4,5,10,0.62) 45%, rgba(4,5,10,0) 100%); }
-.wd-card-k { position: absolute; left: 0; right: 0; top: -8px; display: flex; justify-content: center; align-items: center; gap: 14px;
-  font: 600 11.5px/1 ${FONT}; letter-spacing: 0.44em; color: ${C.gold}; text-shadow: ${TS}; white-space: nowrap; }
-.wd-card-k .wh-rule { width: 56px; }
-.wd-card-o { position: absolute; left: 0; right: 0; top: 100px; display: flex; justify-content: center; align-items: center; gap: 12px; }
-.wd-card-o .wh-rule { width: 170px; }
-.wd-card-o i { display: block; width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid ${C.goldHi}; }
-.wd-card-s { position: absolute; left: 0; right: 0; top: 122px; text-align: center; font: 500 14.5px/1 ${SERIF}; letter-spacing: 0.24em; text-indent: 0.24em;
-  color: #efe7d3; text-shadow: ${TS}; white-space: nowrap; }
+.wd-foe-n { position: absolute; left: 0; right: 0; top: 15px; text-align: center; font: 700 17px/1 ${SERIF}; letter-spacing: 0.24em; text-indent: 0.24em;
+  color: ${C.parch}; text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.8); white-space: nowrap; }
 .wd-gauge { position: absolute; left: 170px; width: 460px; top: 42px; height: 20px; transform-origin: 50% 0; }
 .wd-fb { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: rgba(9,10,16,0.82); box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 8px rgba(0,0,0,0.5);
   clip-path: polygon(0 50%, 5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%); }
@@ -46,30 +35,41 @@ export const CSS = `
 .wd-tile b { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #fff6df; opacity: 0; }
 .wd-poise.open .wd-tile i { background: #ffb061; box-shadow: 0 0 5px rgba(255,140,60,0.9); }
 
+/* ---------- title card: upper left, where the sword never rests ---------- */
+.wd-card { position: absolute; left: -556px; top: -210px; width: 520px; height: 150px; }
+.wd-card::before { content: ''; position: absolute; left: -190px; top: -120px; width: 780px; height: 390px; z-index: -1;
+  background: radial-gradient(ellipse 50% 50% at 46% 50%, rgba(4,5,10,0.84) 0%, rgba(4,5,10,0.66) 42%, rgba(4,5,10,0) 100%); }
+.wd-card-r { position: absolute; left: 0; top: 0; width: 1px; height: 150px; transform-origin: 0 0; background: linear-gradient(180deg, rgba(220,188,120,0), ${C.gold} 22%, ${C.gold}); }
+.wd-card-d { position: absolute; left: -3.5px; top: 0; width: 8px; height: 8px; border: 1px solid ${C.goldHi}; background: rgba(8,10,16,0.8); }
+.wd-card-k { position: absolute; left: 28px; top: 16px; font: 600 13px/1 ${FONT}; letter-spacing: 0.4em; color: ${C.gold}; text-shadow: ${TS}; white-space: nowrap; }
+.wd-card-n { position: absolute; left: 25px; top: 44px; font: 700 58px/1 ${SERIF}; letter-spacing: 0.12em; color: ${C.parch}; text-shadow: 0 3px 4px rgba(0,0,0,0.95), 0 0 20px rgba(0,0,0,0.8); white-space: nowrap; }
+.wd-card-s { position: absolute; left: 28px; top: 121px; font: 500 16px/1 ${SERIF}; letter-spacing: 0.2em; color: #efe7d3; text-shadow: ${TS}; white-space: nowrap; }
+
 /* ---------- player ---------- */
-.wd-me { position: absolute; left: 34px; bottom: 30px; width: 300px; }
-.wd-me::before { content: ''; position: absolute; left: -70px; bottom: -64px; width: 420px; height: 170px; z-index: -1;
-  background: radial-gradient(ellipse 50% 50% at 46% 58%, rgba(5,6,12,0.5) 0%, rgba(5,6,12,0.24) 50%, rgba(5,6,12,0) 100%); }
-.wd-pips { display: flex; gap: 20px; margin: 0 0 9px 1px; }
-.wd-pip { display: flex; align-items: center; gap: 5px; height: 22px; }
-.wd-pip svg { width: 25px; height: 25px; margin-left: -4px; overflow: visible; }
-.wd-pip-t { display: flex; align-items: center; gap: 6px; font: 600 12px/1 ${FONT}; letter-spacing: 0.08em; color: ${C.parch}; text-shadow: ${TS}; white-space: nowrap; }
-.wd-pip-t .wh-key { height: 16px; min-width: 16px; padding: 0 4px; font-size: 9.5px; border-color: rgba(239,231,211,0.55); }
+.wd-me { position: absolute; left: 32px; bottom: 28px; width: 320px; }
+.wd-me::before { content: ''; position: absolute; left: -110px; bottom: -92px; width: 540px; height: 230px; z-index: -1;
+  background: radial-gradient(ellipse 50% 50% at 46% 56%, rgba(5,6,12,0.8) 0%, rgba(5,6,12,0.74) 46%, rgba(5,6,12,0.4) 68%, rgba(5,6,12,0) 100%); }
+.wd-pips { display: flex; gap: 22px; margin: 0 0 10px 0; }
+.wd-pip { display: flex; align-items: center; gap: 5px; height: 26px; }
+.wd-pip svg { width: 30px; height: 30px; margin-left: -4px; overflow: visible; }
+.wd-pip-t { display: flex; align-items: center; gap: 8px; font: 700 17px/1 ${FONT}; letter-spacing: 0.06em; color: #f6f0e0; text-shadow: ${TS}; white-space: nowrap; }
+.wd-pip-t .wh-key { height: 21px; min-width: 21px; padding: 0 6px; font-size: 13px; color: inherit; border-color: rgba(239,231,211,0.6); background: rgba(8,10,16,0.75); }
 .wd-hp { display: flex; align-items: center; gap: 8px; height: 14px; }
 .wd-hp svg { width: 14px; height: 14px; margin-left: 1px; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.8)); }
-.wd-hp-b { position: relative; width: 216px; height: 5px; background: rgba(9,10,16,0.78); box-shadow: 0 0 0 1px rgba(0,0,0,0.45), 0 0 8px rgba(0,0,0,0.45);
+.wd-hp-b { position: relative; width: 226px; height: 5px; background: rgba(9,10,16,0.78); box-shadow: 0 0 0 1px rgba(0,0,0,0.45), 0 0 8px rgba(0,0,0,0.45);
   clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 50%, calc(100% - 4px) 100%, 0 100%); }
 .wd-hp-g, .wd-hp-f { position: absolute; left: 0; top: 0; bottom: 0; }
 .wd-hp-g { background: #ff8a66; }
-.wd-hp-n { width: 32px; font: 700 14px/1 ${FONT}; color: ${C.parch}; text-shadow: ${TS}; }
+.wd-hp-n { width: 36px; font: 700 16px/1 ${FONT}; color: ${C.parch}; text-shadow: ${TS}; }
 
-/* ---------- hint ---------- */
-.wd-hint { position: absolute; left: -320px; width: 640px; bottom: 74px; display: flex; justify-content: center; align-items: center; gap: 11px;
-  font: 600 16px/1 ${FONT}; letter-spacing: 0.05em; color: ${C.parch}; text-shadow: ${TS}; white-space: nowrap; }
-.wd-hint::before { content: ''; position: absolute; left: 60px; right: 60px; top: -14px; bottom: -14px; z-index: -1;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(5,6,12,0.72) 0%, rgba(5,6,12,0.5) 45%, rgba(5,6,12,0) 100%); }
+/* ---------- hint: left of the middle, the one place no hand, blade or sight ever rests on (NOTES.md, measured) ---------- */
+.wd-hint { position: absolute; left: -556px; top: -37px; height: 34px; padding-left: 17px; display: flex; align-items: center; gap: 11px;
+  font: 600 17px/1 ${FONT}; letter-spacing: 0.03em; color: #f6f0e0; text-shadow: ${TS}; white-space: nowrap; }
+.wd-hint::before { content: ''; position: absolute; left: -70px; right: -60px; top: -34px; bottom: -34px; z-index: -1;
+  background: radial-gradient(ellipse 50% 50% at 46% 50%, rgba(5,6,12,0.8) 0%, rgba(5,6,12,0.66) 50%, rgba(5,6,12,0) 100%); }
+.wd-hint::after { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 1px; background: ${C.gold}; }
 .wd-hint-k { display: inline-flex; gap: 5px; }
-.wd-hint .wh-key { height: 25px; min-width: 25px; padding: 0 8px; font-size: 13px; border-color: ${C.goldHi}; color: ${C.goldHi}; background: rgba(8,10,16,0.8); }
+.wd-hint .wh-key { height: 26px; min-width: 26px; padding: 0 8px; font-size: 14px; border-color: ${C.goldHi}; color: ${C.goldHi}; background: rgba(8,10,16,0.8); }
 
 /* ---------- pause ---------- */
 .wd-pause { left: 84px; top: -196px; width: 380px; }
