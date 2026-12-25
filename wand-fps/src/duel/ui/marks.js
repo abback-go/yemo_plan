@@ -1,12 +1,16 @@
 // OWNER: duel/ui. What appears around the middle of the picture, all of it thin and gone within a
 // quarter of a second:
-//   dot      where the point of the sword goes; nothing while the ring sight is up
-//   cuts     the blow landed: a stroke broken around the dot, lying in the plane of the cut and
-//            running out the way the blade went. A thrust splits a small lozenge, the lance opens
-//            the segments of a ring. (No diagonal cross: that is a gun's hit marker.)
+//   dot      where the point of the sword goes; nothing while the ring sight is up, nor while a
+//            thrust stands in the stone
+//   cuts     the blow landed: a stroke broken around the middle, lying in the plane of the cut and
+//            running out the way the blade went. A thrust throws the four corners of a lozenge apart,
+//            the lance opens the segments of a ring. (No diagonal cross: that is a gun's hit marker.)
+//            All of them keep CLEAR px around the middle free: there the steel goes into the stone,
+//            and that is what the hit-stop is held for.
 //   guards   the blow was stopped: a silver bow that gives way, or, struck at the right moment, a
 //            golden ring that springs open
-//   wounds   crescents on the side the blow came from, far enough out to leave the foe free
+//   wounds   crescents on the side the blow came from, far enough out to leave the foe free; the
+//            last blow of the fight wipes them away: the picture is the victor's
 //   edge     the foe is out of sight: a small mark at the edge to turn to; it catches fire and grows
 //            until the blow falls when he attacks from there
 //
@@ -41,6 +45,9 @@ function stroke(parent, d, dark = 1.8) {
   const f = svg('path', { d }, g);
   return { g, f };
 }
+/** Nothing of a hit mark is drawn within this radius (design px). RIM adds the dark outline and a hair of air. */
+export const CLEAR = 24;
+const RIM = CLEAR + 4;
 const put = (g, x, y, rot = 0, s = 1) => attr(g, 'transform', `translate(${r2(x)} ${r2(y)}) rotate(${r2(rot)}) scale(${r2(s)})`);
 
 export function createMarks(U, A) {
@@ -54,23 +61,26 @@ export function createMarks(U, A) {
   svg('circle', { r: 1.9, fill: '#fffaf0' }, dot);
 
   // ------------------------------------------------------------------ cuts
-  const CUT = { life: 0.24, hold: 0.07 }, SPLIT = { life: 0.3, hold: 0.09 }, RING = { life: 0.36, hold: 0.1 };
+  const CUT = { life: 0.24, hold: 0.07 }, SPLIT = { life: 0.28, hold: 0.09 }, RING = { life: 0.36, hold: 0.1 };
+  // corner of the lozenge, its point at the origin and pointing up: thin arms that run out to nothing
+  const ARM = { x: 14, y: 11.5 }, CORNER = `M${-ARM.x},${ARM.y} L0,0 L${ARM.x},${ARM.y} L0,4.6 Z`;
   const cuts = [];
   for (let i = 0; i < 4; i++) {
     const g = svg('g', { style: 'display:none' }, pic);
-    const cut = svg('g', {}, g), lead = stroke(cut, blade(10, 56, 5.4, 0.26)), trail = stroke(cut, blade(-10, -33, 4.2, 0.3));
+    const cut = svg('g', {}, g), lead = stroke(cut, blade(0, 46, 5.4, 0.26)), trail = stroke(cut, blade(0, -23, 4.2, 0.3));
     const split = svg('g', {}, g), sides = [];
-    for (let k = 0; k < 4; k++) sides.push(stroke(split, blade(-12, 12, 5, 0.5)));
+    for (let k = 0; k < 4; k++) sides.push(stroke(split, CORNER, 1.5));
     const ring = svg('g', {}, g), arcs = [];
     for (let k = 0; k < 3; k++) arcs.push(stroke(ring, bow(24, 40, 3.6)));
     cuts.push({ g, cut, lead, trail, split, sides, ring, arcs, t0: -9, on: false, kind: '', rot: 0, size: 1, life: 0.24, hold: 0.07 });
   }
-  let nextCut = 0;
+  let nextCut = 0, hush = -9;        // hush: until when the dot leaves the middle to the steel
   function mark(kind, { rot = 0, size = 1, colour = STEEL, slow = 1 } = {}) {
     const c = cuts[nextCut]; nextCut = (nextCut + 1) % cuts.length;
     const L = kind === 'cut' ? CUT : kind === 'split' ? SPLIT : RING;
     Object.assign(c, { on: true, t0: U.now, kind, rot, size, life: L.life * slow, hold: L.hold * slow });
-    css(c.cut, 'display', kind === 'cut' || kind === 'kill' ? '' : 'none');
+    if (kind !== 'cut') hush = U.now + 0.16;
+    css(c.cut, 'display', kind === 'cut' ? '' : 'none');
     css(c.split, 'display', kind === 'split' || kind === 'kill' ? '' : 'none');
     css(c.ring, 'display', kind === 'ring' ? '' : 'none');
     for (const s of [c.lead, c.trail, ...c.sides, ...c.arcs]) attr(s.f, 'fill', colour);
@@ -83,24 +93,25 @@ export function createMarks(U, A) {
       if (age > c.life) { c.on = false; css(c.g, 'display', 'none'); continue; }
       css(c.g, 'display', '');
       attr(c.g, 'opacity', r2(age < c.hold ? 1 : 1 - smooth(c.hold, c.life, age)));
-      const out = easeOutCubic(age / 0.12), late = easeOutCubic(age / c.life);
-      put(c.g, 0, 0, 0, c.size);
-      if (c.kind === 'cut' || c.kind === 'kill') {
+      const out = easeOutCubic(age / 0.12), late = easeOutCubic(age / c.life), z = c.size;
+      if (c.kind === 'cut') {
         put(c.cut, 0, 0, c.rot);
-        put(c.lead.g, -8 + 16 * out + 5 * late, 0); put(c.trail.g, 4 - 6 * out, 0);
+        put(c.lead.g, RIM + 10 * out + 5 * late, 0, 0, z); put(c.trail.g, -RIM - 5 * out, 0, 0, z);
+      } else if (c.kind === 'ring') {
+        // the band of a bow lies inside its radius (24, 3.6 thick)
+        const s = Math.max(RIM / 20.4, z * (0.95 + 0.3 * out + 0.12 * late));
+        for (let k = 0; k < 3; k++) put(c.arcs[k].g, 0, 0, 120 * k + 26 * late, s);
+      } else {
+        const R = RIM + ARM.y * z + (c.kind === 'kill' ? 26 : 9) * out + (c.kind === 'kill' ? 14 : 5) * late;
+        for (let k = 0; k < 4; k++) { const a = (90 * k) / DEG; put(c.sides[k].g, Math.sin(a) * R, -Math.cos(a) * R, 90 * k, z); }
       }
-      if (c.kind === 'split' || c.kind === 'kill') {
-        const r = 10 + 8 * out + 5 * late;
-        for (let k = 0; k < 4; k++) { const a = (45 + 90 * k) / DEG; put(c.sides[k].g, Math.cos(a) * r, Math.sin(a) * r, 135 + 90 * k); }
-      }
-      if (c.kind === 'ring') for (let k = 0; k < 3; k++) put(c.arcs[k].g, 0, 0, 120 * k + 26 * late, 0.72 + 0.36 * out + 0.12 * late);
     }
   }
   /** Which mark a landed blow gets. */
   function hit(p) {
     const s = p.strength === undefined ? 0.5 : p.strength, far = p.ranged ? 0.8 : 1, act = duel.act;
     if (p.blocked) return mark('cut', { rot: 90 - cutRoll(MOVES[p.id] || MOVES.slash1) * DEG, size: 0.62 * far, colour: STEEL, slow: 0.6 });        // turned aside: a small bar across, not a wound
-    if (p.killed) return mark('kill', { rot: p.id === 'thrust' || p.id === 'lance_fire' ? -90 : -cutRoll(MOVES[p.id] || MOVES.slash1) * DEG, size: 1.45, colour: EMBER, slow: 1.9 });
+    if (p.killed) { calm = U.now; return mark('kill', { size: 1.35, colour: WARM, slow: 1.7 }); }
     if (p.id === 'lance_fire') return mark('ring', { size: 0.85 + 0.55 * (p.charge || 0), colour: (p.charge || 0) >= 1 ? WARM : ICE, slow: 0.8 + 0.5 * (p.charge || 0) });
     if (p.id === 'shard_return') return mark('split', { size: 0.95, colour: GOLD });
     if (p.id === 'thrust') return mark('split', { size: (0.85 + 0.4 * s) * far, colour: p.weak || s > 0.7 ? WARM : STEEL, slow: p.ranged ? 0.85 : 1.1 });
@@ -150,7 +161,9 @@ export function createMarks(U, A) {
   }
 
   // ------------------------------------------------------------------ wounds
+  const WIPE = 0.08;                 // s: the last blow takes every trace of the player's own wounds away
   const wounds = [];
+  let calm = -1;                     // when the last blow fell
   for (let i = 0; i < 4; i++) {
     const g = svg('g', { style: 'display:none' }, pic);
     svg('path', { d: bow(252, 27, 20), fill: '#b0140a', opacity: 0.42 }, g);
@@ -160,6 +173,7 @@ export function createMarks(U, A) {
   }
   const bearingOf = (v) => U.S.relBearing(v);
   function wound(p) {
+    if (calm >= 0) return;
     const P = ctx.player, src = new THREE.Vector3();
     if (p.attacker && p.attacker.position) src.copy(p.attacker.position);
     else if (p.sourcePosition) src.copy(p.sourcePosition);
@@ -174,13 +188,16 @@ export function createMarks(U, A) {
     w.src.copy(src);
   }
   function drawWounds() {
+    const wiped = calm < 0 ? 1 : 1 - smooth(0, WIPE, U.now - calm);
+    // the red rim of the picture is the campaign's pulse (hud/center.js): it goes the same way
+    if (calm >= 0) U.S.damagePulse *= wiped;
     for (const w of wounds) {
       if (!w.on) continue;
       const age = U.now - w.t0;
-      if (age > 1.5) { w.on = false; css(w.g, 'display', 'none'); continue; }
+      if (age > 1.3 || wiped <= 0) { w.on = false; css(w.g, 'display', 'none'); continue; }
       if (w.of && w.of.alive !== false) w.src.copy(w.of.position);
       css(w.g, 'display', '');
-      attr(w.g, 'opacity', r2(w.k * (1 - smooth(0.45, 1.5, age))));
+      attr(w.g, 'opacity', r2(w.k * (1 - smooth(0.4, 1.3, age)) * wiped));
       put(w.g, 0, 0, bearingOf(w.src), 1 + 0.06 * (1 - easeOutCubic(age / 0.12)));
     }
   }
@@ -214,8 +231,8 @@ export function createMarks(U, A) {
     E.out = away ? E.out + dt : 0;
     const hot = away && !!E.tell;
     // the plain mark waits a moment (every dash passes him); an attack from behind shows at once
-    const want = hot ? 1 : away && E.out > 0.3 ? 0.62 : 0;
-    E.a += (want - E.a) * (1 - Math.exp(-dt * (want > E.a ? 30 : 12)));
+    const want = calm >= 0 ? 0 : hot ? 1 : away && E.out > 0.3 ? 0.62 : 0;
+    E.a += (want - E.a) * (1 - Math.exp(-dt * (want > E.a ? 30 : calm >= 0 ? 40 : 12)));
     E.heat += ((hot ? 1 : 0) - E.heat) * (1 - Math.exp(-dt * (hot ? 34 : 9)));
     fade(edge, E.a < 0.02 ? 0 : E.a);
     if (E.a < 0.02) return;
@@ -242,12 +259,13 @@ export function createMarks(U, A) {
     reset() {
       for (const c of [...cuts, ...guards, ...wounds]) { c.on = false; css(c.g, 'display', 'none'); }
       Object.assign(E, { a: 0, heat: 0, out: 0, tell: null });
+      calm = -1; hush = -9;
       fade(edge, 0);
     },
     draw(dt) {
       const scope = duel.motion.pose ? duel.motion.pose.scope01 : duel.act.aim01;
-      const calm = duel.state === 'won' ? 1 - smooth(0.2, 0.7, duel.stateT) : ctx.player.alive ? 1 : 0;
-      dotA = calm * (1 - smooth(0.04, 0.42, scope));
+      const still = duel.state === 'won' ? 1 - smooth(0.2, 0.7, duel.stateT) : ctx.player.alive ? 1 : 0;
+      dotA = still * (1 - smooth(0.04, 0.42, scope)) * smooth(hush, hush + 0.12, U.now);
       attr(dot, 'opacity', r2(dotA)); css(dot, 'display', dotA < 0.01 ? 'none' : '');
       drawCuts(); drawGuards(); drawWounds(); drawEdge(dt);
     },
