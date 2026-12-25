@@ -144,6 +144,74 @@ export default [
     },
   },
   {
+    name: 'duel_clock_chain',
+    desc: '정지에서 느린 구간으로: 정상 속도의 틱 없이 0.03 → 0.35 로 올라가 0.22 s 머물고 0.11 s 에 걸쳐 돌아온다. 느린 구간이 없는 정지는 0.3 → 0.7 → 1. 되찌르기가 끊어도 뒤로 가지 않는다',
+    maxTicks: 520,
+    setup(ctx) { ctx.duel.start({ ready: 0, foe: false }); R = { t0: ctx.time.tick, k: [], view: [] }; },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, c = ctx.duel.clock; s.clear();
+      if (n === 40) c.stop(0.08);
+      if (n === 120 || n === 260) { c.stop(0.08); c.slow(0.35, 0.22, 'test', { afterStop: true }); }
+      if (n === 260 + 14) c.cancelSlow(0.08);               // pressed while the two scales are still handing over
+      if (n === 400) { c.slow(0.32, 0.5, 'test'); c.stop(0.09); }                                          // the last blow: both at once
+    },
+    until(ctx) { const n = ctx.time.tick - R.t0; R.k[n] = ctx.time.dt * 120; R.view[n] = ctx.time.slow; return n >= 500; },
+    assert() {
+      const f = (a) => a.map((x) => x.toFixed(2)).join(' '), up = (a) => a.every((x, i) => !i || x >= a[i - 1] - 1e-9);
+      const open = (from) => { let i = from + 1; while (R.k[i] < 0.05) i++; return i; };                 // first tick after the stop
+      const plain = R.k.slice(open(40), open(40) + 4), a = open(120), held = R.k.slice(a, a + 60).findIndex((x) => x > 0.3501), tail = R.k.slice(a + held, a + held + 20), full = tail.findIndex((x) => x === 1) + 1;
+      const flat = R.k.slice(a, a + held).filter((x) => x > 0.3499).length, cut = R.k.slice(open(260), open(260) + 24), kill = R.k.slice(open(400), open(400) + 30);
+      return [
+        ok('느린 구간이 없는 정지의 해제: 0.3, 0.7, 1', Math.abs(plain[0] - 0.3) < 1e-9 && Math.abs(plain[1] - 0.7) < 1e-9 && plain[2] === 1 && plain[3] === 1, f(plain)),
+        ok('정지 → 느린 구간: 단조롭게 올라가고 0.35 를 넘는 틱이 없다', up(R.k.slice(a - 1, a + held + 20)) && a - 121 === 10 && held > 0, f(R.k.slice(a - 1, a + 6))),
+        ok('0.35 배가 실제 0.22 s 머문다', flat >= 26 && flat <= 28, `${flat}틱`),
+        ok('0.10~0.12 s 에 걸쳐 정확히 1 로', full >= 12 && full <= 15 && tail[19] === 1, `${full}틱: ${f(tail.slice(0, 15))}`),
+        ok('시점과 다리의 배율은 한 틱에 0.25 넘게 변하지 않는다', R.view.every((x, i) => !i || R.view[i - 1] === undefined || Math.abs(x - R.view[i - 1]) < 0.25)),
+        ok('넘어가는 도중에 끊어도 느려지지 않고 1 로', up(cut) && cut[23] === 1, f(cut.slice(0, 16))),
+        ok('마지막 타격(정지와 느린 구간이 함께)도 0.32 를 넘지 않는다', up(kill.slice(0, 20)) && Math.max(...kill.slice(0, 20)) <= 0.3201, f(kill.slice(0, 5))),
+      ];
+    },
+  },
+  {
+    name: 'duel_lens',
+    desc: '손과 검에는 색수차와 충격파의 굴절이 걸리지 않는다(화소를 읽어 비교). 배경의 번짐은 평소에는 약하고 충격에만 커진다. 조준경의 빛은 손으로 세지 않는다',
+    maxTicks: 200, fresh: true,
+    setup(ctx) { ctx.duel.start({ ready: 99, foe: false }); R = { t0: ctx.time.tick, progs: ctx.render.renderer.info.programs.length }; },
+    script(tick, s, ctx) { const n = tick - R.t0; s.clear(); s.hold('d_aim', n >= 70); },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, G = ctx.render, S = G.settings, rt = G.pipeline.sceneRT, gl = G.renderer.getContext();
+      const cover = () => { const px = new Uint16Array(rt.width * rt.height * 4); G.renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, px); return px; };
+      if (n === 60) {
+        const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, c0 = S.chroma;
+        const shoot = (chroma, over = {}) => {
+          S.chroma = chroma; G.fxOverride = { shake: 0, chroma: 0, distortions: [], ...over }; G.render(); G.fxOverride = null; S.chroma = c0;
+          const b = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b); return b;
+        };
+        const ref = shoot(0), A = cover(), at = (i) => { const x = Math.min(rt.width - 1, Math.floor(((i % W) + 0.5) * rt.width / W)), y = Math.min(rt.height - 1, Math.floor((Math.floor(i / W) + 0.5) * rt.height / H)); return A[(y * rt.width + x) * 4 + 3]; };
+        const diff = (b) => { const o = { hand: 0, handN: 0, world: 0, worldN: 0 }; for (let i = 0; i < W * H; i++) { const a = at(i), d = Math.max(Math.abs(b[i * 4] - ref[i * 4]), Math.abs(b[i * 4 + 1] - ref[i * 4 + 1]), Math.abs(b[i * 4 + 2] - ref[i * 4 + 2])); if (a >= 0x3bff) { o.handN++; o.hand = Math.max(o.hand, d); } else if (a === 0) { o.worldN++; o.world += d; } } o.world /= o.worldN; return o; };
+        const p = G.camera.position.clone().add(ctx.duel.arms.anchors.guard.clone().sub(G.camera.position).normalize().multiplyScalar(4));
+        R.rest = diff(shoot(c0)); R.hit = diff(shoot(c0, { shake: 1 })); R.pulse = diff(shoot(0, { chroma: 0.42 })); R.wave = diff(shoot(0, { distortions: [{ position: p, radius: 1.6, strength: 1 }] }));
+      }
+      if (n === 130) {
+        G.render(); const A = cover(), r = Math.round(rt.height * 0.05); let hit = 0, all = 0;          // inside the ring, over the crosshair: world, not hand
+        for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { all++; if (A[(((rt.height >> 1) + y) * rt.width + (rt.width >> 1) + x) * 4 + 3] > 0) hit++; }
+        R.sight = hit / all; R.aim = ctx.duel.act.aim01;
+      }
+      return n >= 130;
+    },
+    assert(ctx) {
+      const j = (o) => `손 최대 ${o.hand}/255 (${o.handN} px), 배경 평균 ${o.world.toFixed(2)}`;
+      return [
+        ok('평소의 색수차는 손과 검을 한 화소도 바꾸지 않는다', R.rest.handN > 2000 && R.rest.hand <= 1, j(R.rest)),
+        ok('타격의 흔들림에서도 손은 그대로, 배경은 세 배 넘게 번진다', R.hit.hand <= 1 && R.hit.world > R.rest.world * 3 && R.rest.world > 0, j(R.hit)),
+        ok('충전한 별창의 짧은 번짐은 손까지 덮는다', R.pulse.hand > 8 && R.pulse.world > R.rest.world, j(R.pulse)),
+        ok('손 뒤의 충격파는 배경만 굽힌다', R.wave.hand <= 1 && R.wave.world > 0.05, j(R.wave)),
+        ok('조준경 안은 손이 아니라 배경이다', R.aim > 0.99 && R.sight < 0.02, `조준 ${R.aim}, 손으로 센 화소 ${(R.sight * 100).toFixed(1)} %`),
+        ok('늦은 셰이더 컴파일 0', ctx.render.renderer.info.programs.length === R.progs, R.progs),
+      ];
+    },
+  },
+  {
     name: 'duel_speeds',
     desc: '자동 질주 8.5 m/s, 슬라이드가 질주보다 빠름, 순보 재사용 2초, 보이지 않는 벽이 몸만 막음',
     maxTicks: 1500,
