@@ -241,7 +241,7 @@ export function createDash(ctx, duel, foeOf, body) {
     let left = 1 - S(u0), l = (S(u1) - S(u0)) * R.distance, dir = R.wish;
     if (R.mode === 'charge') {
       const d = body.toFoe(_d);
-      if (d) { const far = d.length() - STOP; dir = d.normalize(); l = left > 1e-6 ? Math.min(Math.max(0, far) * (S(u1) - S(u0)) / left, MOST * dt) : 0; }      // he moves: the rest of the way is shared out anew, but nobody jumps after him
+      if (d) { const far = d.length() - STOP; dir = d.normalize().clone(); l = left > 1e-6 ? Math.min(Math.max(0, far) * (S(u1) - S(u0)) / left, MOST * dt) : 0; }      // he moves: the rest of the way is shared out anew, but nobody jumps after him
     } else if (R.side) {
       sense();
       const a = around(P.eye, R.wish, R.side, left * R.distance + 0.3);
