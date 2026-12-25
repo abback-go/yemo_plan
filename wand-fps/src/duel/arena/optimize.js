@@ -190,7 +190,7 @@ export function createOptimizer(ctx) {
 
   const staticSet = new Set();
   return {
-    stats, swaps, view: VIEW_BOX,
+    stats, swaps, meshes: staticMeshes, view: VIEW_BOX,
     /** Last step of the boot (everything exists, nothing is compiled). */
     build() {
       scene.updateMatrixWorld(true);

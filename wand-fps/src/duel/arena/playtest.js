@@ -2,6 +2,9 @@
 // quality can change at any moment; the automatic resolution settles instead of pumping.
 import * as THREE from 'three';
 import { ARENA } from './boot.js';
+import { MELEE } from '../moves.js';
+import { DEV } from '../events.js';
+import { closestPointTriangle } from '../../physics/geom.js';
 import { Scaler, STEPS } from './scaler.js';
 import { rngFor } from '../../engine/rng.js';
 
@@ -22,6 +25,47 @@ function wallTrial(ctx, k) {
   p.teleport(at, yaw, 0);
   R.trial = { k, t: 0, dash: k % 3 === 2 ? 34 + (k % 7) : -1, slow: 0 };
   R.last.copy(p.position);
+}
+
+// ---------------------------------------------------------------- blows against the stone in the picture
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** The hall as three draws it (no word from stone.js): distance from a point to the nearest drawn triangle, and what the eye sees of the walls along a line. */
+function drawnHall(ctx) {
+  const walls = [], corners = [], v = V3(), M = new THREE.Matrix4(), caster = new THREE.Raycaster(), a = V3(), b = V3(), c = V3(), q = V3();
+  ctx.render.scene.traverse((o) => {
+    if (!o.isMesh || !/^(world|props|door):/.test(o.name) || o.material.transparent || o.material.alphaTest > 0) return;
+    if (/^world:/.test(o.name)) walls.push(o);
+    const A = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : A.count, out = new Float32Array(n * 3 * (o.isInstancedMesh ? o.count : 1)); let k = 0;
+    for (let copy = 0; copy < (o.isInstancedMesh ? o.count : 1); copy++) {
+      M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(copy, _im); M.multiply(_im); }
+      for (let i = 0; i < n; i++, k += 3) v.fromBufferAttribute(A, idx ? idx.getX(i) : i).applyMatrix4(M).toArray(out, k);
+    }
+    corners.push(out);
+  });
+  return {
+    gap(p) {
+      let best = 1;
+      const apart = (x, y, z, w) => Math.min(x, y, z) > w + best || Math.max(x, y, z) < w - best;
+      for (const T of corners) for (let i = 0; i < T.length; i += 9) {
+        if (apart(T[i], T[i + 3], T[i + 6], p.x) || apart(T[i + 2], T[i + 5], T[i + 8], p.z) || apart(T[i + 1], T[i + 4], T[i + 7], p.y)) continue;
+        best = Math.min(best, Math.sqrt(closestPointTriangle(p, a.fromArray(T, i), b.fromArray(T, i + 3), c.fromArray(T, i + 6), q)));
+      }
+      return best;
+    },
+    see(o, to, more) { const d = v.subVectors(to, o).length() + more; caster.set(o, v.normalize()); caster.near = 0; caster.far = d; const h = caster.intersectObjects(walls, false)[0]; return h ? h.distance : Infinity; },
+  };
+}
+const _im = new THREE.Matrix4();
+/** Every pier in turn, looked at past its left rim, its middle, its right rim: from within the reach of the blade, and from across the hall. */
+const BLOWS = [];
+for (const id of ['slash1', 'slash2', 'thrust']) for (let k = 0; k < 28; k++) BLOWS.push({ id, k, near: true, wait: 34 });
+for (const id of ['slash1', 'thrust', 'lance_fire']) for (let k = 0; k < 14; k++) BLOWS.push({ id, k, near: false, wait: 72 });
+function nextBlow(ctx) {
+  const r = R.rng, p = ctx.player, B = BLOWS[++R.i], side = B.k % 2 ? 1 : -1, z = -50 - 6 * (B.k % 7), rim = (B.k % 5) / 2 - 1;      // -1 left rim .. +1 right rim
+  const x = side * (B.near ? r.float(6.5, ARENA.maxX) : r.float(-6, 4)), at = V3(x, ARENA.floorY, z + r.float(-1, 1) * (B.near ? 0.9 : 4)), dx = x - side * ARENA.pierX, dz = at.z - z, far = Math.hypot(dx, dz);
+  const off = Math.asin(Math.min(0.95, (0.62 + r.float(0, 0.22)) / far)) * rim * (B.near ? 0.9 : 1);
+  p.teleport(at, Math.atan2(dx, dz) - off, B.near ? r.float(-0.75, 0.2) : r.float(-0.12, 0.2 / Math.max(1, far / 8)));
+  R.t = 0; R.blow = { ...B, wall: null, whiff: false, eye: null, dir: null };
 }
 
 // ---------------------------------------------------------------- simulated graphics card
@@ -94,6 +138,55 @@ export default [
         ok('빈 바닥에서는 어디서나 제 속도(보이지 않는 장애물 없음)', R.free > 8, `최저 ${R.free.toFixed(2)} m/s ${R.freeAt}`),
         ok('바닥 높이가 일정', R.floor < 0.02, `${(R.floor * 1000).toFixed(1)} mm`),
         ok('대시 64번 포함', R.dashes >= 60, `${R.dashes}번, 192회 달리기`),
+      ];
+    },
+  },
+  {
+    name: 'duel_arena_contact',
+    desc: '기둥을 어느 쪽 가장자리에서 베고 찌르고 쏘아도 접점은 보이는 돌에서 3 cm 안에 있고, 칼이 허공을 지나면 돌은 튀지 않는다',
+    maxTicks: BLOWS.reduce((n, b) => n + b.wait + 1, 60),
+    setup(ctx) {
+      ctx.duel.start({ ready: 999, foe: false });
+      R = { rng: rngFor('duel:contact'), hall: drawnHall(ctx), i: -1, t: 0, rows: [], blow: null, body: [] };
+      for (const side of [-1, 1]) for (let k = 0; k < 16; k++) {                       // a shoulder against a pier, from all round
+        const d = V3(Math.cos(k * Math.PI / 8), 0, Math.sin(k * Math.PI / 8));
+        R.body.push(ctx.physics.sphereCast(V3(side * ARENA.pierX, ARENA.floorY + 1.4, -56).addScaledVector(d, -1.6), d, 0.31, 1.6, { hitboxes: false }));
+      }
+      R.off = [
+        ctx.events.on(DEV.WALL, (p) => { if (R.blow && !R.blow.wall && p.id === R.blow.id) R.blow.wall = { at: p.position.clone(), n: p.normal.clone(), ranged: p.ranged }; }),
+        ctx.events.on(DEV.WHIFF, (p) => { if (R.blow && p.id === R.blow.id) R.blow.whiff = true; }),
+      ];
+      nextBlow(ctx);
+    },
+    script(tick, s) { s.clear(); },
+    until(ctx) {
+      const b = R.blow, P = ctx.player;
+      if (++R.t === 6) { b.eye = P.eye.clone(); b.dir = P.forward(V3()).clone(); ctx.duel.combat.force(b.id, { charge: 1 }); }
+      if (R.t < b.wait) return false;
+      R.rows.push(b);
+      if (R.i + 1 >= BLOWS.length) return true;
+      nextBlow(ctx);
+      return false;
+    },
+    assert(ctx) {
+      for (const f of R.off) if (typeof f === 'function') f();
+      const hall = R.hall, met = R.rows.filter((b) => b.wall), of = (f) => R.rows.filter(f), by = met.filter((b) => b.near && !b.wall.ranged);
+      for (const b of met) { b.gap = hall.gap(b.wall.at); b.back = b.wall.n.dot(b.wall.at.clone().sub(b.eye).normalize()); }
+      for (const b of by) { b.behind = b.wall.at.distanceTo(b.eye) - hall.see(b.eye, b.wall.at, 0.5); b.flash = hall.see(b.eye, b.wall.at.clone().addScaledVector(b.wall.n, 0.08), 0.6) < Infinity; }      // fx sets the flash 8 cm off the stone
+      const stab = of((b) => b.near && b.id === 'thrust'); for (const b of stab) b.stone = hall.see(b.eye, b.eye.clone().addScaledVector(b.dir, MELEE.tip[1]), 0) < Infinity;
+      const rubs = R.body.filter(Boolean).map((h) => hall.gap(h.point));
+      R.hall = null;
+      const tell = (b) => (b ? `${b.id}${b.near ? '' : ' 멀리서'} (${b.wall.at.toArray().map((x) => x.toFixed(2)).join(', ')})` : '');
+      const worst = met.reduce((w, b) => (b.gap > w.gap ? b : w), met[0]), cm = (x) => (x * 100).toFixed(2), n = (id, near) => of((b) => b.id === id && b.near === near && b.wall).length;
+      const veiled = by.filter((b) => b.behind > 0.03), loose = by.filter((b) => !b.flash), wrong = stab.filter((b) => b.stone !== !!(b.wall && !b.wall.ranged));
+      return [
+        ok('가까이서 베고 찌른 것과 멀리서 쏜 것이 모두 돌에 닿았다', ['slash1', 'slash2', 'thrust'].every((id) => n(id, true) >= 10) && ['slash1', 'thrust', 'lance_fire'].every((id) => n(id, false) >= 12), `가까이 ${n('slash1', true)}/${n('slash2', true)}/${n('thrust', true)}, 멀리 ${n('slash1', false)}/${n('thrust', false)}/${n('lance_fire', false)}`),
+        ok('접점은 보이는 돌에서 3 cm 안', met.length > 0 && worst.gap <= 0.03, `${met.length}번, 최대 ${worst ? cm(worst.gap) : '-'} cm ${tell(worst)}`),
+        ok('검이 닿은 자리는 눈에 보이는 자리다(돌 뒤가 아니다)', by.length > 40 && veiled.length === 0, `${by.length}번 ${veiled.length ? `${cm(veiled[0].behind)} cm 뒤 ${tell(veiled[0])}` : ''}`),
+        ok('불꽃의 중심은 돌의 윤곽 안에 있다', loose.length === 0, `벗어남 ${loose.length}번 ${loose.map(tell).join(' ')}`),
+        ok('면은 눈 쪽을 향한다(불꽃이 돌 속으로 튀지 않는다)', met.every((b) => b.back < 0.05)),
+        ok('찌르기: 조준선에 돌이 있을 때만 돌이 튄다', wrong.length === 0 && stab.some((b) => !b.stone), `돌 ${stab.filter((b) => b.stone).length}번, 허공 ${stab.filter((b) => !b.stone).length}번, 어긋남 ${wrong.length}번`),
+        ok('몸으로 부딪힌 기둥의 접점도 보이는 돌 위에 있다', rubs.length === 32 && Math.max(...rubs) <= 0.03, `${rubs.length}/32번, 최대 ${cm(Math.max(0, ...rubs))} cm`),
       ];
     },
   },

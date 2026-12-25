@@ -6,7 +6,7 @@ import { rewindStreams } from '../../debug/clips.js';
 import { DEV } from '../events.js';
 import { play, wait, sandbag } from '../combat/playtest.js';
 import { CH } from '../motion/clip.js';
-import { over, inventory } from './fight.js';
+import { over, inventory, whole, FILM } from './fight.js';
 import { SEED } from './index.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -139,6 +139,27 @@ export default [
         ok('전투 내내 손 ≤ 0.09 m/틱, 검 ≤ 45°/틱', hand[0] <= 0.09 && sword[0] <= 45, `손 ${hand[0].toFixed(3)} (${hand[1]}, #${hand[2]}), 검 ${sword[0].toFixed(1)}° (${sword[1]}, #${sword[2]})`),
         ok('석상의 머리와 가슴이 튀지 않는다(몸에 대해 ≤ 0.3 m/틱, 맞은 직후 네 틱은 ≤ 0.4)', foe[0] <= 0.3 && struck[0] <= 0.4, `${foe[0].toFixed(3)} (${foe[1]}, #${foe[2]}), 맞을 때 ${struck[0].toFixed(3)} (${struck[1]}, #${struck[2]})`),
         ok('같은 씨앗은 같은 싸움', again && again.ticks === a.ticks && again.seconds === a.seconds && JSON.stringify(again.dmg) === JSON.stringify(a.dmg), again ? `${a.ticks}/${again.ticks}틱` : '다시 하지 못함'),
+      ];
+    },
+  },
+
+  {
+    name: 'duel_accept_film', desc: '시연 영상의 전투가 보기에 편하다: 시점이 되튀지 않고, 별창은 조준해서 맞히고, 광선을 한 번 온전히 피해 되갚고, 손이 놀지 않고, 깨끗한 막타로 끝난다', maxTicks: 18600,
+    setup(ctx) { R = { bout: new Bout(ctx, SEED) }; R.bout.begin(); },
+    script(tick, s, ctx) { ctx.duel.bot.drive(s); },
+    until() { return R.bout.step(); },
+    assert() {
+      const r = R.bout.end(), c = r.film, e = c.end || {}, F = FILM;
+      return [
+        ok(`0.5초 안에 좌우로 10° 넘게 되튀는 시점 ≤ ${F.swings}번`, c.swings.length <= F.swings, `${c.swings.length}번 ${c.swings.join(' ')}`),
+        ok(`시점 회전 p95 ≤ ${F.yaw95}°/s`, c.yaw95 > 5 && c.yaw95 <= F.yaw95, `${c.yaw95}°/s (최대 ${c.yawMax})`),
+        ok(`석상의 가슴이 화면 가운데에서 20° 넘게 벗어난 시간 ≤ ${F.astray * 100} %, 화면 밖 ≤ ${F.gone} s`, c.astray <= F.astray && c.gone <= F.gone, `${(c.astray * 100).toFixed(1)} %, ${c.gone} s`),
+        ok(`별창은 모두 맞고, 나가는 순간 가슴에서 ≤ ${F.aim}°`, c.shots.length > 0 && c.shots.every((s) => s.hit && s.off <= F.aim), c.shots.map((s) => `${s.t}s 충전 ${s.charge} ${s.off}° ${s.hit ? '적중' : '빗나감'}`).join(' | ')),
+        ok(`광선: 싸움의 한가운데(${F.mid.join('~')} s)에서 ${F.beam}초 넘게 내뿜는 동안 순보로 맞지 않고 비켜나 바로 반격한다`, c.beams.some(whole), c.beams.map((b) => `${b.at}s ${b.burn}초${b.dash ? ' 순보' : ''}${b.answer ? ' 반격' : ''}${b.hurt ? ' 피격' : ''}`).join(' | ')),
+        ok(`행동이 없는 구간 ≤ ${F.idle} s`, c.idle <= F.idle, `가장 긴 ${c.idle} s, 모두 ${(c.still * 100).toFixed(1)} %`),
+        ok(`무릎을 꿇으면 ≤ ${F.kneel} s 안에 때린다`, c.knees > 0 && c.kneel <= F.kneel, `${c.knees}번, 가장 늦게 ${c.kneel} s`),
+        ok('막타는 끝까지 충전한 별창이나 쳐내고 되찌르기, 그 앞 1.5초 동안 맞지 않았다', /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean, `${e.with}, 마지막 피격 ${e.clean} s 전`),
+        ok(`막타에 가슴이 가운데에서 ≤ ${F.killAim}°, 부서질 때까지 ≤ ${F.killHold}°, 시점이 되돌지 않는다`, e.off <= F.killAim && e.most <= F.killHold && e.swings === 0, `${e.off}°, 최대 ${e.most}°, 되돌림 ${e.swings}번, ${e.seconds} s`),
       ];
     },
   },

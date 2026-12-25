@@ -10,7 +10,7 @@ import { rngFor } from '../../engine/rng.js';
 import { createMind } from './mind.js';
 import { watch, over, inventory } from './fight.js';
 
-export const SEED = 16;                        // the fight of the video
+export const SEED = 30;                        // the fight of the video
 
 export function createBot(ctx, duel) {
   const rng = rngFor('duel:bot');
@@ -22,6 +22,9 @@ export function createBot(ctx, duel) {
     mind,
     /** Measuring a fight (tuning runs, playtests). */
     fight: { watch, over, inventory },
+    /** Called once per picture, when the camera stands: whoever watches a fight reads it there. */
+    eyes: new Set(),
+    frame() { for (const f of api.eyes) f(); },
     /** Forget everything and start as the player number `seed`. */
     restart({ seed = SEED } = {}) { seedWith(seed); api.log.length = 0; mind.reset(); mind.on = true; },
     drive(s) { mind.tick(s); },
