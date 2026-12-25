@@ -484,7 +484,7 @@ export function createMotion(ctx, duel) {
       aside.x = aside.v = 0;
       off.t = 9; flex.fresh = true; forearm.R.fresh = forearm.L.fresh = true;
       base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.dtA = 1 / 120; st.side = 'a'; st.volley = false;
-      Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
+      Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0, pullClose: 0 }); api.env.dash.set(0, 0, 0);
       tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);
       pose.runes.color.setRGB(...TINT.steel);
     },

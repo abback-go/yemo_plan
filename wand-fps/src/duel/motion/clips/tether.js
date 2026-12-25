@@ -12,21 +12,23 @@ const _d = V(), _q = Q(), _w = V();
 /** Turn both hands toward the bound enemy and let the load work on them; it sets in between t0 and t1. */
 const pull = (t0, t1) => (o, t, env) => {
   const { ctx, duel } = env, e = duel.foe && duel.foe.enemy, x = o.x;
-  let yaw = 0, pitch = 0;
+  let yaw = 0, pitch = 0, close = 0;
   if (e) {
     e.getAimPoint(_d); _d.sub(ctx.player.eye).applyAxisAngle(_w.set(0, 1, 0), -ctx.player.yaw);
     yaw = clamp(-Math.atan2(_d.x, -_d.z), -0.66, 0.5); pitch = clamp(Math.atan2(_d.y, Math.hypot(_d.x, _d.z)) - ctx.player.pitch, -0.35, 0.35);
+    close = clamp(3.2 - Math.hypot(_d.x, _d.z), 0, 1);
   }
-  env.pullYaw = (env.pullYaw || 0) + (yaw - (env.pullYaw || 0)) * 0.1; env.pullPitch = (env.pullPitch || 0) + (pitch - (env.pullPitch || 0)) * 0.08;
+  env.pullYaw = (env.pullYaw || 0) + (yaw - (env.pullYaw || 0)) * 0.1; env.pullPitch = (env.pullPitch || 0) + (pitch - (env.pullPitch || 0)) * 0.08; env.pullClose = (env.pullClose || 0) + (close - (env.pullClose || 0)) * 0.08;
   const on = clamp((t - t0) / (t1 - t0), 0, 1), s = on * (0.6 + 0.4 * Math.sin(t * 2.3) ** 2);
   const n1 = Math.sin(t * 62) * 0.6 + Math.sin(t * 97 + 1) * 0.4, n2 = Math.sin(t * 71 + 2) * 0.6 + Math.sin(t * 109) * 0.4;
   // dragged out slowly, hauled in: the left hand leads, the sword answers a third of a turn later
-  const swell = (p) => (Math.sin(p) + 0.35 * Math.sin(2 * p + 0.6)) * on, gL = swell(t * 4.6), gR = swell(t * 4.6 - 2.1);
+  const swell = (p) => (Math.sin(p) + 0.35 * Math.sin(2 * p + 0.6)) * on, near = env.pullClose * on, gL = swell(t * 4.6) * (1 - 0.7 * near), gR = swell(t * 4.6 - 2.1);
   const blade = env.pullYaw * (env.pullYaw > 0 ? 0.12 : 0.86);                                         // it stays on the right of him, and never comes over the line of sight after him
   o.qR.premultiply(expQ(_w.set(env.pullPitch * 0.8 + 0.006 * n1 * s - 0.028 * gR, blade + 0.007 * n2 * s + 0.022 * gR, 0), _q));
   o.qL.premultiply(expQ(_w.set(env.pullPitch * 0.6 + 0.012 * n2 * s - 0.07 * gL, env.pullYaw * 0.6 + 0.01 * n1 * s - 0.05 * gL, 0.05 * gL), _q));
   x[CH.Rp] += (env.pullYaw > 0 ? -0.01 : -0.05) * env.pullYaw + 0.0009 * n1 * s - 0.005 * gR; x[CH.Rp + 1] += 0.05 * env.pullPitch + 0.0011 * n2 * s + 0.004 * gR; x[CH.Rp + 2] -= 0.013 * gR;
   x[CH.Lp] += -0.05 * env.pullYaw + 0.0013 * n2 * s + 0.011 * gL; x[CH.Lp + 1] += 0.05 * env.pullPitch + 0.0014 * n1 * s + 0.0085 * gL; x[CH.Lp + 2] -= 0.017 * gL;
+  x[CH.Lp] += 0.02 * near; x[CH.Lp + 1] += 0.012 * near; x[CH.Lp + 2] -= 0.012 * near;                                   // face to face there is less than a metre of strand: the hand gives it that much, or it would hang in a loop
   for (let i = 0; i < 4; i++) x[CH.Lf + i * 4 + 1] -= 0.09 * gL * (1 - 0.15 * i);                 // the strand slips and is caught again
   x[CH.strain] = Math.max(x[CH.strain], s);
 };
