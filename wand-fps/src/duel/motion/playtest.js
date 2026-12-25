@@ -7,6 +7,7 @@ import { logQ, V, Q, RAD } from './math.js';
 import { CH, FN, WIDEN } from './clip.js';
 import { outerThird } from './index.js';
 import flourish from './playtest-flourish.js';
+import arm, { armMeter } from './playtest-arm.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const DEG = 180 / Math.PI;
@@ -33,7 +34,7 @@ export default [
     setup(ctx) {
       R = {
         rng: ctx.rng('duel:motion-test'), last: null, next: 0, bad: 0, cuts: 0, pairs: new Set(), from: 'idle', holdAim: false,
-        worst: { hand: [0], off: [0], blade: [0], palm: [0], finger: [0] }, bind: -99, binds: 0,
+        worst: { hand: [0], off: [0], blade: [0], palm: [0], finger: [0], elbow: [0], fore: [0] }, bind: -99, binds: 0, arm: armMeter(ctx),
       };
       ctx.duel.start(ALONE);
       R.t0 = ctx.time.tick;
@@ -71,6 +72,7 @@ export default [
         const note = (k, v) => { if (v > R.worst[k][0]) R.worst[k] = [v, id, R.lastId]; };
         note('hand', dist(CH.Rp)); note('off', dist(CH.Lp)); note('palm', turn(o.qL, L.qL));
         note('blade', Math.max(turn(o.qR, L.qR), turn(o.qR.clone().multiply(o.qS), L.seen)));          // the fist, and the sword in it
+        const arm = R.arm(); if (arm) { note('elbow', arm.elbow); note('fore', arm.fore); }                // the arm behind it, as drawn
         for (let i = 0; i < x.length; i++) if ((i >= CH.Rf && i < CH.Rf + FN) || (i >= CH.Lf && i < CH.Lf + FN)) note('finger', Math.abs(x[i] - L.x[i]) * DEG);
       } else R.last = { x: new Float64Array(x.length), qR: Q(), qL: Q(), seen: Q() };
       R.last.x.set(x); R.last.qR.copy(o.qR); R.last.seen.copy(o.qR).multiply(o.qS); R.last.qL.copy(o.qL); R.lastId = ctx.duel.act.id;
@@ -89,6 +91,8 @@ export default [
         ok('검 회전 ≤ 45°/틱', w.blade[0] <= 45, f(w.blade, 1)),
         ok('왼손 회전 ≤ 45°/틱', w.palm[0] <= 45, f(w.palm, 1)),
         ok('손가락 관절 ≤ 40°/틱', w.finger[0] <= 40, f(w.finger, 1)),
+        ok('팔꿈치 이동 ≤ 0.09 m/틱', w.elbow[0] <= 0.09, f(w.elbow, 3)),
+        ok('팔뚝 방향 ≤ 30°/틱', w.fore[0] <= 30, f(w.fore, 1)),
       ];
     },
   },
@@ -248,4 +252,5 @@ export default [
     },
   },
   ...flourish,
+  ...arm,
 ];

@@ -18,7 +18,7 @@ export const BEAT = DEV.FLOURISH_BEAT;
 const LINK_AFTER = new Set(['thrust', 'lance_fire', 'parry_hit']);
 const KEYS = ['d_attack', 'd_aim', 'd_parry', 'd_dash', 'd_tether', 'd_ember', 'd_quake', 'd_flourish'];
 
-export function createLinks(ctx, duel, clips) {
+export function createLinks(ctx, duel, clips, blows) {
   const rng = ctx.rng('duel:motion');
   const names = [...clips.values()].filter((c) => c.flourish).sort((a, b) => (a.order ?? 50) - (b.order ?? 50) || (a.name < b.name ? -1 : 1));
   let last = null, perfect = false;
@@ -40,7 +40,8 @@ export function createLinks(ctx, duel, clips) {
     },
     /** Called on the tick an action gives way to idle (or its clip reaches linkAt): the clip to go on with, or null. */
     after(id) {
-      if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won') return null;
+      const he = duel.foe && duel.foe.enemy;
+      if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won' || blows.busy || (he && (!he.alive || he.dying))) return null;      // never while he winds up or a stone is in the air, nor over his fall
       if (id === 'parry_hit' && !perfect) return null;
       perfect = false;
       const pool = names.filter((c) => c.link && c.link.includes(id));
