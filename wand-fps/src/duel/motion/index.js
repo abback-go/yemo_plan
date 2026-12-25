@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { DEV } from '../events.js';
 import { MOVES, TINT } from '../moves.js';
-import { V, Q, RAD, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ } from './math.js';
+import { V, Q, RAD, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ, spring } from './math.js';
 import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } from './clip.js';
 import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
 import { solveElbow, splitTurn, applyTurn, DEFAULT_POLE } from './arm.js';
@@ -102,8 +102,9 @@ export function createMotion(ctx, duel) {
   const seenA = steel(), seenB = steel(), seenC = steel(), seenN = steel();
   const st = {
     serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
-    lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a', volley: false, braked: false, missed: false, empty: false,
+    lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a', volley: false, braked: false, missed: false, empty: false, stood: 0,
   };
+  const aside = { x: 0, v: 0 };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
   const HS = { q: Q(), p: V(), fore: V(0.79, -0.21, 0.57).normalize(), ok: false };   // the hand frame inside the sword frame, read off the arms once
   const forearm = { R: { f: V(), fresh: true }, L: { f: V(), fresh: true } };
@@ -299,6 +300,15 @@ export function createMotion(ctx, duel) {
       st.empty = false;
     }
   }
+  /** The killing blow stays where it ended until he has come apart (foe: dying, then gone); the salute grows out of that. */
+  function stand(dtA) {
+    const e = duel.foe && duel.foe.enemy, c = st.clip;
+    if (!e || !e.dying || !e.alive || !c || c.flourish || c.stay || c.dur === Infinity || c.name === 'hurt') { st.stood = 0; return; }
+    const at = c.stand ?? c.out[0] * 0.62;
+    if (st.t <= at) return;
+    st.stood += dtA; st.t = at + 0.016 * (1 - Math.exp(-5 * st.stood));
+    if (act.id !== 'idle' && !st.link && !c.own) st.lead = st.t - act.t + (c.meet && st.cut > 0 ? st.cut - c.meet.at : 0);      // afterwards the act's clock goes on from here
+  }
   /** The rest of a volley is struck out of the first parry: each beat sets off so that its contact falls on the stone (combat: MOVES.parry.volley). */
   function volley() {
     const s = blows.stones[0], c = s && clips.get(`parry_s${s.i + 1}`);
@@ -450,7 +460,8 @@ export function createMotion(ctx, duel) {
     /** Play one of the auto links by itself (tools and tests; the game goes through links.js). */
     show(name) { play(clips.get(name), 0, { link: true }); },
     reset() {
-      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
+      Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, stood: 0 });
+      aside.x = aside.v = 0;
       off.t = 9; flex.fresh = true; forearm.R.fresh = forearm.L.fresh = true;
       base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.dtA = 1 / 120; st.side = 'a'; st.volley = false;
       Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
@@ -473,13 +484,19 @@ export function createMotion(ctx, duel) {
       st.dtA = st.init ? st.dtA : dtA;
       base.tick(dtA);
       choose(dtA);
+      stand(dtA);
       beats();
       if (act.id === 'dash' && !st.braked && act.t >= st.dashTime) { st.braked = true; camera.brake(clamp(api.env.dash.x, -1, 1), api.env.dash.z); }
       if (act.id !== 'dash' || act.t < 0.05) st.braked = false;
       camera.follow(st.clip, st.t, dt);
       const s = smp;
       evaluate(st.clip, st.t, s);
-      addOffset(s); leash(s);
+      addOffset(s);
+      // he winds up while a flourish is still turning: it goes on, further to the right, and he is seen through nothing
+      spring(aside, blows.busy && st.clip && st.clip.flourish && !stays(st.clip) ? 1 : 0, 190, 1, dt);
+      if (aside.x > 1e-3) { s.x[CH.Rp] += 0.045 * aside.x; s.qR.premultiply(expQ(_v.set(0, -15 * aside.x * RAD, 0), _q)); }
+      if (st.stood) { const w = smooth(st.stood / 0.35); s.x[CH.Rp + 1] -= (0.005 + 0.0025 * Math.sin(st.stood * 7)) * w; s.x[CH.Lp + 1] -= (0.007 + 0.003 * Math.sin(st.stood * 7 - 0.8)) * w; }      // the breath that was held for the blow
+      leash(s);
       if (st.fallT >= 0) { fallStep(dtA); for (let k = 0; k < 3; k++) s.x[CH.Sp + k] = drop.p.getComponent(k); s.qS.copy(drop.q); if (st.loose) s.x[CH.free] = 1; }
       tickA.copy(tickB); tickB.copy(s);
       if (!st.init) tickA.copy(s);

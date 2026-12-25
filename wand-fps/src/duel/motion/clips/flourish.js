@@ -190,21 +190,41 @@ export default function flourishes(lib) {
   const HALF = { f: [[0.42, 0.72, 0.42, 0.08], [0.46, 0.8, 0.46, 0], [0.5, 0.86, 0.48, -0.06], [0.52, 0.84, 0.46, -0.14]], t: [0.1, 0.08, 0.4, 0.22, 0.18], c: 0.16 };
   const FAST = 26;                                           // rad/s a finger joint may move
   const along = (rel, [a, b], [c, d], end) => {
-    const shut = fingers([0, 0, 0, 0, 0]), keys = [{ t: 0, f: 'soft' }], h = 2 * (1 / 120);
-    const pass = (p, q) => {
+    const shut = fingers([0, 0, 0, 0, 0]), keys = [{ t: 0, f: 'soft' }], h = 2 * (1 / 120), seenAt = [], turn = (t) => 2 * Math.acos(Math.min(1, Math.abs(rel(t).q.w)));
+    // on the way back the thumb goes over the hilt by the way it came, a little ahead of it: it would lose it on the other side
+    const thumb = (a) => seenAt.reduce((best, k) => (Math.abs(k[0] - a) < Math.abs(best[0] - a) ? k : best), seenAt[0])[1];
+    const pass = (p, q, back) => {
       let f = shut;
-      for (let t = p - h, i = 0; t < q + 0.012; t += h, i++) { const done = smooth((t - (q - 0.045)) / 0.05); keys.push({ t, f: i ? (f = lib.hold.solve(rel(t), f, FAST * h, done > 0.5 ? shut : HALF)) : shut }); }
+      for (let t = p - (back ? 3 : 1) * h, i = 0; t < q + 0.012; t += h, i++) {
+        const end = smooth((t - (q - 0.045)) / 0.05) > 0.5;
+        if (i) f = lib.hold.solve(rel(t), f, FAST * h, end ? shut : back ? { ...HALF, t: thumb(turn(t + 1.5 * h)) } : HALF, back && !end ? 2 : undefined);
+        if (i && !back) seenAt.push([turn(t), f.t]);
+        keys.push({ t, f });
+      }
       keys.push({ t: q + 0.055, f: 'grip' });
     };
-    pass(a, b); pass(c, d);
+    pass(a, b, false); pass(c, d, true);
     keys.push({ t: end, f: 'soft' });
     return keys;
   };
-  /** The left hand gives the balance: it opens away as the hilt runs, and stills with the catch. */
-  const counter = (b, d, end) => [
-    { t: 0, p: [-0.18, -0.18, -0.408], d: [24, 26, 62], f: 'ready' }, { t: b * 0.6, p: [-0.206, -0.176, -0.386], d: [6, 34, 72], f: 'release' }, { t: b + 0.05, p: [-0.196, -0.192, -0.394], d: [12, 20, 66], f: ['ready', 'relaxed', 0.6] },
-    { t: d - 0.09, p: [-0.194, -0.188, -0.396], d: [14, 22, 66], f: 'ready' }, { t: d, p: [-0.202, -0.178, -0.39], d: [8, 32, 70], f: ['ready', 'release', 0.8] }, { t: end, ...REST_L },
-  ];
+  /**
+   * The left hand turns its palm over while the hilt runs round the other one, closes with the catch, breathes through the rest and
+   * turns back, closing again. b = first catch, c = second release, d = second catch; at = where it waits, way = which way it turns over.
+   */
+  const counter = (b, c, d, end, at, way) => {
+    const [x, y, z] = at, m = (b + c) / 2, R = way > 0 ? 150 : -8;
+    return [
+      { t: 0, p: [-0.18, -0.18, -0.408], d: [24, 26, 62], f: 'ready' },
+      { t: b * 0.55, p: [x - 0.016, y + 0.024, z + 0.012], d: [4, 40, (62 + R) / 2], f: 'release' },
+      { t: b, p: [x + 0.004, y + 0.008, z - 0.012], d: [18, 24, R], f: ['ready', 'open', 0.6] },
+      { t: b + 0.045, p: [x + 0.012, y - 0.004, z - 0.02], d: [26, 18, R + 6 * way], f: ['ready', 'clench', 0.62], k: 0.3 },
+      { t: m + 0.03, p: [x + 0.002, y + 0.007, z - 0.008], d: [20, 26, R - 4 * way], f: ['ready', 'clench', 0.3] },
+      { t: c - 0.005, p: [x + 0.007, y - 0.004, z - 0.012], d: [22, 20, R], f: ['ready', 'open', 0.5] },
+      { t: c + (d - c) * 0.6, p: [x - 0.012, y + 0.022, z + 0.01], d: [6, 38, (62 + R) / 2], f: ['release', 'open', 0.3] },
+      { t: d + 0.045, p: [-0.176, -0.168, -0.416], d: [28, 26, 58], f: ['ready', 'clench', 0.55], k: 0.4 },
+      { t: end, ...REST_L },
+    ];
+  };
   const BELOW = [0.283, -0.943, -0.146];
   const reverse = {
     name: 'reverse', flourish: true, order: 3, beats: [[0.045, 'release'], [0.2, 'catch'], [0.43, 'release'], [0.6, 'catch'], [0.7, 'settle']],
@@ -220,8 +240,9 @@ export default function flourishes(lib) {
         y: [[0, -0.166], [0.06, -0.12], [0.18, -0.03], [0.23, -0.05], [0.33, -0.036], [0.41, -0.03], [0.6, -0.15], [0.67, -0.18], [0.76, -0.172]],
         z: [[0, -0.404], [0.12, -0.43], [0.23, -0.418], [0.41, -0.43], [0.76, -0.404]],
       },
-      runs: [[0.045, 0.2], [0.43, 0.59]], L: counter(0.2, 0.59, 0.76),
+      runs: [[0.045, 0.2], [0.43, 0.59]], L: counter(0.2, 0.43, 0.59, 0.76, [-0.19, -0.166, -0.404], 1),
     }),
+    cam: { roll: [[0, 0], [0.12, 0.2], [0.3, 0.08], [0.41, 0.1], [0.52, -0.16], [0.72, 0]] },
   };
   /** The other rest: caught further right, the steel lies level across the lower screen like a bar; back sooner. */
   const ACROSS = [0.62, -0.78, 0.05];
@@ -239,11 +260,9 @@ export default function flourishes(lib) {
         y: [[0, -0.166], [0.06, -0.13], [0.175, -0.088], [0.22, -0.11], [0.29, -0.1], [0.35, -0.094], [0.52, -0.148], [0.59, -0.18], [0.68, -0.172]],
         z: [[0, -0.404], [0.12, -0.43], [0.22, -0.42], [0.35, -0.43], [0.68, -0.404]],
       },
-      runs: [[0.045, 0.19], [0.36, 0.51]], L: [
-        { t: 0, p: [-0.18, -0.18, -0.408], d: [24, 26, 62], f: 'ready' }, { t: 0.11, p: [-0.222, -0.2, -0.368], d: [10, 24, 68], f: 'release' }, { t: 0.24, p: [-0.226, -0.226, -0.366], d: [16, 14, 64], f: ['ready', 'open', 0.7] },
-        { t: 0.37, p: [-0.22, -0.22, -0.37], d: [16, 17, 64], f: 'ready' }, { t: 0.51, p: [-0.202, -0.178, -0.39], d: [8, 32, 70], f: ['ready', 'release', 0.8] }, { t: 0.68, ...REST_L },
-      ],
+      runs: [[0.045, 0.19], [0.36, 0.51]], L: counter(0.19, 0.36, 0.51, 0.68, [-0.186, -0.17, -0.41], -1),
     }),
+    cam: { roll: [[0, 0], [0.12, -0.2], [0.27, -0.08], [0.35, -0.1], [0.45, 0.16], [0.64, 0]] },
   };
 
   // ------------------------------------------------------------------ 4. the end of the fight

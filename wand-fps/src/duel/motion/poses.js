@@ -23,9 +23,10 @@ export const GRIPS = {
 };
 export const GRIP_OPEN = { f: [[0.3, 0.42, 0.26, 0.06], [0.34, 0.46, 0.28, 0], [0.4, 0.5, 0.3, -0.05], [0.46, 0.54, 0.32, -0.12]], t: [0.0, 0.0, 0.06, 0.12, 0.08], c: 0.05 };
 
-/** The guard: where everything starts and ends. Hand low right, blade rising across to the upper middle. */
+/** The guard: where everything starts and ends. Hand low right, the blade rising past the right of the picture: never nearer
+ * than 12 degrees to the line of sight, so that he is always seen whole while nothing is done. */
 export const GUARD = {
-  R: { p: [0.164, -0.172, -0.404], d: [-14, 34, 54], f: 'soft' },
+  R: { p: [0.168, -0.172, -0.404], d: [0, 36, 52], f: 'soft' },
   L: { p: [-0.178, -0.182, -0.41], d: [24, 24, 62], f: 'ready' },
 };
 /** Full sprint: the point trails low across the path, arms drive (base.js adds the stride). */

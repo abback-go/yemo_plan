@@ -32,16 +32,16 @@ export function createHold(handInSword) {
   }
   const costF = (i, x, spread, cup, was, pref) => {
     fingerChain(i, [x[0], x[1], x[2], spread], cup, J);
-    const g = away(J[3], a, b) - HANDLE.r - TIP_R[i], far = Math.max(0, Math.abs(g) - 0.03);
-    let c = 2.2e4 * Math.min(g * g, 0.0009) + 600 * far * 0 + 1.6e5 * inside(BODY_R[i], TIP_R[i]);
+    const g = away(J[3], a, b) - HANDLE.r - TIP_R[i];
+    let c = 2.2e4 * Math.min(g * g, 0.0009) + 1.6e5 * inside(BODY_R[i], TIP_R[i]);
     for (let k = 0; k < 3; k++) c += 0.35 * (x[k] - was[k]) ** 2 + 0.28 * (x[k] - pref[k]) ** 2;
     return c + 1.2 * (x[2] - 0.6 * x[1]) ** 2;
   };
-  const costT = (x, was, pref) => {
+  const costT = (x, was, pref, will) => {
     thumbChain(x, J);
     const g = away(J[3], a, b) - HANDLE.r - THUMB_R;
     let c = 4.5e4 * g * g + 1.6e5 * inside(0.0098, THUMB_R);
-    for (let k = 0; k < 5; k++) c += 0.3 * (x[k] - was[k]) ** 2 + 0.12 * (x[k] - pref[k]) ** 2;
+    for (let k = 0; k < 5; k++) c += 0.3 * (x[k] - was[k]) ** 2 + will * (x[k] - pref[k]) ** 2;
     return c;
   };
   /** Pattern search from `was`, no joint further than `step` away from it. */
@@ -60,15 +60,15 @@ export function createHold(handInSword) {
     return x;
   }
   return {
-    /** Next hand shape: `was` = the one before, step = rad a joint may have moved since, rest = the shape a finger falls into when the hilt has left it. */
-    solve(rel, was, step, rest) {
+    /** Next hand shape: `was` = the one before, step = rad a joint may have moved since, rest = the shape a finger falls into when the hilt has left it; will = how much the thumb wants that shape. */
+    solve(rel, was, step, rest, will = 0.12) {
       lay(rel);
       const o = { f: [], t: null, c: was.c + clamp(rest.c - was.c, -0.03, 0.03) };
       for (let i = 0; i < 4; i++) {
         const w = was.f[i], sp = w[3] + clamp(rest.f[i][3] - w[3], -0.04, 0.04);
         o.f.push([...search(w.slice(0, 3), LOW, HIGH, step, (x) => costF(i, x, sp, o.c, w, rest.f[i])), sp]);
       }
-      o.t = search(was.t, T_LOW, T_HIGH, step, (x) => costT(x, was.t, rest.t));
+      o.t = search(was.t, T_LOW, T_HIGH, step, (x) => costT(x, was.t, rest.t, will));
       return o;
     },
     /** Metres between each finger tip (index … little finger, thumb) and the surface of the hilt. */
