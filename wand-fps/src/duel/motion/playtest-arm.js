@@ -174,7 +174,7 @@ export default [
     }
     checks.push(ok('혼자 9초', out[0] >= 12, out[0].toFixed(1)), ok('그의 앞에서 4초', out[1] >= 12, out[1].toFixed(1)));
   }),
-  play('duel_last_blow_stands', '죽이는 타격은 그가 부서질 때까지 그 자리에서 버틴다: 저절로 나오는 묘기도, 빈 자세도 없다', 1200, function* (ctx, k, checks) {
+  play('duel_last_blow_stands', '죽이는 타격은 그가 부서질 때까지 그 자리에서 버틴다: 저절로 나오는 묘기도, 빈 자세도 없다', 3000, function* (ctx, k, checks) {
     const D = ctx.duel, M = D.motion, seen = []; let auto = 0, fell = -1, broke = -1, moved = 0, away = 0;
     const off = ctx.events.on(DEV.FLOURISH, (p) => { if (p.auto) auto++; });
     D.start({ ready: FAR, foe: true, foeAt: { position: V(0, 0.6, -52), yaw: Math.PI } }); yield* wait(60);
@@ -190,6 +190,14 @@ export default [
     yield* wait(30); if (typeof off === 'function') off();
     checks.push(ok('그가 쓰러지고 부서졌다', fell >= 0 && broke > fell + 30, `${fell} → ${broke}틱`), ok('그사이 찌른 자세 하나뿐이다', seen.length === 1 && seen[0] === 'thrust', seen.join()),
       ok('뻗은 팔은 거의 멈춰 있다(≤ 2 mm/틱)', moved <= 0.002, `${(moved * 1000).toFixed(2)} mm, 가드에서 ${away.toFixed(2)} m`), ok('저절로 나온 묘기 0', auto === 0, auto));
+    // a stone he gets back, or a wave of light, kills him while the arm is already on its way home
+    const late = [0, ''];
+    for (const id of ['slash1', 'slash2', 'thrust', 'parry_hit', 'lance_fire']) for (const n of [8, 14, 20, 26, 34, 44]) {
+      D.start({ ready: FAR, foe: true, foeAt: { position: V(0, 0.6, -52), yaw: Math.PI } }); yield* wait(8);
+      D.combat.force(id); yield* wait(n); D.foe.enemy.damage(1e5, {}); const x = M.tickPose.x; last.set(x[CH.Rp], x[CH.Rp + 1], x[CH.Rp + 2]);
+      for (let i = 0; i < 24; i++) { yield; tip.set(M.tickPose.x[CH.Rp], M.tickPose.x[CH.Rp + 1], M.tickPose.x[CH.Rp + 2]); const d = tip.distanceTo(last); if (d > late[0]) { late[0] = d; late[1] = `${id}+${n}+${i}`; } last.copy(tip); }
+    }
+    checks.push(ok('늦게 죽어도(돌아간 돌, 검기) 손은 튀지 않는다(≤ 0.09 m/틱)', late[0] <= 0.09, `${late[0].toFixed(3)} (${late[1]})`));
   }),
   play('duel_flourish_gives_way', '그가 치려고 할 때는 묘기가 저절로 시작되지 않고, 돌던 묘기는 오른쪽으로 비켜 그를 가리지 않는다', 900, function* (ctx, k, checks) {
     const D = ctx.duel, M = D.motion; let auto = 0; const off = ctx.events.on(DEV.FLOURISH, (p) => { if (p.auto) auto++; });

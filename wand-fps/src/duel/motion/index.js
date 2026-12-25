@@ -105,7 +105,7 @@ export function createMotion(ctx, duel) {
   const seenA = steel(), seenB = steel(), seenC = steel(), seenN = steel();
   const st = {
     serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
-    lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a', volley: false, braked: false, missed: false, empty: false, stood: 0,
+    lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0, side: 'a', volley: false, braked: false, missed: false, empty: false, stood: 0, stand: 0, late: false, held: null,
   };
   const aside = { x: 0, v: 0 };
   const flex = { x: V(), v: V(), w: V(), q: Q(), fresh: true };
@@ -313,8 +313,12 @@ export function createMotion(ctx, duel) {
     const e = duel.foe && duel.foe.enemy, c = st.clip;
     if (!e || !e.dying || !e.alive || !c || c.flourish || c.stay || c.dur === Infinity || c.name === 'hurt') { st.stood = 0; return; }
     const at = c.stand ?? c.out[0] * 0.62;
-    if (st.t <= at) return;
-    st.stood += dtA; st.t = at + 0.016 * (1 - Math.exp(-5 * st.stood));
+    if (!st.stood || st.held !== c) {
+      st.stood = 0; if (st.t <= at) return;
+      st.held = c;
+      st.late = st.t > at + 0.02; st.stand = st.late ? st.t : at;                 // a stone or a wave on its way back killed him: the arm is past that place already. It runs out from where it is, never back
+    }
+    st.stood += dtA; st.t = st.stand + (st.late ? 0.05 * (1 - Math.exp(-20 * st.stood)) : 0.016 * (1 - Math.exp(-5 * st.stood)));
     if (act.id !== 'idle' && !st.link && !c.own) st.lead = st.t - act.t + (c.meet && st.cut > 0 ? st.cut - c.meet.at : 0);      // afterwards the act's clock goes on from here
   }
   /** The rest of a volley is struck out of the first parry: each beat sets off so that its contact falls on the stone (combat: MOVES.parry.volley). */
