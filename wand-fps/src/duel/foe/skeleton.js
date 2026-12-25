@@ -1,7 +1,8 @@
 // OWNER: duel/foe. Puts a pose (pose.js channels) on the duellist's bones: torso chain, girdle and
 // arms by two-bone IK in the chest frame, legs by IK onto the feet of feet.js. The pelvis is as low
 // as the shorter leg demands, and a trailing heel lifts before a leg overstretches, so a planted
-// foot is never dragged. Additive layers (flinch, tremble) sit on top of everything.
+// foot is never dragged. Whatever the trunk does, the visor stays level and on the player (LEVEL): he is
+// fighting somebody. Only a blow to the head or a pose with `look` 0 lets it hang. Additive layers (flinch, tremble) sit on top of everything.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, wrapA, ease, lookQuat } from '../../ai/kit/rig.js';
 import { CH, REST, torsoQuat } from './pose.js';
@@ -9,6 +10,7 @@ import { ANKLE, BALL } from './feet.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const LEG = 0.463 + 0.4635, REACH = LEG * 0.992, HEEL = 1.0;     // m, m, rad (highest heel raise)
+const LEVEL = 0.17, GAZE = 26;                                        // rad the visor may lean on its own accord; rad/s the head can turn against the trunk
 const LIMB = { elbow: 26, blade: 34, twist: 40 };                     // rad/s: how fast an elbow may swing round the arm, and the blade turn when he is not striking
 const POLE_ARM = V(0, 0, 1), POLE_LEG = V(0, 0, -1), UP = V(0, 1, 0);
 
@@ -128,12 +130,21 @@ export function createSkeleton(e) {
       c.copy(look).sub(a.setFromMatrixPosition(B('head').matrixWorld)).applyQuaternion(qi.copy(chestQ).invert());
       hy = clamp(Math.atan2(-c.x, -c.z), -1.25, 1.25); hp = clamp(-Math.atan2(c.y, Math.hypot(c.x, c.z)), -0.95, 0.8);
     }
-    const kh = S.first ? 1 : ease(13, dt);
-    S.headYaw = lerp(S.headYaw, hy, kh); S.headPitch = lerp(S.headPitch, hp, kh);
+    // eyes hold the target while the shoulders swing under them; only as fast as stone turns
+    const kh = S.first ? 1 : ease(45, dt), gz = S.first ? 9 : GAZE * dt;
+    S.headYaw += clamp((hy - S.headYaw) * kh, -gz, gz); S.headPitch += clamp((hp - S.headPitch) * kh, -gz, gz);
     const w = P[CH.look];
     B('neck').quaternion.copy(torsoQuat(S.headPitch * w * 0.4 + P[12] * 0.4 + add.hd.x * 0.35, S.headYaw * w * 0.4 + P[13] * 0.4 + add.hd.y * 0.35, P[14] * 0.4 + add.hd.z * 0.35, qa));
     B('head').quaternion.copy(torsoQuat(S.headPitch * w * 0.6 + P[12] * 0.6 + add.hd.x * 0.65, S.headYaw * w * 0.6 + P[13] * 0.6 + add.hd.y * 0.65, P[14] * 0.6 + add.hd.z * 0.65, qa));
     B('neck').updateMatrixWorld(true);
+    // ---- and the visor stays level: the lean of the shoulders ends at the neck
+    const hm = B('head').matrixWorld.elements, flatten = Math.hypot(hm[8], hm[10]), roll = flatten > 0.2 ? Math.atan2(hm[1], (hm[0] * hm[10] - hm[2] * hm[8]) / flatten) : 0;       // how far his right ear is up
+    const free = LEVEL + Math.abs(add.hd.z) + (1 - smoothstep(0.1, 0.6, w)) * 3, a0 = Math.abs(roll), over = a0 > free * 0.6 ? a0 - Math.min(a0, free * (0.6 + 0.4 * Math.tanh((a0 / free - 0.6) / 0.4))) : 0;
+    if (over > 0) {
+      qb.setFromAxisAngle(pv.set(0, 0, 1), -Math.sign(roll) * over * 0.35); B('neck').quaternion.multiply(qb);
+      qb.setFromAxisAngle(pv, -Math.sign(roll) * over * 0.65); B('head').quaternion.multiply(qb);
+      B('neck').updateMatrixWorld(true);
+    }
     // ---- arms
     add2.copy(add.bladeR);
     S.reachR = arm(P, 'r', add.armR, chestQ);
