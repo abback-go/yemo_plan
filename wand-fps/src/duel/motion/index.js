@@ -327,7 +327,8 @@ export function createMotion(ctx, duel) {
     const s = blows.stones[0], c = s && clips.get(`parry_s${s.i + 1}`);
     if (c && c.own && st.clip === c && st.t < c.meet.at && s.due >= 0) st.t += clamp(c.meet.at - s.due - st.t, -0.003, 0.003);      // the clock runs up out of the slow motion meanwhile
     if (!c || !c.own || !st.volley || (act.id !== 'parry_hit' && act.id !== 'idle') || st.clip === c || s.due > c.meet.at || s.due < 0.01) return;
-    play(c, c.meet.at - s.due, { from: 0 });
+    const t = c.meet.at - s.due;
+    play(c, t, { from: Math.max(0, t - st.dtA) });           // thrown so close that part of the wind-up is over: that part is left out, not made up for in one tick
   }
   /**
    * The ring at the eye, 0..1. While the aim key stays down a shot does not close it: combat's own aim01 (which decides when

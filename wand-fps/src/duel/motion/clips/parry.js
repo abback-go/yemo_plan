@@ -105,7 +105,7 @@ const VOLLEY = [
   // back again from right to left: the blade turns about the stone while the fist goes the other way under it
   beat('parry_s2', [
     { t: 0, p: [0.17, -0.166, -0.43], d: [18, 32, 76], f: 'whip' }, { t: 0.032, ...taken(1, [39, 26, 96], [0.13, 0.02, 0.02]), f: 'whip', k: 0.2 }, { t: 0.08, ...taken(1, [-1, 32, 112]), f: 'grip', k: 2.15 },
-    { t: 0.108, ...taken(1, [-36, 21, 104], [0, 0.01, 0]), f: 'grip' }, { t: 0.142, p: [0.25, -0.12, -0.45], d: [-46, 6, 70], f: 'grip' }, { t: 0.19, p: [0.24, -0.13, -0.43], d: [-42, 2, 54], f: 'whip' }, { t: 0.36, ...HOME_R },
+    { t: 0.112, ...taken(1, [-36, 21, 104], [0, 0.01, 0]), f: 'grip' }, { t: 0.147, p: [0.25, -0.12, -0.45], d: [-46, 6, 70], f: 'grip' }, { t: 0.19, p: [0.24, -0.13, -0.43], d: [-42, 2, 54], f: 'whip' }, { t: 0.36, ...HOME_R },
   ], [off(0, -0.25, 'release', [-6, 34, 62]), off(0.05, -0.234, 'clench', [4, 40, 50]), off(0.12, -0.262, 'balance', [-6, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])], { own: true, meet: { hold: 0.028, at: 0.08 }, in: { t: 0.045, snap: 0.3, flow: 0.4, carry: 0.8 } }),
   // and up: from low on the left the blade comes under the last one, level when it meets it, and lifts it over
   beat('parry_s3', [
