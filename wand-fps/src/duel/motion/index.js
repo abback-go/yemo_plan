@@ -29,6 +29,8 @@ const files = import.meta.glob('./clips/*.js', { eager: true });
 
 /** Coming home when a clip has nothing left to say (sight lowered, binding let go). */
 const HOME = { t: 0.2, snap: 0.12, flow: 1, carry: 1 };
+/** From one recoil into its twin. */
+const SAME = { t: 0.1, snap: 0.1, flow: 1, carry: 1 };
 const RECOIL = 0.045;                                       // s: top of the lance's recoil (clips/lance.js)
 /**
  * A perfect parry runs on the hand's own clock: the give of the clip (GIVE) fills the hit-stop, the throw goes off at full
@@ -288,8 +290,11 @@ export function createMotion(ctx, duel) {
     }
     st.prevAct = act.id;
     volley();
-    // the sight was kept after a shot and the key comes up now
-    if (st.clip && st.clip.sight && !st.sight && act.id !== 'lance_aim' && !(act.id === 'lance_fire' && act.t < 0.1)) play(clips.get('lance_lower'), 0);
+    // the sight was kept after a shot and the key comes up now. While it still kicks: the same recoil, but one that does not
+    // come back to the eye first (the two begin alike), so the arm never stops on its way down
+    if (st.clip && st.clip.sight && !st.sight && act.id !== 'lance_aim') {
+      if (act.id === 'lance_fire' && act.t < 0.1) { play(clips.get(st.clip.name === 'lance_kick_full' ? 'lance_full' : 'lance_fire'), st.t, { from: Math.max(0, st.t - st.dtA), how: SAME }); off.t = st.dtA; } else play(clips.get('lance_lower'), 0);
+    }
     if (act.id === 'idle' && st.clip && st.t >= st.clip.end && st.clip.dur !== Infinity && !stays(st.clip)) {
       // after its hand-over a clip IS the base pose: dropping it changes nothing on screen
       st.clip = null; st.link = false; st.tail = false;

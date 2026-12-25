@@ -38,7 +38,7 @@ export const KICK = {
   thrust: { on: { pitch: 0.2, fov: 0.9, z: 0.012 }, go: { pitch: -0.45, roll: 0.5, fov: -1.6, z: -0.03, y: -0.012 }, hit: { roll: 0.5 }, hold: { pitch: -1.15, fov: -2.7, z: -0.052, y: -0.016 }, after: { pitch: 0.9, roll: -0.9, fov: 0.8, z: 0.02 } },
   parry: { on: { yaw: 0.3, pitch: 0.35, roll: 0.6, z: -0.006 } },
   parry_hit: { on: { pitch: -1.3, yaw: 0.55, roll: 1.5, fov: 1.4, z: 0.03, y: -0.006 } },
-  dash: { on: { pitch: -0.25, z: 0.02 }, hit: { yaw: 0.3, roll: 0.9, z: 0.012 }, brake: { nod: -1.25, y: -0.055, z: -0.018, roll: 1.5 } },
+  dash: { on: { pitch: -0.25, z: 0.02 }, hit: { yaw: 0.3, roll: 0.9, z: 0.012 }, brake: { nod: -1.25, y: -0.055, z: -0.018, roll: 3.4 } },
   lance_fire: { on: { pitch: 2, yaw: 0.35, roll: 0.7, fov: 2.4, z: 0.03 }, full: { pitch: 4.2, yaw: 0.6, roll: 2.2, fov: 5.2, z: 0.085 }, hit: { roll: -0.5, fov: -1.2, z: -0.012 } },
   far: { hit: { roll: 0.28, fov: -0.45, z: -0.004 } },          // sword-light or a returned stone lands across the hall: a nod, not a shove
   tether: { on: { fov: 0.8, z: 0.01 }, go: { pitch: 0.35, fov: -1.8, z: -0.026 } },

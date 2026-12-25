@@ -206,4 +206,36 @@ export default [
     if (typeof off === 'function') off();
     checks.push(ok('예고가 오면 손이 3 cm 넘게 비킨다', x[1] - x[0] > 0.03, (x[1] - x[0]).toFixed(3)), ok('예고 중에는 저절로 시작하지 않는다', auto === was, auto - was));
   }),
+  play('duel_parry_meets', '그의 진짜 칼을 막을 때 두 날은 닿는 틱에 맞닿아 있다: 3연격의 하나하나(네 자세)와 돌진, 닿기 1~19틱 전에 눌러서. 막는 자세가 선 뒤(9틱부터)는 날과 날, 그보다 늦게 누르면 손이 따라가는 데까지', 30000, function* (ctx, k, checks) {
+    const D = ctx.duel, C = ctx.render.camera, A = D.arms.anchors, H = D.foe.anchors, a = V(), b = V(), h = V(), W = { early: { m: [0, ''], px: [0, ''] }, late: { m: [0, ''], px: [0, ''] } }, sides = {}; let count = 0;
+    const flat = (v) => { _p.copy(v).project(C); return [360 * C.aspect * _p.x, -360 * _p.y]; };
+    /** The two blades now: the smallest gap in metres and in pixels (720 high) between the forte-to-foible of mine and his, as far as it is in front of the lens. */
+    const gap = () => {
+      C.updateMatrixWorld(); b.copy(H.tip); const f = V(0, 0, -1).applyQuaternion(C.quaternion), z0 = h.copy(H.blade).sub(C.position).dot(f), z1 = h.copy(b).sub(C.position).dot(f);
+      if (z1 < 0.15 && z0 > 0.15) b.lerpVectors(H.blade, H.tip, (z0 - 0.15) / (z0 - z1));
+      const p = flat(H.blade), q = flat(b), dx = q[0] - p[0], dy = q[1] - p[1]; let m = 9, s = 1e9;
+      for (let u = 0.18; u <= 0.801; u += 0.02) {
+        a.lerpVectors(A.base, A.tip, u); const [x, y] = flat(a), t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / Math.max(1e-6, dx * dx + dy * dy)));
+        s = Math.min(s, Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y)); for (let v = 0; v <= 1.001; v += 0.05) m = Math.min(m, a.distanceTo(h.lerpVectors(H.blade, H.tip, v)));
+      }
+      return [m, s];
+    };
+    const begin = function* (id) {
+      D.start({ ready: 99, playerAt: { position: V(0, 0.6, -46), yaw: 0 }, foeAt: { position: V(0, 0.6, -46 - (id === 'dash' ? 9.5 : 3.4)), yaw: Math.PI } });
+      yield* wait(4); D.combat.refresh(); ctx.player.health = ctx.player.maxHealth; D.foe.force(id); return ctx.time.tick;
+    };
+    for (const id of ['combo', 'dash']) {
+      const t0 = yield* begin(id); yield* wait(230); const lands = D.foe.stats.offers.map((o) => o.tick - t0);
+      for (let i = 0; i < lands.length; i++) for (let lead = 1; lead <= 19; lead += 2) {
+        const at = yield* begin(id); let met = false, on = -1; const stop = ctx.events.on(DEV.PARRY, (p) => { met = p.source === 'melee'; });
+        for (let n = 0; n < lands[i] + 14 && !met; n++) { ctx.player.health = ctx.player.maxHealth; if (ctx.time.tick - at === lands[i] - lead) { k.tap('d_parry'); on = n; } yield; }
+        if (met && on >= 0) { const [m, s] = gap(), say = `${id}${i + 1} ${lead}틱 전`, w = lead >= 9 ? W.early : W.late; count++; if (m > w.m[0]) w.m = [m, say]; if (s > w.px[0]) w.px = [s, say]; (sides[`${id}${i + 1}`] ||= new Set()).add(D.motion.playing.name); }
+        if (typeof stop === 'function') stop();
+      }
+    }
+    const tell = (w) => `${(w.m[0] * 100).toFixed(1)} cm (${w.m[1]}), ${w.px[0].toFixed(0)} px (${w.px[1]})`;
+    checks.push(ok('네 타격을 서른 번 넘게, 저마다의 자세로 쳐냈다', count >= 30 && new Set(Object.values(sides).map((v) => [...v].join())).size === 4, `${count}번, ${Object.entries(sides).map(([n, v]) => `${n} ${[...v].join('/')}`).join(', ')}`),
+      ok('9틱 전부터 눌렀으면 두 날 사이 ≤ 6 cm, 화면에서 ≤ 20 px(720 높이)', W.early.m[0] <= 0.06 && W.early.px[0] <= 20, tell(W.early)),
+      ok('더 늦게 눌러도 ≤ 14 cm, ≤ 70 px', W.late.m[0] <= 0.14 && W.late.px[0] <= 70, tell(W.late)));
+  }),
 ];
