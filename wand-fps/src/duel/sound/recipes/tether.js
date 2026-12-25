@@ -1,5 +1,5 @@
-// OWNER: duel/sound. The binding: a string of light with links of silver. Cast = lash, latch = coils
-// tightening, taut = low bow tremble, release = the string goes slack.
+// OWNER: duel/sound. The binding: a string of light with links of silver. Cast = lash, latch = the first
+// link bites, wind = coils tightening, lock = taut, then a low bow tremble; release = the string goes slack.
 import { crack } from '../../../audio/sounds/weapons.js';
 import { swish, stroke, string, grit, glue, stone, steel, pad } from './kit.js';
 
@@ -19,17 +19,48 @@ T.duel_tether_cast = {
     S.thump(S.out, 0, { f0: 180, f1: 90, sweep: 0.03, tau: 0.03, level: 0.4 });
   },
 };
+// Three beats: 착 (latch) … 자르르르 (wind, rising for as long as the coils run) … 꽉 (lock, on the tick the string is taut).
 T.duel_tether_latch = {
-  ...def, ch: 1, dur: 0.8, vars: 2, norm: { peak: -2 }, vol: -2.3, ref: 6, send: 0.2, prio: 5,
-  desc: '감김: 고리들이 점점 촘촘히 감기다 꽉 — 현이 낮은 라로 당겨진다',
+  ...def, ch: 1, transient: true, dur: 0.2, vars: 3, norm: { peak: -1 }, vol: 0.5, ref: 6, send: 0.12, prio: 5, fadeOut: 0.04,
+  desc: '걸림: 첫 고리가 돌을 무는 짧고 단단한 착',
   recipe(S) {
-    const sum = glue(S, 1.7, 0.9);
-    const end = links(S, S.out, 0, { n: 9, gap: 0.03, f: 1900, level: 0.12, close: 0.75 });
-    swish(S, S.out, 0, { dur: end + 0.02, speed: (u) => Math.pow(u, 1.5) * Math.min(1, (1 - u) * 20) * (0.6 + 0.4 * Math.cos(u * u * 40)), f: [500, 2400], Q: 3, level: 0.5, air: 0.3 });
-    S.burst(S.out, end, { type: 'highpass', freq: 2200, tau: 0.003, a: 0.0002, level: 0.8 });
-    S.thump(sum, end, { f0: 210, f1: 73, sweep: 0.035, tau: 0.06, level: 1.1, drive: 1.6 }); stone(S, sum, end, { f0: 260, level: 0.3 });
-    grit(S, sum, end, { dur: 0.12, rate: 580, f: [300, 2200], level: 0.7 });
-    string(S, S.out, end, { f0: 98, f1: 146.8, dur: 0.5, t60: 0.4, bright: 0.45, level: 0.7, bendTime: 0.04 });
+    const j = S.j(1, 0.05);
+    crack(S, 0, { level: 1, hp: 2100, bright: 3800 * j, tau: 0.0022 });
+    S.thump(S.out, 0, { f0: 330 * j, f1: 125, sweep: 0.018, tau: 0.02, level: 0.9, drive: 1.5 });
+    stone(S, S.out, 0, { f0: 520 * j, level: 0.6, ring: 0.6 });
+    steel(S, S.out, 0.0004, { f0: 1480 * j, level: 0.34, t60: 0.09, beat: 17, strike: 0.5 });
+    links(S, S.out, 0.018, { n: 2, gap: 0.016, f: 2300, level: 0.16 });
+  },
+};
+/** Played ever faster and louder while the coils run (index.js): closer rings and a higher note come from the same turn of the loop. */
+T.duel_tether_wind = {
+  ...def, ch: 1, dur: 1, vars: 2, loop: { len: 1, mode: 'xfade', x: 0.08 }, norm: { peak: -3 }, vol: 1, ref: 6, send: 0.1, prio: 5, poly: 1,
+  desc: '감기는 줄기(반복): 고리가 하나씩 겹쳐 조이는 자르르. 감길수록 촘촘하고 높게',
+  recipe(S) {
+    const L = 1.12, N = 18, per = 1 / N;                     // 18 rings a turn, the loop begins and ends between two of them
+    for (let i = 0; i < N + 2; i++) {
+      const t = (i + 0.35) * per * S.r(0.985, 1.015); if (t > L - 0.03) break;
+      steel(S, S.out, t, { f0: 1750 * S.r(0.9, 1.12), level: 0.3 * S.r(0.7, 1), t60: 0.075, beat: 15, strike: 0.5 });
+      S.thump(S.out, t, { f0: 420, f1: 230, sweep: 0.01, tau: 0.009, level: 0.32 });
+    }
+    S.to(S.am(S.noise('white', 0, L), 0, L, N, 0.8, 'triangle'), S.f('bandpass', 1300, 3.2), S.g(0.5), S.out);
+    S.to(S.osc('sawtooth', 146.8, 0, L), S.f('bandpass', 880, 2), S.g(0.16), S.out);
+  },
+};
+T.duel_tether_lock = {
+  ...def, ch: 1, transient: true, dur: 1, vars: 2, norm: { peak: -1 }, vol: 0, ref: 7, send: 0.24, prio: 6,
+  desc: '조임: 줄기가 한꺼번에 꽉 물린다 — 낮은 쿵, 현이 라로 당겨지고 돌이 눌려 삐걱인다',
+  recipe(S) {
+    const j = S.j(1, 0.04), sum = glue(S, 2.2, 0.9);
+    crack(S, 0, { level: 0.9, hp: 1500, bright: 2600 * j, tau: 0.003 });
+    S.burst(sum, 0, { color: 'pink', freq: 700 * j, Q: 0.7, a: 0.0002, tau: 0.008, level: 3.4 });
+    S.thump(sum, 0, { f0: 270 * j, f1: 58, sweep: 0.03, tau: 0.05, level: 1, drive: 1.8, a: 0.0003 });
+    stone(S, sum, 0, { f0: 240 * j, level: 1, ring: 1 });
+    links(S, S.out, 0, { n: 4, gap: 0.006, f: 2500, level: 0.16 });
+    grit(S, sum, 0.001, { dur: 0.17, rate: (u) => 900 * (1 - u) + 160, env: (u) => 1 - u, f: [280, 2300], d: [0.002, 0.01], level: 0.9 });
+    string(S, S.out, 0, { f0: 98, f1: 146.8, dur: 0.85, t60: 0.6, bright: 0.55, level: 0.7, bendTime: 0.045 });
+    string(S, S.out, 0.003, { f0: 196, f1: 293.7, dur: 0.6, t60: 0.4, bright: 0.7, level: 0.4, bendTime: 0.045 });
+    S.creak(sum, 0.05, { dur: 0.2, f0: 120 * j, f1: 64, modes: [260, 560, 1150, 1900], Q: 9, level: 0.45 });
   },
 };
 T.duel_tether_taut = {

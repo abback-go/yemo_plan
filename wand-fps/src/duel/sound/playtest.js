@@ -8,6 +8,15 @@ const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(de
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let R = {};
 
+/** The contacts of every family of flourishes: no two families share one, except what a wrist does in all of them. */
+const CONTACT = {
+  wrist: { gather: 'duel_wrist_set', whirl: 'duel_wrist_ring', stop: 'duel_wrist_stop' },
+  circle: { write: 'duel_circle_write', close: 'duel_circle_close', answer: 'duel_circle_answer' },
+  reverse: { release: 'duel_reverse_roll', catch: 'duel_reverse_catch' },
+  salute: { whirl: 'duel_wrist_set', shed: 'duel_finish', raise: 'duel_salute_raise', salute: 'duel_salute', lower: 'duel_salute_lower' },
+  roll: { whirl: 'duel_wrist_set' }, roll_b: { whirl: 'duel_wrist_set' }, arc: { whirl: 'duel_wrist_ring' }, arc_b: { whirl: 'duel_wrist_ring' },
+  snap: { flick: 'duel_flick', shake: 'duel_shake' }, snap_b: { flick: 'duel_flick', shake: 'duel_shake' },
+};
 /** What an event must sound like: name of the cue, or null when the rule is silence. */
 function expected(type, p) {
   const quick = (p.charge || 0) < 0.25;
@@ -24,7 +33,7 @@ function expected(type, p) {
     case DEV.PARRY: return p.source === 'shard' ? 'duel_deflect' : p.perfect ? 'duel_parry_perfect' : 'duel_parry';
     case DEV.DASH: return 'duel_dash';
     case DEV.LANCE: return { charge: 'duel_charge', pip: 'duel_pip', full: 'duel_full', fire: quick ? 'duel_quickshot' : 'duel_lance' }[p.phase] || null;
-    case DEV.TETHER: return { latch: 'duel_tether_latch', taut: 'duel_tether_taut', strain: 'duel_tether_strain', release: 'duel_tether_release', break: 'duel_tether_break' }[p.phase] || null;
+    case DEV.TETHER: return { latch: 'duel_tether_latch', taut: 'duel_tether_lock', strain: 'duel_tether_strain', release: 'duel_tether_release', break: 'duel_tether_break' }[p.phase] || null;
     case DEV.FOE:
       if (p.phase === 'tell') return 'duel_tell_' + p.attack;
       if (p.phase === 'strike') return { dash: 'duel_foe_swing', combo: 'duel_foe_swing', shards: 'duel_foe_throw', beam: 'duel_foe_beam' }[p.attack];
@@ -32,7 +41,7 @@ function expected(type, p) {
       return { launch: 'duel_foe_rush', grab: 'duel_foe_rip', footfall: 'duel_foe_step', stagger: 'duel_foe_stagger', rise: 'duel_foe_rise', death: 'duel_foe_break' }[p.phase] || null;
     case DEV.PLAYER_HIT: return p.killed || p.amount >= 24 ? 'duel_hurt_heavy' : 'duel_hurt';
     case EV.ENEMY_DEATH: return 'duel_foe_collapse';
-    case DEV.FLOURISH_BEAT: return { gather: 'duel_flick', whirl: 'duel_flick', stop: 'duel_catch', write: 'duel_circle', close: 'duel_catch', answer: 'duel_finish', release: 'duel_flick', catch: 'duel_catch', shed: 'duel_finish', raise: 'duel_flick', salute: 'duel_salute', lower: 'duel_flick', flick: 'duel_flick' }[p.phase] || null;
+    case DEV.FLOURISH_BEAT: return (CONTACT[p.name] || {})[p.phase] || null;
     case DEV.DENY: return 'duel_deny';
     case DEV.DODGE: return 'duel_dodge';
     default: return null;
@@ -47,7 +56,7 @@ function staged(at) {
   const hit = (id, more) => [DEV.HIT, { ...base, id, serial: 1, target: null, part: 'body', amount: 10, strength: 0.6, weak: false, killed: false, ranged: false, charge: 0, exit: null, variant: null, ...more }];
   return [
     hit('slash1'), hit('slash2'), hit('thrust'), hit('slash1', { ranged: true }), hit('dash'), hit('lance_fire', { ranged: true, charge: 0 }), hit('lance_fire', { ranged: true, charge: 1 }), hit('shard_return', { ranged: true }), hit('slash1', { blocked: true, part: 'blade' }), hit('thrust', { blocked: true, part: 'blade', ranged: true }),
-    ...['whirl', 'stop', 'write', 'answer', 'catch', 'shed', 'salute'].map((phase) => [DEV.FLOURISH_BEAT, { name: 'round', clip: 'round', phase, serial: 1, auto: false, position: at }]),
+    ...Object.entries(CONTACT).flatMap(([name, beats]) => Object.keys(beats).map((phase) => [DEV.FLOURISH_BEAT, { name, clip: 'staged', phase, serial: 1, auto: false, position: at }])),
     [DEV.WALL, { ...base, id: 'slash1', surface: 'stone', ranged: false, charge: 0 }], [DEV.WALL, { ...base, id: 'slash1', surface: 'stone', ranged: true, charge: 0 }], [DEV.WALL, { ...base, id: 'lance_fire', surface: 'stone', ranged: true, charge: 1 }],
     [DEV.PARRY, { ...base, perfect: false, source: 'melee', attack: 'combo', chain: false }], [DEV.PARRY, { ...base, perfect: true, source: 'melee', attack: 'combo', chain: false }], [DEV.PARRY, { ...base, perfect: true, source: 'shard', attack: 'shards', chain: true }],
     [DEV.TETHER, { phase: 'latch', position: at }], [DEV.TETHER, { phase: 'taut', position: at }], [DEV.TETHER, { phase: 'strain', position: at }], [DEV.TETHER, { phase: 'release', position: at }],
@@ -98,6 +107,12 @@ export default [
       const old = E.filter((e) => /^(wpn_|imp_|ui_|eq_|en_|pl_hurt|exp_)/.test(e.name)).map((e) => e.name);
       const shot = E.find((e) => e.name === 'duel_lance'), boom = E.find((e) => e.name === 'duel_lance_boom'), gap = shot && boom ? boom.t - shot.t : 0;
       const rush = E.find((e) => e.name === 'duel_foe_rush'), told = rush && R.log.filter((l) => l.p.phase === 'tell' && l.p.attack === 'dash' && l.tick <= rush.tick).pop();
+      // the hole: from the shot to the boom every other voice lies at the bottom and nothing loud begins
+      const inHole = shot && boom ? E.filter((e) => e !== shot && e !== boom && e.t < boom.t && !/^duel_lance_/.test(e.name) && !/^amb_/.test(e.name) && (!e.stop || e.stop.t > shot.t) && (e.loop || e.t + (DUEL_SOUNDS[e.name] ? DUEL_SOUNDS[e.name].dur : 0.5) > shot.t + 0.03)) : [];
+      const loudIn = inHole.filter((e) => { const v = [[e.t, e.volume], ...e.env].filter((x) => x[0] <= shot.t + 0.02 || (x[0] < boom.t && x[0] >= shot.t)); return v[v.length - 1][1] > 0.1; });
+      const late = shot && boom ? E.filter((e) => e.t > shot.t + 0.02 && e.t < boom.t && e.volume > 0.1 && !/^amb_/.test(e.name)) : [];
+      const bed = shot && R.tape.mix.some((m) => m[1] === 'duck' && Math.abs(m[0] - shot.t) < 0.02 && m[2] >= 24 && m[3] >= gap - 0.01);        // music and ambience
+      const wind = E.find((e) => e.name === 'duel_tether_wind' && e.bend.length > 10), lock = wind && E.find((e) => e.name === 'duel_tether_lock' && e.t > wind.t), up = (L) => L.every((x, i) => !i || x[1] >= L[i - 1][1] - 1e-6);
       const pips = E.filter((e) => e.name === 'duel_pip').map((e) => e.variation);
       const open = E.filter((e) => e.loop && !e.stop && /^duel_/.test(e.name)).map((e) => e.name);
       const never = Object.keys(DUEL_SOUNDS).filter((n) => !names.has(n));
@@ -107,7 +122,10 @@ export default [
         ok('사건 종류', kinds.size >= 40, `${kinds.size}종`),
         ok('옛 완드·적중 표시·옛 적 소리 없음', !old.length, [...new Set(old)].join(' ')),
         ok('충전 눈금 일곱이 차례로 오른다', pips.join(' ') === '0 1 2 3 4 5 6', pips.join(' ')),
-        ok('별창: 딱 하고 0.18~0.25초 뒤 굉음', gap >= 0.175 && gap <= 0.255, `${gap.toFixed(3)} s`),
+        ok('별창: 딱 하고 0.25~0.32초 뒤 굉음', gap >= 0.245 && gap <= 0.325, `${gap.toFixed(3)} s`),
+        ok('별창: 딱과 굉음 사이에는 다른 소리가 모두 눌려 있고 새로 크게 시작하는 것이 없다', bed && !loudIn.length && !late.length, `${inHole.length}개 중 남은 것 ${loudIn.map((e) => e.name).join(' ') || '없음'}, 새로 난 것 ${late.map((e) => e.name).join(' ') || '없음'}`),
+        ok('속박: 감기는 소리는 갈수록 촘촘하고 크다가 팽팽해지는 틱에 끊기고 꽉', lock && wind.stop && Math.abs(wind.stop.t - lock.t) < 0.005 && up(wind.bend) && up(wind.env) && wind.bend[wind.bend.length - 1][1] > 1.8 * wind.pitch, wind ? `높이 ${wind.pitch}→${wind.bend[wind.bend.length - 1][1]}, 크기 ${wind.volume}→${wind.env[wind.env.length - 1][1]}, 감김 ${(lock ? lock.t - wind.t : 0).toFixed(3)} s` : '없음'),
+        ok('묘기 가족마다 제 접촉음', new Set(['wrist', 'circle', 'reverse'].flatMap((f) => Object.values(CONTACT[f]))).size === 8 && ['wrist', 'circle', 'reverse', 'salute'].every((f) => Object.values(CONTACT[f]).every((n) => names.has(n)))),
         ok('돌진: 예고가 끝나는 틱에 박차고 나온다', told && Math.abs(rush.tick - told.tick - RUSH * 120) <= 1, told ? `${rush.tick - told.tick}틱` : '없음'),
         ok('석상의 소리는 모두 홀 안 제자리에', foeCues.length && foeCues.every((e) => e.position), foeCues.length),
         ok('끝나면 도는 소리가 남지 않는다', !open.length, open.join(' ')),
@@ -156,6 +174,47 @@ export default [
         ok('끝나면 도는 소리가 남지 않는다', !open.length, open.join(' ')),
         ok('모르는 이름·오류 없음', !D.stats.unknown.length && !D.stats.errors.length, [...D.stats.unknown, ...D.stats.errors].join(' ')),
         ok('낸 소리(정보)', true, Object.entries(count).filter(([n]) => /^duel_/.test(n)).map(([n, c]) => `${n.slice(5)} ${c}`).join(', ')),
+      ];
+    },
+  },
+  {
+    name: 'duel_audio_whistle',
+    desc: '소리: 묘기의 휘파람은 칼끝의 속도를 따른다 — 빠를 때 크고, 멈추면 없고, 고리는 한 바퀴에 한 번, 닫히기 전에 끝난다',
+    maxTicks: 200,
+    setup(ctx) { R = { rows: [] }; R.tape = ctx.audio.director.startTape(); ctx.duel.start({ ready: 99, foe: false }); R.t0 = ctx.time.tick; },
+    script(tick, s, ctx) {
+      const n = tick - R.t0; s.clear();
+      if (n === 20) s.tap('d_flourish');
+      const a = ctx.duel.sound.air.live, p = ctx.duel.motion.playing;
+      if (n > 20 && p) R.rows.push({ t: p.t, name: p.name, level: a ? a.level : 0 });
+    },
+    until(ctx) { return ctx.time.tick - R.t0 >= 170; },
+    assert(ctx) {
+      ctx.audio.director.stopTape();
+      const { motion, sound } = ctx.duel, bad = { still: [], far: [], rounds: [], close: [] }, said = [];
+      const clips = [...motion.clips.values()].filter((c) => c.flourish);
+      const tops = (v) => v.map((x, i) => i).filter((i) => v[i] > 8 && v[i] >= Math.max(...v.slice(Math.max(0, i - 3), i + 4)));
+      for (const c of clips) {
+        const sc = sound.air.of(c.name); if (!sc) { said.push(`${c.name} 없음`); continue; }
+        const peak = tops(sc.px), at = (t) => sc.level[Math.round(t * 120)] || 0, beat = (n) => (c.beats.find((b) => b[1] === n) || [])[0];
+        if (sc.level.some((l, i) => l > 0.03 && sc.px[i] < 5)) bad.still.push(c.name);
+        const ring = beat('write') !== undefined && beat('close') !== undefined;
+        for (const w of sc.swings) if (!ring && !peak.some((i) => Math.abs(i / 120 - w.t) <= 0.035)) bad.far.push(`${c.name}@${Math.round(w.t * 1000)}`);
+        if (ring) {
+          const n = Math.round(c.rounds || 1), W = sc.swings.filter((w) => w.t > beat('write') && w.t < beat('close'));
+          if (W.length !== n || W.some((w, i) => i && (w.level <= W[i - 1].level || sc.rate[Math.round(w.t * 120)] <= sc.rate[Math.round(W[i - 1].t * 120)]))) bad.rounds.push(`${c.name} ${W.length}/${n}`);
+          if (at(beat('close')) > 0.02 || at(beat('close') - 0.01) > 0.06) bad.close.push(c.name);
+        }
+        said.push(`${c.name} ${sc.swings.map((w) => Math.round(w.t * 1000)).join('·')}`);
+      }
+      const sc = R.rows.length && sound.air.of(R.rows[0].name), mine = R.rows.filter((r) => sc && r.name === R.rows[0].name), off = mine.filter((r) => { const x = (r.t + 0.014) * 120, near = [0, 1].map((k) => sc.level[Math.min(sc.level.length - 1, Math.floor(x) + k)]); return r.level > Math.max(...near) + 0.02 || r.level < Math.min(...near) - 0.02; });
+      return [
+        ok('모든 묘기에 제 바람이 있다', clips.length >= 12 && clips.every((c) => sound.air.of(c.name)), said.join(', ')),
+        ok('칼끝이 5 px보다 느리면 소리가 없다', !bad.still.length, bad.still.join(' ')),
+        ok('휘파람의 꼭대기는 칼끝 속도의 꼭대기에서 35 ms 안', !bad.far.length, bad.far.join(' ')),
+        ok('고리는 한 바퀴에 한 번, 뒤의 것이 더 크고 높다', !bad.rounds.length, bad.rounds.join(', ')),
+        ok('고리가 닫히기 전에 끝난다', !bad.close.length, bad.close.join(' ')),
+        ok('게임에서도 그 곡선대로 난다', mine.length > 40 && !off.length && mine.some((r) => r.level > 0.8), `${mine.length}틱, 어긋남 ${off.length}`),
       ];
     },
   },

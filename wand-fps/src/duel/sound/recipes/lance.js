@@ -1,5 +1,6 @@
 // OWNER: duel/sound. Ring sight and starlance. The sight is a watch, the charge a scale in D
-// (the key of the score), the shot a crack, a hole in the sound, and then the hall answers.
+// (the key of the score), the shot a crack, a hole in the sound, and then the hall answers. The shot and
+// its puncture have no tail and no reverb: every bit of stone and air comes a quarter of a second later.
 import { crack } from '../../../audio/sounds/weapons.js';
 import { glue, steel, swish, stroke, curve, stone, grit, pebbles } from './kit.js';
 
@@ -99,35 +100,59 @@ L.duel_lance = {
     crack(S, 0, { level: 1.5, hp: 1700, bright: 3400 * j, tau: 0.004 });
     S.burst(S.out, 0, { freq: 1500 * j, Q: 0.7, a: 0.0001, tau: 0.008, level: 1.5 });
     S.fm(sum, 0, { fc: 3000 * j, fcTo: 240, sweep: 0.035, ratio: 1.41, index: 2.4, indexTo: 0.1, dur: 0.1, a: 0.0004, tau: 0.014, level: 0.8 });
-    S.thump(sum, 0, { f0: 260 * j, f1: 84, sweep: 0.022, tau: 0.015, level: 1.2, drive: 2, dur: 0.09 });
+    S.thump(sum, 0, { f0: 260 * j, f1: 74, sweep: 0.03, tau: 0.031, level: 1.2, drive: 2, dur: 0.2 });
+    S.burst(sum, 0, { color: 'pink', freq: 1100, freqTo: 420, sweep: 0.07, Q: 0.6, a: 0.0006, tau: 0.032, level: 1.1, dur: 0.2 });     // the air closing behind it: gone by 150 ms
   },
 };
+/**
+ * The answer of the hall, 0.25 to 0.3 s later. Three things at once: the stone of the vault cracking (200 to 900 Hz, the part
+ * a small speaker plays), the wave under it, and the whole nave ringing after both.
+ */
 L.duel_lance_boom = {
-  ...own, prio: 9, poly: 2, dur: 4.2, vars: 2, norm: { peak: -1 }, vol: -1, send: 0.35, fadeOut: 0.8, steady: true,
-  desc: '늦은 굉음: 홀 끝에서 돌아온 낮은 파도와 긴 꼬리',
+  ...own, prio: 9, poly: 2, transient: { headMs: 10, ratio: 0.5 }, dur: 4.2, vars: 2, norm: { peak: -1 }, vol: 0, send: 0.35, fadeOut: 0.8, steady: true,
+  desc: '늦은 굉음: 홀의 돌이 쩍쩍 갈라지며 되받고, 그 밑으로 낮은 파도, 성당만 한 긴 꼬리',
   recipe(S) {
-    const j = S.j(1, 0.03), sum = glue(S, 2.4, 0.8), wet = S.g(1);
-    S.thump(sum, 0, { f0: 96 * j, f1: 31, sweep: 0.2, tau: 0.32, level: 1.05, a: 0.004, drive: 1.6 });
-    S.thump(sum, 0.02, { f0: 150 * j, f1: 60, sweep: 0.09, tau: 0.11, level: 0.6, a: 0.006 });
-    const n = S.noise2('brown', 0, 2), lp = S.f('lowpass', 900, 0.6), v = S.g(0); S.exp(lp.frequency, 0, [[0, 1500], [0.35, 420], [1.8, 120]]); S.perc(v.gain, 0, 1.3, 0.008, 0.24); S.to(n, lp, v, sum);
-    S.burst(sum, 0, { color: 'pink', type: 'lowpass', freq: 3600, freqTo: 600, sweep: 0.3, a: 0.0015, tau: 0.09, level: 2, stereo: true });
-    // the far walls answer one after the other
-    [[0.07, -0.7, 0.7], [0.13, 0.6, 0.6], [0.21, -0.3, 0.45], [0.31, 0.8, 0.32]].forEach(([t, p, g]) => { const q = S.sp(p); q.connect(sum); S.burst(q, t * j, { color: 'pink', freq: 620, freqTo: 320, sweep: 0.12, Q: 0.6, a: 0.004, tau: 0.07, level: 1.5 * g }); });
-    S.to(sum, wet); S.reverb(wet, S.out, 'cathedral', 0.75, { hp: 90, lp: 2600, pre: 0.02 });
+    const j = S.j(1, 0.03), sum = glue(S, 2.6, 0.8), rock = S.g(1), wet = S.g(1);
+    // the wave
+    S.thump(sum, 0, { f0: 96 * j, f1: 33, sweep: 0.2, tau: 0.28, level: 0.62, a: 0.004, drive: 1.6 });
+    S.thump(sum, 0, { f0: 290 * j, f1: 92, sweep: 0.07, tau: 0.1, level: 0.75, a: 0.0015, drive: 1.5 });
+    const n = S.noise2('brown', 0, 2), lp = S.f('lowpass', 900, 0.6), v = S.g(0); S.exp(lp.frequency, 0, [[0, 1500], [0.35, 420], [1.8, 120]]); S.perc(v.gain, 0, 0.8, 0.006, 0.24); S.to(n, lp, v, sum);
+    // the stone: a blow over the whole width, then ribs and slabs letting go one after another
+    S.burst(rock, 0, { color: 'pink', type: 'bandpass', freq: 640, freqTo: 380, sweep: 0.3, Q: 0.5, a: 0.001, tau: 0.13, level: 4.2, stereo: true });
+    S.burst(rock, 0, { color: 'white', type: 'lowpass', freq: 5200, freqTo: 900, sweep: 0.12, a: 0.0006, tau: 0.028, level: 0.85, stereo: true });
+    [[0, -0.2, 236, 1], [0.021, 0.5, 318, 0.8], [0.052, -0.65, 274, 0.85], [0.094, 0.7, 402, 0.62], [0.139, -0.45, 221, 0.66], [0.205, 0.35, 356, 0.46], [0.29, -0.75, 294, 0.36], [0.41, 0.8, 247, 0.26]].forEach(([t, p, f, g]) => {
+      const q = S.sp(p); q.connect(rock); stone(S, q, t * j, { f0: f * S.j(1, 0.05), level: 1.15 * g, ring: 2.6, bright: 0.8 });
+      S.burst(q, t * j, { color: 'pink', freq: f * 2.1, freqTo: f * 1.3, sweep: 0.1, Q: 0.7, a: 0.0015, tau: 0.045, level: 1.7 * g });
+    });
+    grit(S, rock, 0.004, { dur: 0.75, rate: (u) => 620 * Math.pow(1 - u, 1.5) + 40, env: (u) => Math.pow(1 - u, 1.6), f: [220, 1500], d: [0.004, 0.02], Q: 2.4, level: 1.5 });
+    S.to(rock, S.f('highpass', 130, 0.7), sum);
+    S.to(rock, wet); S.to(sum, S.g(0.35), wet); S.reverb(wet, S.out, 'cathedral', 0.95, { hp: 150, lp: 3400, pre: 0.012 });
     // the shot rings on in the vault
-    S.modal(S.out, 0.05, { f0: 293.66, partials: [[1, 0.6, 2.2], [1.5, 0.4, 1.9], [2.003, 0.3, 1.5], [3, 0.12, 0.9]], dur: 3, level: 0.045, a: 0.12 });
+    S.modal(S.out, 0.05, { f0: 293.66, partials: [[1, 0.6, 2.2], [1.5, 0.4, 1.9], [2.003, 0.3, 1.5], [3, 0.12, 0.9]], dur: 3, level: 0.05, a: 0.12 });
   },
 };
+/** Only the puncture, dry and over in 60 ms: the hole in the sound belongs to the lance. What falls, falls with the boom. */
 L.duel_lance_hit = {
-  ...own, prio: 8, poly: 2, transient: true, ref: 9, dur: 1.8, vars: 2, norm: { peak: -1 }, vol: -2, send: 0.3,
-  desc: '별창 적중: 돌이 통째로 뚫리는 파열과 뒤늦게 무너지는 조각',
+  ...own, prio: 8, poly: 2, transient: true, ref: 9, dur: 0.1, vars: 2, norm: { peak: -1 }, vol: -3, send: 0, fadeOut: 0.03,
+  desc: '별창 적중: 돌이 뚫리는 마른 파열 하나. 무너지는 소리는 굉음과 함께 온다',
   recipe(S) {
     const j = S.j(1, 0.05), sum = glue(S, 2.6, 0.85);
     crack(S, 0, { level: 1.1, hp: 1800, bright: 3200 * j, tau: 0.003 });
-    S.thump(sum, 0, { f0: 170 * j, f1: 44, sweep: 0.08, tau: 0.11, level: 1.05, drive: 2 }); stone(S, sum, 0, { f0: 205 * j, level: 0.7, ring: 1.7 });
-    grit(S, sum, 0.003, { dur: 0.34, rate: (u) => 1260 * (1 - u) + 220, env: (u) => Math.pow(1 - u, 1.2), f: [240, 3400], d: [0.002, 0.012], level: 1.3 });
-    S.modal(S.out, 0.001, { f0: 880 * j, partials: [[1, 0.5, 0.8], [1.335, 0.4, 0.7], [2.01, 0.3, 0.5]], dur: 1.2, level: 0.22 });
-    pebbles(S, S.out, 0.12, { count: 26, span: [0.08, 0.9], size: [0.25, 0.9], level: 0.2 });
+    S.thump(sum, 0, { f0: 240 * j, f1: 78, sweep: 0.03, tau: 0.014, level: 1.1, drive: 2, dur: 0.08 });
+    grit(S, sum, 0.001, { dur: 0.045, rate: 1500, env: (u) => Math.pow(1 - u, 2), f: [300, 3400], d: [0.001, 0.004], level: 1.4 });
+  },
+};
+L.duel_lance_burst = {
+  ...own, prio: 8, poly: 2, transient: true, ref: 9, dur: 2.2, vars: 2, norm: { peak: -1 }, vol: -2.5, send: 0.32, steady: true,
+  desc: '뚫린 자리가 터짐: 굉음에 맞춰 돌이 안에서부터 갈라지고 조각이 길게 쏟아진다',
+  recipe(S) {
+    const j = S.j(1, 0.05), sum = glue(S, 2.6, 0.85);
+    crack(S, 0, { level: 0.8, hp: 1500, bright: 2600 * j, tau: 0.003 });
+    S.thump(sum, 0, { f0: 170 * j, f1: 58, sweep: 0.08, tau: 0.1, level: 0.8, drive: 2 });
+    for (const [t, f, g] of [[0, 205, 0.8], [0.03, 340, 0.6], [0.075, 262, 0.6], [0.14, 420, 0.4], [0.23, 300, 0.3]]) stone(S, sum, t * j, { f0: f * j, level: g, ring: 1.8 });
+    grit(S, sum, 0.002, { dur: 0.4, rate: (u) => 1200 * (1 - u) + 180, env: (u) => Math.pow(1 - u, 1.2), f: [240, 3000], d: [0.002, 0.014], level: 1.4 });
+    S.modal(S.out, 0.001, { f0: 880 * j, partials: [[1, 0.5, 0.8], [1.335, 0.4, 0.7], [2.01, 0.3, 0.5]], dur: 1.2, level: 0.16 });
+    pebbles(S, S.out, 0.1, { count: 30, span: [0.05, 1.05], size: [0.25, 1], level: 0.22 });
   },
 };
 L.duel_quick_hit = {
