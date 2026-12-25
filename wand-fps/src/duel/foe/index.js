@@ -190,7 +190,7 @@ export function createFoe(ctx, duel) {
 
   function driveBack(dir, spear = false) {
     const a = B.body.act, id = a && a.id;
-    if (!duel.foeAwake && !B.attacks.id) return;             // before the bout he is a statue on its plinth: he rocks, he does not step
+    if (!spear && !duel.foeAwake && !B.attacks.id) return;   // before the bout he is a statue on its plinth: he rocks, he does not step
     // while the stone is already falling it falls; after one shove he is braced for a while
     if (id === 'stagger' || id === 'dash_run' || id === 'recoil' || dogged()) return;
     if (!spear && (armourT > 0 || hard() || B.attacks.state.swing)) return;

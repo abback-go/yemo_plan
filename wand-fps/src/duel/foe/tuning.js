@@ -2,7 +2,7 @@
 // attacks.js and the poses in anims.js are cut to these; the playtests measure against them.
 
 export const FOE = {
-  health: 5900, poise: 220, poiseRegen: 12, poiseDelay: 2, stagger: 1.4,
+  health: 5900, poise: 265, poiseRegen: 12, poiseDelay: 2, stagger: 1.4,
   approach: 5.5, stalk: 2.5, sidle: 1.75, back: 2.6, weave: 4.6, accel: 26, turn: 6, turnAttack: 2,
   // sidle: pace round the player when nothing hurries him; faster than that he would have to cross his legs
   near: 2.4, far: 9, bodies: 1.32,                // closest he steps to the player himself

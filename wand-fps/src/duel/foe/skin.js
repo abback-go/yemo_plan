@@ -68,7 +68,7 @@ float foeVein = 0.0;
 		// a struck place shows cracks the calm stone hides: the same map, read with a lower threshold
 		float open = smoothstep( 0.02, 0.35, mk_g ) * 0.75 + aiCrack;
 		float e = crack * lvl * min( vAiMat.z, 1.6 ) + hit * ( open * 2.4 + 0.05 );
-		if ( code == 3 && vFoe.z <= 1.3 ) e += ( lit * 1.35 * mix( 1.0, 0.3, smoothstep( 0.1, 0.75, vFoe.x ) ) + band * 0.7 ) * open * open;          // the breast has no veins of its own: its cracks open from the middle outward
+		if ( code == 3 && vFoe.z <= 1.3 ) e += ( lit * 1.35 * mix( 1.0, 0.3, smoothstep( 0.1, 0.75, vFoe.x ) ) + band * 0.7 ) * open * open * smoothstep( 0.6, 1.1, foeGain.z );   // the light before the visor: only then do the cracks of the breast open, from the middle outward
 		if ( blade ) e += foeVein * ( 0.5 * foeBase.y + lit * ( 1.05 + 0.9 * smoothstep( 3.5, 9.0, length( vViewPosition ) ) ) + band * 1.5 + foeBase.z ) + band * 0.10;
 		else e += band * crack * 1.2;
 		float heat = clamp( e * 0.62, 0.0, 1.0 );

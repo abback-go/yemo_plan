@@ -336,7 +336,7 @@ export function createAttacks(B) {
       // cools from the tip back, the vein last
       S.coolT += dt;
       const k = S.glow = S.coolFrom * Math.exp(-S.coolT * 4.5);
-      skin.rim(0); front(1.12, k); skin.front(1, 1.12, S.coolId === 'shards' || S.coolId === 'beam' ? k * 0.5 : 0); skin.front(2, 1.12, k * 0.7); skin.base(0.36, 1 + k * 0.6);
+      skin.rim(0); front(1.12, k); skin.front(1, 1.12, S.coolId === 'shards' || S.coolId === 'beam' ? k * 0.5 : 0); skin.front(2, 1.12, k * (S.coolId === 'beam' ? 1.5 : 0.55)); skin.base(0.36, 1 + k * 0.6);
       return;
     }
     const t = act ? act.t : 0;
