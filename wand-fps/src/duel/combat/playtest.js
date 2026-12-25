@@ -409,6 +409,27 @@ ok('불꽃은 검 위에서, 근접은 돌검과 가장 가까운 점에서 튄�
     void A;
   }),
 
+  play('duel_dash_bearings', '겨눈 순보: 석상이 어느 쪽에 있든 곧장 그에게 가서 그 앞에서 멈춘다', 4000, sandbag(), function* (ctx, k, out) {
+    const d = ctx.duel, P = ctx.player, dashes = k.on(DEV.DASH), rows = [];
+    yield* wait(20);
+    for (const dd of [4, 6]) for (let i = 0; i < 8; i++) {
+      const e = k.foe.position, yaw = i * Math.PI / 4, at = V(e.x + Math.sin(yaw) * dd, FLOOR, e.z + Math.cos(yaw) * dd);
+      if (d.arena.clamp(at.clone()).distanceTo(at) > 1e-6) continue;          // no floor there
+      k.rest(at, yaw); yield* wait(3); dashes.length = 0;
+      const from = P.position.clone(), to = V().subVectors(e, from).setY(0).normalize(); let off = 0, way = 0; const last = from.clone();
+      k.hold('forward'); k.tap('d_dash'); yield; k.free();
+      for (let n = 0; n < 40; n++) {
+        yield;
+        const g = V().subVectors(P.position, from).setY(0); off = Math.max(off, g.addScaledVector(to, -g.dot(to)).length());
+        way += flat(last, P.position); last.copy(P.position); if (!P.dashing) break;
+      }
+      rows.push({ dd, deg: i * 45, mode: dashes[0] && dashes[0].mode, off: +off.toFixed(2), way: +way.toFixed(2), end: +flat(P.position, e).toFixed(2) });
+    }
+    const bad = rows.filter((r) => r.mode !== 'charge' || r.off > 0.15 || r.way > r.dd || Math.abs(r.end - MELEE.gap) > 0.25);
+    out.push(ok('여덟 방향에서 겨눴다', new Set(rows.map((r) => r.deg)).size === 8, `${rows.length}번`));
+    out.push(ok('곧은 길에서 ≤ 0.15 m, 석상 앞(간격 ± 0.25 m)에서 멈춘다', !bad.length, JSON.stringify(bad.length ? bad : rows)));
+  }),
+
   play('duel_lance', '별창: 조준 시간, 빠른 사격, 충전 곡선, 룬 점등, 관통과 비행 시간, 슬로 조건과 길이(실제 시간), 감도', 14000, { foeAt: { position: V(0, FLOOR, -74), yaw: Math.PI }, playerAt: { position: V(0, FLOOR, -56), yaw: 0 } }, function* (ctx, k, out) {
     const d = ctx.duel, P = ctx.player, act = d.act, hits = k.on(DEV.HIT), ev = k.on(DEV.LANCE), wall = k.on(DEV.WALL), slow = k.on(DEV.SLOW);
     const s0 = ctx.input.sensitivity;
