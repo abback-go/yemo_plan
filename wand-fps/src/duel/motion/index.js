@@ -506,11 +506,12 @@ export function createMotion(ctx, duel) {
       // ---- light on the steel, sight, zoom (the player reads fovScale in this frame's preRender)
       const id = act.id, def = act.def, tint = def.tint || TINT.steel;
       const want = id === 'lance_aim' ? 0.1 + 0.9 * act.charge : id === 'idle' ? (st.bound ? 1 : 0) : 1;
-      st.lit += (want - st.lit) * (1 - Math.exp(-(want > st.lit ? 26 : 7) * dt));
+      const hot = st.link && st.clip && st.clip.link && st.clip.link.includes('lance_fire');          // the ring is swung through the air while it cools
+      st.lit += (want - st.lit) * (1 - Math.exp(-(want > st.lit ? 26 : hot ? 1.8 : 7) * dt));
       st.flash *= Math.exp(-9 * dt);
       pose.runes.lit = st.lit; pose.runes.power = 1 + st.flash;
       if (id !== 'idle' || st.bound) pose.runes.color.lerp(_c.setRGB(...(st.bound && id === 'idle' ? TINT.tetherR : tint)), 1 - Math.exp(-24 * dt));
-      else pose.runes.color.lerp(_c.setRGB(...TINT.steel), 1 - Math.exp(-3 * dt));
+      else pose.runes.color.lerp(_c.setRGB(...TINT.steel), 1 - Math.exp(-(hot ? 1.2 : 3) * dt));
       ctx.player.fovScale = 1 + (MOVES.lance_aim.fovScale - 1) * smooth(st.scope);
     },
 

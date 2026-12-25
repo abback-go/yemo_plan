@@ -10,7 +10,7 @@ const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(de
 const DEG = 180 / Math.PI, FAR = 1e6;
 
 /** A scenario as a generator body(ctx, k, checks): each `yield` is one tick. k.tap / k.hold / k.free for the coming tick. */
-function play(name, desc, maxTicks, body) {
+export function play(name, desc, maxTicks, body) {
   let gen, done, checks, taps, keys, offs;
   return {
     name, desc, maxTicks, renderEvery: 0,
@@ -33,10 +33,10 @@ function play(name, desc, maxTicks, body) {
     assert() { for (const f of offs) if (typeof f === 'function') f(); if (!done) checks.push(ok('시나리오가 끝까지 돌았다', false, `${maxTicks}틱 초과`)); return checks; },
   };
 }
-const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
+export const wait = function* (n) { for (let i = 0; i < n; i++) yield; };
 
 /** What is in the hands on a tick: joints and the sword as it is seen (fist and finger play together). */
-function meter(ctx) {
+export function meter(ctx) {
   const D = ctx.duel, reach = D.arms.BLADE.gripToTip, a = { x: null, tip: V(), sword: Q(), qL: Q() }, v = V(), q = Q();
   return {
     sword: q, tip: v,

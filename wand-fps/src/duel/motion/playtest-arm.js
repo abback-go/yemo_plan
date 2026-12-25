@@ -1,0 +1,156 @@
+// OWNER: duel/motion. The promises of the arm behind the hand, of the hand on the hilt, and of what the hands do when he falls:
+// the elbow never flips, the thumb never lets go, the ring stays at the eye for as long as it is asked to, and nothing is
+// performed over his fall or in front of a blow. Collected by playtest.js.
+import * as THREE from 'three';
+import { DEV } from '../events.js';
+import { V, Q } from './math.js';
+import { CH, PoseV, arrayToFingers, sampleClip } from './clip.js';
+import { createHold } from './hold.js';
+import { play, wait } from './playtest-flourish.js';
+
+const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
+const DEG = 180 / Math.PI, FAR = 1e6, WAYS = ['forward', 'back', 'left', 'right'];
+const _p = new THREE.Vector3();
+/** Screen position (1280 x 720) of a point of the view. */
+const px = (ctx, v) => { _p.copy(v).applyMatrix4(ctx.render.viewmodel.camera.projectionMatrix); return [640 + 640 * _p.x, 360 - 360 * _p.y]; };
+
+/** The right arm as it is drawn: steps of the elbow (m) and of the forearm (degrees) for each tick, and where the sleeve is. */
+export function armMeter(ctx) {
+  const M = ctx.duel.motion, a = { e: V(), f: V(), t: -1 }, w = V(), f = V();
+  return () => {
+    const E = M.pose.R.elbow, S = ctx.duel.arms.hands.right.mesh, r = { elbow: 0, fore: 0, x: 1280, below: true };
+    w.copy(S.position); f.subVectors(E, w).normalize();
+    const n = ctx.time.tick - a.t;
+    if (a.t >= 0 && E.distanceToSquared(a.e) === 0 && f.distanceToSquared(a.f) === 0 && n < 3) return null;              // this tick was not drawn
+    if (a.t >= 0 && n < 5) { r.elbow = E.distanceTo(a.e) / n; r.fore = (Math.acos(Math.max(-1, Math.min(1, f.dot(a.f)))) * DEG) / n; }
+    a.e.copy(E); a.f.copy(f); a.t = ctx.time.tick;
+    // the sleeve runs from the wrist to the elbow and on: where its axis leaves the picture
+    for (let i = 0; i <= 24; i++) { const p = V().lerpVectors(w, E, i / 24); if (p.z > -0.04) break; const q = px(ctx, p); if (q[0] < 0 || q[0] > 1280 || q[1] > 720) break; r.x = Math.min(r.x, q[0]); }
+    r.below = E.y < w.y + 0.02;
+    return r;
+  };
+}
+const worst = () => ({ elbow: [0, ''], fore: [0, ''], x: [1280, ''], up: 0, n: 0 });
+function note(W, r, id) { if (!r) return; W.n++; if (r.elbow > W.elbow[0]) W.elbow = [r.elbow, id]; if (r.fore > W.fore[0]) W.fore = [r.fore, id]; if (r.x < W.x[0]) W.x = [r.x, id]; if (!r.below) W.up++; }
+const say = (W, k, d) => `${W[k][0].toFixed(d)} (${W[k][1]})`;
+
+export default [
+  play('duel_arm_dash_cut', '두 번째 베기를 0~24틱 어디에서든 네 방향의 순보로 끊어도 팔꿈치는 짧은 쪽으로만 돌고 손 아래, 화면 오른쪽에 남는다', 14000, function* (ctx, k, checks) {
+    const W = worst(), D = ctx.duel;
+    D.start({ ready: FAR, foe: false }); yield* wait(40);
+    for (let at = 0; at <= 24; at++) for (const way of WAYS) {
+      D.combat.reset(); D.motion.reset(); yield* wait(3);
+      const see = armMeter(ctx); see();
+      D.combat.force('slash1'); yield* wait(20);
+      D.combat.force('slash2'); yield* wait(at);
+      k.hold(way); k.tap('d_dash'); see();
+      for (let i = 0; i < 40; i++) { yield; note(W, see(), `slash2+${at}>${way}+${i}`); }
+      k.free(); yield* wait(4);
+    }
+    checks.push(
+      ok('100가지를 모두 그려진 화면에서 쟀다', W.n > 1500, W.n),
+      ok('팔꿈치 ≤ 0.09 m/틱', W.elbow[0] <= 0.09, say(W, 'elbow', 3)),
+      ok('팔뚝 방향 ≤ 30°/틱', W.fore[0] <= 30, say(W, 'fore', 1)),
+      ok('팔뚝은 화면 가운데를 넘지 않는다(가로 ≥ 640)', W.x[0] >= 640, say(W, 'x', 0)),
+      ok('팔꿈치는 언제나 손보다 아래', W.up === 0, W.up),
+    );
+  }),
+  play('duel_arm_to_aim', '어떤 동작에서 조준으로 넘어가도 팔꿈치가 뒤집히지 않고 소매가 고리 앞을 지나지 않는다', 16000, function* (ctx, k, checks) {
+    const W = worst(), D = ctx.duel, from = ['slash1', 'slash2', 'thrust', 'parry', 'parry_hit', 'dash', 'lance_fire', 'flourish', 'hurt'];
+    let near = 90; const at0 = [2, 6, 11, 16, 24, 34];
+    D.start({ ready: FAR, foe: false }); yield* wait(40);
+    for (const id of from) for (const at of at0) {
+      D.combat.reset(); D.motion.reset(); yield* wait(3);
+      const see = armMeter(ctx); see();
+      D.combat.force(id); yield* wait(at);
+      k.hold('d_aim'); see();
+      let aim = 0;
+      for (let i = 0; i < 46; i++) {
+        yield; const r = see(); aim = D.act.id === 'lance_aim' ? aim + 1 : 0; if (aim < 2) continue;                    // frames that lie wholly after the change
+        note(W, r, `${id}+${at}>aim+${i}`);
+        if (r) for (let j = 6; j <= 24; j++) { const p = V().lerpVectors(ctx.duel.arms.hands.right.mesh.position, D.motion.pose.R.elbow, j / 24); if (p.z < -0.05) near = Math.min(near, Math.atan(Math.hypot(p.x, p.y) / -p.z) * DEG); }
+      }
+      k.free(); yield* wait(6);
+    }
+    checks.push(
+      ok('54가지를 쟀다', W.n > 1000, W.n),
+      ok('팔꿈치 ≤ 0.06 m/틱', W.elbow[0] <= 0.06, say(W, 'elbow', 3)),
+      ok('팔뚝 방향 ≤ 30°/틱', W.fore[0] <= 30, say(W, 'fore', 1)),
+      ok('팔뚝의 축은 조준점에서 6° 밖', near >= 6, near.toFixed(1)),
+    );
+  }),
+  play('duel_grip_contact', '역수로 돌리는 동안에도 엄지와 다른 손가락 하나는 손잡이에서 1 cm 안에 있다', 60, function* (ctx, k, checks) {
+    const { motion: M, arms } = ctx.duel, hold = createHold(arms.grip.handInSword), o = new PoseV(), out = [];
+    let thumb = 0, other = 0, n = 0;
+    for (const name of ['reverse', 'reverse_b']) {
+      const c = M.clips.get(name), at = c.beats.filter((b) => b[1] === 'release' || b[1] === 'catch').map((b) => b[0]);
+      for (let i = 0; i + 1 < at.length; i += 2) for (let t = at[i]; t <= at[i + 1] + 1e-6; t += 1 / 120) {
+        sampleClip(c, t, o);
+        const g = hold.gaps({ p: [o.x[CH.Sp], o.x[CH.Sp + 1], o.x[CH.Sp + 2]], q: o.qS }, arrayToFingers(o.x, CH.Rf, { f: [[], [], [], []], t: [], c: 0 })), near = Math.min(...g.slice(0, 4));
+        thumb = Math.max(thumb, g[4]); other = Math.max(other, near); n++;
+        if (g[4] > 0.01 || near > 0.01) out.push(`${name}@${t.toFixed(3)}`);
+      }
+    }
+    checks.push(ok('놓고 받는 모든 틱에서 엄지 ≤ 10 mm', thumb <= 0.01, `${(thumb * 1000).toFixed(1)} mm, ${n}틱 ${out.slice(0, 3)}`), ok('다른 손가락 하나 ≤ 10 mm', other <= 0.01, `${(other * 1000).toFixed(1)} mm`));
+    yield;
+  }),
+  play('duel_sight_kept', '조준 키를 누르고 있는 동안은 쏘아도 고리가 눈앞에 남고, 놓아야 검을 내린다', 900, function* (ctx, k, checks) {
+    const D = ctx.duel, M = D.motion; let low = 1, back = [], shots = 0;
+    const off = ctx.events.on(DEV.RELEASE, (p) => { if (p.id === 'lance_fire') shots++; });
+    D.start({ ready: FAR, foe: false }); yield* wait(40);
+    k.hold('d_aim'); yield* wait(40);
+    for (let s = 0; s < 2; s++) {
+      const rest = M.pose.R.q.clone(); k.tap('d_attack'); let hit = -1, thrown = false;
+      for (let i = 0; i < 70; i++) { yield; low = Math.min(low, M.pose.scope01); if (hit < 0 && D.act.id === 'lance_fire') hit = i; const a = M.pose.R.q.angleTo(rest) * DEG; if (hit >= 0 && a > 8) thrown = true; else if (thrown && back.length === s && a < 2) back.push(i - hit); }
+    }
+    const kept = low; k.free(); yield* wait(50);
+    if (typeof off === 'function') off();
+    checks.push(ok('두 발을 쏘았고 손목이 8° 넘게 튀었다', shots === 2 && back.length === 2, shots), ok('그동안 고리가 눈에서 떨어지지 않았다', kept >= 0.99, kept.toFixed(2)),
+      ok('0.15초 안에 같은 조준 그림으로 돌아온다', back.length === 2 && Math.max(...back) <= 24, back.map((t) => `${(t / 120).toFixed(3)} s`).join()), ok('놓으면 내린다', M.pose.scope01 < 0.02, M.pose.scope01.toFixed(2)));
+  }),
+  play('duel_blade_beside', '가만히 서 있을 때 검날은 조준선의 오른쪽 12° 안으로 들어오지 않는다. 그의 앞에서도', 2600, function* (ctx, k, checks) {
+    const D = ctx.duel, out = [];
+    for (const near of [false, true]) {
+      D.start({ ready: FAR, foe: near, ...(near ? { foeAt: { position: V(0, 0.6, -52.4), yaw: Math.PI } } : {}) }); yield* wait(50);
+      let least = 90;
+      for (let i = 0; i < (near ? 500 : 1100); i++) {
+        yield; const A = D.arms.anchorsView;
+        for (let j = 0; j <= 20; j++) { const p = V().lerpVectors(A.guard, A.tip, j / 20); if (p.x > 0) least = Math.min(least, Math.atan(Math.hypot(p.x, p.y) / -p.z) * DEG); else least = 0; }
+      }
+      out.push(least);
+    }
+    checks.push(ok('혼자 9초', out[0] >= 12, out[0].toFixed(1)), ok('그의 앞에서 4초', out[1] >= 12, out[1].toFixed(1)));
+  }),
+  play('duel_last_blow_stands', '죽이는 타격은 그가 부서질 때까지 그 자리에서 버틴다: 저절로 나오는 묘기도, 빈 자세도 없다', 1200, function* (ctx, k, checks) {
+    const D = ctx.duel, M = D.motion, seen = []; let auto = 0, fell = -1, broke = -1, moved = 0, away = 0;
+    const off = ctx.events.on(DEV.FLOURISH, (p) => { if (p.auto) auto++; });
+    D.start({ ready: FAR, foe: true, foeAt: { position: V(0, 0.6, -52), yaw: Math.PI } }); yield* wait(60);
+    const e = D.foe.enemy; e.health = 1; D.combat.force('thrust');
+    const tip = V(), last = V();
+    for (let i = 0; i < 260 && broke < 0; i++) {
+      yield; if (fell < 0 && e.dying) fell = i; if (fell >= 0 && !e.alive) broke = i;
+      if (fell < 0 || broke >= 0) continue;
+      const now = M.playing ? M.playing.name : 'none'; if (!seen.includes(now)) seen.push(now);
+      tip.set(M.tickPose.x[CH.Rp], M.tickPose.x[CH.Rp + 1], M.tickPose.x[CH.Rp + 2]);
+      if (i > fell + 60) { moved = Math.max(moved, tip.distanceTo(last)); away = Math.max(away, V(tip.x - 0.168, tip.y + 0.172, tip.z + 0.404).length()); } last.copy(tip);
+    }
+    yield* wait(30); if (typeof off === 'function') off();
+    checks.push(ok('그가 쓰러지고 부서졌다', fell >= 0 && broke > fell + 30, `${fell} → ${broke}틱`), ok('그사이 찌른 자세 하나뿐이다', seen.length === 1 && seen[0] === 'thrust', seen.join()),
+      ok('뻗은 팔은 거의 멈춰 있다(≤ 2 mm/틱)', moved <= 0.002, `${(moved * 1000).toFixed(2)} mm, 가드에서 ${away.toFixed(2)} m`), ok('저절로 나온 묘기 0', auto === 0, auto));
+  }),
+  play('duel_flourish_gives_way', '그가 치려고 할 때는 묘기가 저절로 시작되지 않고, 돌던 묘기는 오른쪽으로 비켜 그를 가리지 않는다', 900, function* (ctx, k, checks) {
+    const D = ctx.duel, M = D.motion; let auto = 0; const off = ctx.events.on(DEV.FLOURISH, (p) => { if (p.auto) auto++; });
+    D.start({ ready: FAR, foe: true, foeAt: { position: V(0, 0.6, -52.6), yaw: Math.PI } }); yield* wait(60);
+    const x = [];
+    for (const threat of [false, true]) {
+      D.combat.reset(); M.reset(); yield* wait(4); D.combat.force('flourish'); yield* wait(12);
+      if (threat) ctx.events.emit(DEV.FOE, { phase: 'tell', attack: 'combo', duration: 0.6, level: 0, position: V(0, 1.6, -52.6) });
+      yield* wait(34); x.push(M.tickPose.x[CH.Rp]);
+      yield* wait(80);
+    }
+    ctx.events.emit(DEV.FOE, { phase: 'tell', attack: 'combo', duration: 0.6, level: 0, position: V(0, 1.6, -52.6) });
+    const was = auto; D.combat.force('thrust'); yield* wait(70);
+    if (typeof off === 'function') off();
+    checks.push(ok('예고가 오면 손이 3 cm 넘게 비킨다', x[1] - x[0] > 0.03, (x[1] - x[0]).toFixed(3)), ok('예고 중에는 저절로 시작하지 않는다', auto === was, auto - was));
+  }),
+];

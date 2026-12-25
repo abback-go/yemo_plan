@@ -75,13 +75,13 @@ export function createBase(ctx, duel, lib) {
     // the last fingers lift one after another and seat the grip again; the blade nods
     [1.3, (o, u) => {
       for (let i = 0; i < 4; i++) { const k = bell((u - 0.06 - i * 0.09) / 0.5) * (0.5 + 0.25 * i); o.x[CH.Rf + i * 4] -= 0.14 * k; o.x[CH.Rf + i * 4 + 1] -= 0.2 * k; o.x[CH.Rf + i * 4 + 2] -= 0.12 * k; }
-      turn(o.qR, -5 * bell(u) * RAD, 0, 8 * bell(u) * RAD); o.x[CH.Rp + 1] -= 0.006 * bell(u);
+      turn(o.qR, -4.5 * bell(u) * RAD, -3.5 * bell(u) * RAD, 8 * bell(u) * RAD); o.x[CH.Rp + 1] -= 0.006 * bell(u);
     }],
     // the wrist rolls the steel over and back while the point draws one small loop: light runs along the blade
     [2.0, (o, u) => {
       const l = bell(u), a = 2 * Math.PI * u, m = l * l;
       o.qR.multiply(_q.setFromAxisAngle(_w.set(0, 0, 1), 44 * l * RAD));
-      turn(o.qR, (-2 * l - 4.5 * Math.sin(a) * m) * RAD, -4.5 * Math.cos(a) * m * RAD, 0); o.x[CH.Rp + 1] += 0.009 * l; o.x[CH.Rp] += 0.004 * l;
+      turn(o.qR, (-1.5 * l - 4.5 * Math.sin(a) * m) * RAD, (-2.5 * l - 4 * Math.cos(a) * m) * RAD, 0); o.x[CH.Rp + 1] += 0.009 * l; o.x[CH.Rp] += 0.004 * l;
     }],
   ];
   const rng = ctx.rng('duel:idle');

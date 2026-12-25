@@ -44,9 +44,9 @@ export function createHold(handInSword) {
     for (let k = 0; k < 5; k++) c += 0.3 * (x[k] - was[k]) ** 2 + will * (x[k] - pref[k]) ** 2;
     return c;
   };
-  /** Pattern search from `was`, no joint further than `step` away from it. */
-  function search(x0, lo, hi, step, cost) {
-    const x = [...x0]; let best = cost(x);
+  /** Pattern search from `from` (or x0), no joint further than `step` away from x0. */
+  function search(x0, lo, hi, step, cost, from = x0) {
+    const x = [...from]; let best = cost(x);
     for (let h = step; h > 0.012; h *= 0.5) for (let n = 0; n < 6; n++) {
       let moved = false;
       for (let k = 0; k < x.length; k++) for (const s of [h, -h]) {
@@ -68,7 +68,11 @@ export function createHold(handInSword) {
         const w = was.f[i], sp = w[3] + clamp(rest.f[i][3] - w[3], -0.04, 0.04);
         o.f.push([...search(w.slice(0, 3), LOW, HIGH, step, (x) => costF(i, x, sp, o.c, w, rest.f[i])), sp]);
       }
-      o.t = search(was.t, T_LOW, T_HIGH, step, (x) => costT(x, was.t, rest.t, will));
+      const cost = (x) => costT(x, was.t, rest.t, will);
+      o.t = search(was.t, T_LOW, T_HIGH, step, cost);
+      // the thumb can come to rest on either side of the hilt: also try from as far as it can get toward the shape it wants
+      const other = search(was.t, T_LOW, T_HIGH, step, cost, was.t.map((v, k) => v + clamp(rest.t[k] - v, -step, step)));
+      if (cost(other) < cost(o.t)) o.t = other;
       return o;
     },
     /** Metres between each finger tip (index … little finger, thumb) and the surface of the hilt. */

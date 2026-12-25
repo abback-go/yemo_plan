@@ -190,14 +190,14 @@ export default function flourishes(lib) {
   const HALF = { f: [[0.42, 0.72, 0.42, 0.08], [0.46, 0.8, 0.46, 0], [0.5, 0.86, 0.48, -0.06], [0.52, 0.84, 0.46, -0.14]], t: [0.1, 0.08, 0.4, 0.22, 0.18], c: 0.16 };
   const FAST = 26;                                           // rad/s a finger joint may move
   const along = (rel, [a, b], [c, d], end) => {
-    const shut = fingers([0, 0, 0, 0, 0]), keys = [{ t: 0, f: 'soft' }], h = 2 * (1 / 120), seenAt = [], turn = (t) => 2 * Math.acos(Math.min(1, Math.abs(rel(t).q.w)));
+    const shut = fingers([0, 0, 0, 0, 0]), keys = [{ t: 0, f: 'soft' }], h = 1 / 120, seenAt = [], turn = (t) => 2 * Math.acos(Math.min(1, Math.abs(rel(t).q.w)));
     // on the way back the thumb goes over the hilt by the way it came, a little ahead of it: it would lose it on the other side
     const thumb = (a) => seenAt.reduce((best, k) => (Math.abs(k[0] - a) < Math.abs(best[0] - a) ? k : best), seenAt[0])[1];
     const pass = (p, q, back) => {
       let f = shut;
-      for (let t = p - (back ? 3 : 1) * h, i = 0; t < q + 0.012; t += h, i++) {
+      for (let t = p - (back ? 6 : 2) * h, i = 0; t < q + 0.012; t += h, i++) {
         const end = smooth((t - (q - 0.045)) / 0.05) > 0.5;
-        if (i) f = lib.hold.solve(rel(t), f, FAST * h, end ? shut : back ? { ...HALF, t: thumb(turn(t + 1.5 * h)) } : HALF, back && !end ? 2 : undefined);
+        if (i) f = lib.hold.solve(rel(t), f, FAST * h, end ? shut : back ? { ...HALF, t: thumb(turn(t + 3 * h)) } : HALF, back && !end ? 0.6 : undefined);
         if (i && !back) seenAt.push([turn(t), f.t]);
         keys.push({ t, f });
       }
@@ -279,6 +279,8 @@ export default function flourishes(lib) {
    */
   const UPRIGHT = [0.092, -0.196, -0.53];
   const up = (x, y, dx = 0, dy = 0, dz = 0) => { const p = [UPRIGHT[0] + dx, UPRIGHT[1] + dy, UPRIGHT[2] + dz]; return { p, dir: [toPixel(p, x, y), [1, -0.03, 0.14]] }; };
+  /** The laid-on hand: 0 = the finger is still straight, 1 = it lies. */
+  const fold = (k) => ({ f: k.map((v, i) => [0.06 + (0.3 + 0.05 * i) * v, 0.1 + (0.34 + 0.05 * i) * v, 0.05 + 0.2 * v, 0.06 - 0.045 * i]), t: [0.06, -0.1, 0.1, 0.16, 0.12], c: 0.08 });
   const salute = {
     name: 'salute', dur: 1.7, out: [1.62, 2.1], stay: 'won', in: { t: 0.12, snap: 0.25, flow: 0.5 }, lag: 0.02,
     mod(o, t) { const w = smooth((t - 1.55) / 0.6), b = Math.sin((t - 1.55) * 1.9); o.x[CH.Rp + 1] += 0.0035 * w * b; o.x[CH.Lp + 1] += 0.0045 * w * Math.sin((t - 1.8) * 1.9); o.x[CH.Rp + 2] += 0.002 * w * b; },
@@ -308,11 +310,13 @@ export default function flourishes(lib) {
       { t: 0.16, p: [-0.16, -0.17, -0.42], d: [34, 28, 48], f: ['ready', 'clench', 0.3] },
       { t: 0.27, p: [-0.24, -0.172, -0.37], d: [-8, 30, 64], f: 'release' },
       { t: 0.44, p: [-0.216, -0.17, -0.39], d: [14, 34, 62], f: ['release', 'ready', 0.5] },
-      { t: 0.6, p: [-0.2, -0.156, -0.42], d: [38, 42, 40], f: 'open' },
-      { t: 0.76, p: [-0.178, -0.158, -0.44], d: [62, 22, 14], f: ['open', 'flat', 0.7] },
-      { t: 0.9, p: [-0.174, -0.162, -0.436], d: [66, 18, 10], f: ['flat', 'relaxed', 0.45] },
-      { t: 1.06, p: [-0.175, -0.157, -0.434], d: [65, 20, 11], f: ['flat', 'relaxed', 0.6] },
-      { t: 1.18, p: [-0.176, -0.16, -0.436], d: [62, 20, 14], f: ['flat', 'relaxed', 0.4] },
+      { t: 0.6, p: [-0.206, -0.148, -0.42], d: [34, 34, 74], f: 'open' },
+      { t: 0.76, p: [-0.176, -0.142, -0.42], d: [60, 14, 84], f: ['open', 'flat', 0.5] },
+      // on the heart: the palm to himself, and the fingers lie down one after the other, from the index on
+      { t: 0.86, p: [-0.17, -0.146, -0.412], d: [66, 10, 86], f: fold([1, 0.45, 0.1, 0]) },
+      { t: 0.95, p: [-0.171, -0.148, -0.411], d: [67, 9, 86], f: fold([1, 1, 0.6, 0.2]) },
+      { t: 1.05, p: [-0.172, -0.144, -0.412], d: [66, 10, 85], f: fold([0.8, 1, 1, 0.9]) },
+      { t: 1.18, p: [-0.174, -0.146, -0.414], d: [62, 12, 84], f: fold([0.5, 0.7, 0.9, 1]) },
       { t: 1.32, p: [-0.196, -0.15, -0.43], d: [30, 28, 80], f: 'open' },
       { t: 1.48, p: [-0.202, -0.158, -0.424], d: [8, 22, 150], f: 'flat' },
       { t: 1.7, p: [-0.2, -0.166, -0.418], d: [4, 18, 154], f: ['flat', 'open', 0.5] },
