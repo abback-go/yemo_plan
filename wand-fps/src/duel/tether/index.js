@@ -291,7 +291,7 @@ export function createTether(ctx, duel) {
   function clear() {
     Object.assign(S, { flown: 0, dist: 1, turns: 1, sunk: 0, near: 0.3, wide: 0, sag: 0, trail: 0, seed: 0, whirl: 0, fresh: true, was: '' });
     drag.t = 1; state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
-    for (const s of sides) { s.string.reset(); s.drape.reset(); s.n = s.an = s.spanN = 0; s.wound = 0; }
+    for (const s of sides) { s.string.reset(); s.drape.reset(); s.n = s.an = s.spanN = 0; s.wound = 0; s.edge = s.lean = s.leanTo = s.look = 0; }        // no cast remembers where the last one touched him
     for (const k of arcs) k.on = false;
     arcT = 0; lastA.set(0, 0, 0);
   }
