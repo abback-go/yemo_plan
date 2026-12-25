@@ -90,7 +90,7 @@ const off = (t, x, f, d = [0, 38, 54]) => ({ t, p: [x, -0.2, -0.396], d, f });
  * by itself: reach.js). So each beat is written from that place outward: the blade turns about it, the fist goes round it.
  * at = which stone, [yaw, pitch, roll] = attitude of the sword, out = metres the forte still is from the place.
  */
-const STONE = [[0.004, 0.033, -0.746], [0.068, -0.003, -0.75], [0.056, 0.019, -0.754]], FORTE = 0.375;
+export const STONE = [[0.004, 0.033, -0.746], [0.068, -0.003, -0.75], [0.056, 0.019, -0.754]], FORTE = 0.375;
 const along = ([yaw, pitch]) => [Math.sin(yaw * RAD) * Math.cos(pitch * RAD), Math.sin(pitch * RAD), -Math.cos(yaw * RAD) * Math.cos(pitch * RAD)];
 const taken = (i, d, out = [0, 0, 0]) => { const s = along(d); return { p: STONE[i].map((v, k) => v + out[k] - s[k] * FORTE), d }; };
 // taken high left, driven up over the right shoulder

@@ -3,8 +3,10 @@
 // blade: high, low, left or right. Per rendered frame, added after the clip and the layers. combat measures the
 // meeting point on this blade, so the sparks fly where steel and stone touch.
 // A thrust sent into the middle of a volley still has to take the stones that are on their way: a stretched arm is further
-// from their place than combat's reach.js may carry it, so the fist sets off toward it by itself.
+// from their place than combat's reach.js may carry it, so the fist sets off toward it by itself. So it does in a parry when
+// the player is looking away and the stone comes in at the edge of the picture.
 import { CH } from './clip.js';
+import { STONE } from './clips/parry.js';
 import { DEV } from '../events.js';
 import { V, Q, RAD, clamp, smooth, expQ } from './math.js';
 
@@ -14,7 +16,7 @@ const HAND = 0.12, TURN = 34 * RAD;      // what the hand and the wrist do of it
 const DOWN = 0.13, SINK = 0.05;          // m: a guard is carried down no further than this (it stays a guard), the hand no more than that; the right-hand guard stays on the right
 const IN = 60, OUT = 13;                // 1/s
 const LEAD = 0.6;                       // pictures
-const CROSS = 0.18, SOON = 0.08, FORTE = 0.375;      // m the fist is carried at most, s before the stone, m from the fist to where the steel takes it
+const CROSS = 0.18, SOON = 0.08, FORTE = 0.375, NEAR_BY = 0.06;      // m the fist is carried at most, s before the stone, m from the fist to where the steel takes it, m beside the place of the beat that reach.js covers alone
 
 export function createMeet(ctx, duel, blows) {
   const D = V(), a = V(), b = V(), u = V(), v = V(), w = V(), g = V(), at = V(), _v = V(), _q = Q();
@@ -35,15 +37,16 @@ export function createMeet(ctx, duel, blows) {
     return s;
   }
 
-  /** How far the forte of the pose o is from the way of the next stone (view space, in the picture). False: none is near. */
+  /** How far the forte is from the way of the next stone (view space, in the picture): that of the pose o, or of the beat that is made for it. False: none is near. */
   function across(o, out) {
     const s = blows.stones[0], C = ctx.render.camera, T = (f) => Math.tan((f * Math.PI) / 360);
-    if (duel.act.id !== 'thrust' || !s || s.due > SOON) return false;
+    const act = duel.act, stab = act.id === 'thrust'; if (!s || s.due > SOON || !(stab || act.id === 'parry' || act.id === 'parry_hit')) return false;
     at.copy(s.v).sub(ctx.player.velocity).multiplyScalar(Math.max(0, s.due)).add(s.p).sub(C.position).applyQuaternion(_q.copy(C.quaternion).invert());
     if (at.z > -0.3) return false;
     const k = T(C.fov) / T(ctx.render.viewmodel.camera.fov);                                    // the hands are seen through a longer lens
-    a.set(0, 0, -FORTE).applyQuaternion(o.qR); out.set(at.x / k - o.x[CH.Rp] - a.x, at.y / k - o.x[CH.Rp + 1] - a.y, 0);
-    out.setLength(Math.min(CROSS, 0.85 * out.length()));
+    if (stab) { a.set(0, 0, -FORTE).applyQuaternion(o.qR); a.x += o.x[CH.Rp]; a.y += o.x[CH.Rp + 1]; } else a.fromArray(STONE[s.i] || STONE[0]);
+    out.set(at.x / k - a.x, at.y / k - a.y, 0);
+    out.setLength(clamp(0.85 * (out.length() - (stab ? 0 : NEAR_BY)), 0, CROSS));
     return true;
   }
 
