@@ -96,8 +96,11 @@ export function createMind(ctx, duel, rng, note) {
   function learn(m) {
     if (m.kind === 'tell') {
       if (m.born < M.fellAt) return;            // that one is over: he went down since
-      M.threat = { id: m.p.attack, serial: ++M.done, t0: m.p.t, d: m.p.d, hit: 0 };
+      M.threat = { id: m.p.attack, serial: ++M.done, t0: m.p.t, d: m.p.d, hit: 0, tied: duel.tether.state !== 'idle', lands: 0 };
       note('sees', { attack: m.p.attack, react: m.at - m.born });
+    } else if (m.kind === 'launch') {
+      // held back by the streams he takes longer: the leap itself shows how long
+      const th = M.threat; if (th && th.id === 'dash' && m.p.d > 0.5) th.lands = m.p.t + m.p.d - 0.1; else if (th) th.tied = false;
     } else if (m.kind === 'end') { if (M.threat && M.threat.id === m.p.attack) M.threat = null; } else if (m.kind === 'stagger') { M.threat = null; M.foeDown = 1.2; M.fell = true; M.fellAt = m.born; }
   }
 
@@ -208,10 +211,12 @@ export function createMind(ctx, duel, rng, note) {
     const t = duel.simT - th.t0;
     if (th.id === 'combo') return STRING_AT[Math.min(2, th.hit)] - t;
     if (th.id === 'dash') {
+      if (th.lands) return th.lands - duel.simT;
       if (t < DASH_TELL) th.d = seenDist();                         // where he will leap from: as far as he is now
       let k = DASH_FLY.length - 2; while (k > 0 && th.d < DASH_FLY[k][0]) k--;
       const [a, b] = [DASH_FLY[k], DASH_FLY[k + 1]];
-      return DASH_TELL + a[1] + (b[1] - a[1]) * clamp((th.d - a[0]) / (b[0] - a[0]), 0, 1) - t;
+      const left = DASH_TELL + a[1] + (b[1] - a[1]) * clamp((th.d - a[0]) / (b[0] - a[0]), 0, 1) - t;
+      return th.tied && t < DASH_TELL + 0.3 ? Math.max(left, 0.2) : left;          // the streams are on him: wait for the leap
     }
     if (th.id === 'shards') return 0.6 + Math.max(0, dist() - 1.2) / 38 - t;
     return BEAM_AT - t;
@@ -257,6 +262,13 @@ export function createMind(ctx, duel, rng, note) {
       yield* step({ at: th.id === 'dash' ? landing() : null, wide: th.id === 'shards' ? 5 : 3.5, far: 5 });
       if (last()) { yield* plays.finish.run(); return; }
       if (lanceOk() && rng.chance(0.6)) { legs('orbit', 6.5); yield* charge(rng.pick([0.55, 0.8, 1]), 1.3); return; }
+      // two more blows of the string are on their way: from out there with light, and in only when the last one has cut the air
+      if (th.id === 'combo') {
+        const left = () => STRING_AT[2] + 0.08 - (duel.simT - th.t0);
+        legs('orbit', 5.5); yield* until(() => duel.combat.nextCombo !== 2 && off() < 10, 0.4);
+        if (left() > 0.1 && M.threat === th) yield* strikes(2, true);
+        yield* until(() => left() < 0 || M.threat !== th, 1);
+      }
       // a long lunge of light out of the step, then after it on foot
       legs('close'); yield* until(() => off() < 9, 0.3); keys.tap('d_attack'); yield* wait(0.36);
       yield* until(() => dist() < 3.2, 0.45); legs('face', 2.3); yield* strikes(rng.pick([2, 3]));
@@ -277,7 +289,8 @@ export function createMind(ctx, duel, rng, note) {
       // straight before him: run aside now and the step has to throw the picture back. Without the step he has to run at once
       if (duel.combat.cooldowns.dash.left > due(th) - 0.05) { roomy(); legs('skirt'); } else legs('face', clamp(dist(), 9, 10.5));
       yield* until(() => due(th) <= 0.64, 0.8);
-      yield* light(1);
+      // the first beat only: from here two cuts lead up to the thrust that will put the furnace out
+      if (duel.combat.nextCombo === 0) yield* light(1); else keys.tap('d_flourish');
       yield* until(() => due(th) <= 0.015 || M.threat !== th, 1.2);
       if (M.threat !== th) return;
       // it rakes in from three metres before him: three quarters of a second are his. Not on his feet again yet, he runs
@@ -287,7 +300,7 @@ export function createMind(ctx, duel, rng, note) {
       if (quick) yield* step({ wide: 6, far: 8, on: 3.5 });
       legs('skirt');
       if (last()) { keys.tap('d_flourish'); yield* until(() => !burns(), 1.2); yield* plays.finish.run(); return; }
-      if (quick) yield* until(() => lit() > 0.5 && off() < 10, 0.45);
+      if (quick) yield* until(() => lit() > 0.55 && duel.combat.nextCombo !== 2 && off() < 10, 0.75);      // a cut straight out of the step would be the thrust, too soon
       yield* light(2);
       yield* until(() => !burns() || lit() > 1.06, 0.6);
       if (burns()) { keys.tap('d_attack'); yield* wait(0.2); yield* until(() => !burns(), 0.5); }
@@ -313,7 +326,7 @@ export function createMind(ctx, duel, rng, note) {
     const d = dist(), D = ready('dash'), F = last();
     if (th.id === 'combo') return [['perfect', 3], ['guard', F ? 0 : 1.6], ['aside', D && !F ? 1 : 0]];
     if (th.id === 'dash') return [['perfect', 2.6], ['aside', D && !F ? 2 : 0]];
-    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', (d > 4 ? 2.6 : 1.2) * (M.sentBack ? 1 : 5)], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : 1]];
+    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', (d > 4 ? 2.6 : 1.2) * (M.sentBack ? 1 : 5)], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : M.count.over ? 0.5 : 1]];
     return [['beam', 1]];
   }
 
@@ -472,6 +485,7 @@ export function createMind(ctx, duel, rng, note) {
     if (!M.on) return;
     if (p.phase === 'tell') hear('tell', { attack: p.attack, t: duel.simT, d: dist() });
     else if (p.phase === 'end') hear('end', { attack: p.attack, cut: !!p.cut });
+    else if (p.phase === 'launch' && p.attack === 'dash') hear('launch', { t: duel.simT, d: p.duration }, true);
     else if (p.phase === 'stagger') hear('stagger', {}, true);
     if (p.phase === 'strike' && p.attack === 'beam') M.fire = duel.fightT;
   });
