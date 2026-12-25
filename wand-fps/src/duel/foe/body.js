@@ -34,10 +34,11 @@ const FOLLOW = [[CH.fi, 3, 0.02], [CH.chR, 3, 0.012], [CH.sp, 3, 0.02], [CH.hipR
  * Blows that go in and stay in him a moment, instead of rocking him. fold: the point drives his breast-bone in,
  * the trunk closes round it, the knees give. slam: the spear stops his shoulders dead, bent back and wrung round.
  * first: share of it on the very tick; stay, dur: s until he starts to straighten / has; from: least strength.
+ * last: the same share when the blow kills: he falls in that very tick as well, together they would throw his head.
  */
 const LONG = {
   thrust: { shape: 'fold', first: 0.38, stay: 0.1, dur: 0.5, from: 0.5 },
-  lance_fire: { shape: 'slam', first: 0.62, stay: 0.1, dur: 0.6, from: FOE.spear },
+  lance_fire: { shape: 'slam', first: 0.57, last: 0.36, stay: 0.1, dur: 0.6, from: FOE.spear },
 };
 const PAST = 10;                                              // ticks he remembers of his own blade
 
@@ -204,7 +205,7 @@ export function createBody(ctx, e, skin) {
       if (flinches.length > 5) flinches.shift();
       // seen from the front a push straight back barely shows: a blow always turns him a little as well
       const side = px < 0 ? -1 : 1, lever = clamp((pz * dx - px * dz) * 2.4, -1, 1), tw = Math.abs(lever) < 0.4 ? 0.4 * (Math.abs(dz) > 0.5 ? side * -Math.sign(dz) : Math.sign(lever) || 1) : lever;
-      const long = LONG[tag], busy = 1 + 0.6 * api.flinching;                 // still rocking from the last blow: the next adds less, or a flurry throws his head about
+      const long = LONG[tag] && (e.health <= 0 && LONG[tag].last ? { ...LONG[tag], first: LONG[tag].last } : LONG[tag]), busy = 1 + 0.6 * api.flinching;                 // still rocking from the last blow: the next adds less, or a flurry throws his head about
       if (long && strength >= long.from) flinches.push({ t: 0, dur: long.dur, k: (0.45 + 0.75 * strength) / (long.shape === 'fold' ? 1.05 : busy), dx, dz, tw: Math.sign(tw || 1) * Math.max(0.7, Math.abs(tw)), h: at.y - e.position.y, side, part, tag, long });
       else flinches.push({ t: 0, dur: 0.25 + 0.05 * strength, k: (0.45 + 0.75 * strength) / busy, dx, dz, tw, h: at.y - e.position.y, side, part, tag });
     },
