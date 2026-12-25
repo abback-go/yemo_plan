@@ -313,7 +313,7 @@ export function createMind(ctx, duel, rng, note) {
     const d = dist(), D = ready('dash'), F = last();
     if (th.id === 'combo') return [['perfect', 3], ['guard', F ? 0 : 1.6], ['aside', D && !F ? 1 : 0]];
     if (th.id === 'dash') return [['perfect', 2.6], ['aside', D && !F ? 2 : 0]];
-    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', (d > 4 ? 2.6 : 1.2) * (M.sentBack ? 1 : 3)], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : 1]];
+    if (th.id === 'shards') return F ? [['aside', D ? 2 : 0], ['over', 1]] : [['perfect', (d > 4 ? 2.6 : 1.2) * (M.sentBack ? 1 : 5)], ['aside', D ? 1.5 : 0], ['over', hurt() || !lanceOk() ? 0 : 1]];
     return [['beam', 1]];
   }
 
@@ -321,7 +321,7 @@ export function createMind(ctx, duel, rng, note) {
   const ready = (k) => duel.combat.cooldowns[k].left <= 0;
   const calm = () => !M.threat;
   /** He wants to see the furnace once: in the middle of the fight he gives him the distance for it. */
-  const waitingForFire = () => M.fire < 39 && duel.fightT > 37 && duel.fightT < 57 && !hurt() && !last();
+  const waitingForFire = () => M.fire < 39.9 && duel.fightT > 38 && duel.fightT < 56 && !hurt() && !last();
   const plays = {
     ranged: { w: (d) => (d > 5.5 ? 1 : 0), *run() { legs('orbit', 7); yield* until(() => facing() < 4, 0.3); yield* strikes(3); yield* wait(0.2); } },
     melee: {
@@ -330,7 +330,7 @@ export function createMind(ctx, duel, rng, note) {
     },
     /** Enough of the clinch: one step back into the hall, and from there with light or with the spear. */
     withdraw: {
-      w: (d) => (d < 4.2 && ready('dash') ? 2.1 : 0),
+      w: (d) => (d < 4.2 && ready('dash') && !waitingForFire() ? 2.1 : 0),
       *run() {
         if (!(yield* step({ far: 8.5, wide: 3 }))) return;
         const next = choose(['ranged', 'quickLance', 'airLance', 'fullLance', 'slide'].map((n) => [n, n === 'ranged' ? 0.8 : plays[n].w(Math.max(7.1, dist()))]));
@@ -338,7 +338,7 @@ export function createMind(ctx, duel, rng, note) {
       },
     },
     dashThrust: {
-      w: (d) => (ready('dash') && d > 3.6 && d < 8 ? (waitingForFire() ? 0.8 : 2.4) : 0),
+      w: (d) => (ready('dash') && d > 3.6 && d < 8 ? (waitingForFire() ? 0 : 2.4) : 0),       // the step is kept for the fire
       *run() {
         legs('close'); if (!(yield* until(() => facing() < 7, 0.35))) return;
         if (M.threat || dist() < 3.1 || dist() > 8.1) return;
@@ -376,10 +376,10 @@ export function createMind(ctx, duel, rng, note) {
       w: (d) => (d > 7 && P.grounded ? 0.9 : 0),
       *run() { legs('close'); if (!(yield* until(() => P.sprinting && P.moveSpeed > 7.5, 0.7))) return; keys.tap('crouch'); yield* wait(0.12); yield* strikes(3); legs('orbit', 5); yield* wait(0.2); },
     },
-    /** He gives ground, blade idle in the hand, eyes on the foe: come, show me. */
+    /** He gives ground and stands there, the blade playing in his hand, eyes on the foe: come, show me. Who stands still tempts the furnace (foe/brain.js). */
     distance: {
-      w: (d) => (waitingForFire() ? (d > 4 ? 3.5 : ready('dash') ? 3 : 0) : 0),
-      *run() { legs('orbit', 10); M.legs.flip = 3; if (dist() < 5.5 && ready('dash')) yield* step({ far: 11, wide: 3 }); legs('orbit', 10); keys.tap('d_flourish'); yield* wait(rng.float(1.1, 1.6)); },
+      w: () => 0,
+      *run() { legs('face', 10.5); if (dist() < 4 && ready('dash')) yield* step({ far: 11, wide: 3 }); legs('face', 10.5); keys.tap('d_flourish'); yield* until(() => !waitingForFire(), rng.float(1.1, 1.6)); },
     },
     /** He is down on one knee: whatever the hand was doing, now it strikes. */
     punish: {
@@ -415,7 +415,7 @@ export function createMind(ctx, duel, rng, note) {
   /** Weigh by the moment and by novelty, then draw. */
   function choose(list) {
     let sum = 0;
-    const w = list.map(([name, k]) => { const seen = M.count[name] || 0, ago = (M.t - (M.last[name] === undefined ? -9999 : M.last[name])) / HZ; const x = k <= 0 ? 0 : k * (seen === 0 ? 2.2 + M.t / HZ / 7 : /* what he has not shown yet itches more and more */ 1 / (0.7 + 0.3 * seen)) * clamp(ago / 9, 0.12, 1); sum += x; return x; });
+    const w = list.map(([name, k]) => { const seen = M.count[name] || 0, ago = (M.t - (M.last[name] === undefined ? -9999 : M.last[name])) / HZ; const x = k <= 0 ? 0 : k * (seen === 0 ? 2.2 + M.t / HZ / 4 : /* what he has not shown yet itches more and more */ 1 / (0.7 + 0.3 * seen)) * clamp(ago / 9, 0.12, 1); sum += x; return x; });
     if (sum <= 0) return null;
     let r = rng.float(0, sum);
     for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return list[i][0]; }
@@ -455,6 +455,7 @@ export function createMind(ctx, duel, rng, note) {
       let pick;
       if (last()) pick = 'finish';
       else if (hurt() && calm() && rng.chance(P.health < 35 ? 1 : 0.75)) pick = 'breathe';
+      else if (waitingForFire() && calm() && (d > 4 || ready('dash')) && rng.chance(0.8)) pick = 'distance';
       else pick = choose(Object.entries(plays).map(([n, p]) => [n, p.w(d)]));
       if (!pick) { legs('orbit', 4); yield* wait(0.1); continue; }
       mark(pick);

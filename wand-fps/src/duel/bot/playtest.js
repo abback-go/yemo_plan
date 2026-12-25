@@ -155,7 +155,7 @@ export default [
         ok(`시점 회전 p95 ≤ ${F.yaw95}°/s`, c.yaw95 > 5 && c.yaw95 <= F.yaw95, `${c.yaw95}°/s (최대 ${c.yawMax})`),
         ok(`석상의 가슴이 화면 가운데에서 20° 넘게 벗어난 시간 ≤ ${F.astray * 100} %, 화면 밖 ≤ ${F.gone} s`, c.astray <= F.astray && c.gone <= F.gone, `${(c.astray * 100).toFixed(1)} %, ${c.gone} s`),
         ok(`별창은 모두 맞고, 나가는 순간 가슴에서 ≤ ${F.aim}°`, c.shots.length > 0 && c.shots.every((s) => s.hit && s.off <= F.aim), c.shots.map((s) => `${s.t}s 충전 ${s.charge} ${s.off}° ${s.hit ? '적중' : '빗나감'}`).join(' | ')),
-        ok(`광선: ${F.beam}초 넘게 내뿜는 동안 순보로 피하고 바로 반격한다`, c.beams.some(whole), c.beams.map((b) => `${b.at}s ${b.burn}초${b.dash ? ' 순보' : ''}${b.answer ? ' 반격' : ''}`).join(' | ')),
+        ok(`광선: 싸움의 한가운데(${F.mid.join('~')} s)에서 ${F.beam}초 넘게 내뿜는 동안 순보로 맞지 않고 비켜나 바로 반격한다`, c.beams.some(whole), c.beams.map((b) => `${b.at}s ${b.burn}초${b.dash ? ' 순보' : ''}${b.answer ? ' 반격' : ''}${b.hurt ? ' 피격' : ''}`).join(' | ')),
         ok(`행동이 없는 구간 ≤ ${F.idle} s`, c.idle <= F.idle, `가장 긴 ${c.idle} s, 모두 ${(c.still * 100).toFixed(1)} %`),
         ok(`무릎을 꿇으면 ≤ ${F.kneel} s 안에 때린다`, c.knees > 0 && c.kneel <= F.kneel, `${c.knees}번, 가장 늦게 ${c.kneel} s`),
         ok('막타는 끝까지 충전한 별창이나 쳐내고 되찌르기, 그 앞 1.5초 동안 맞지 않았다', /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean, `${e.with}, 마지막 피격 ${e.clean} s 전`),

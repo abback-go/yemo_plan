@@ -31,8 +31,8 @@ export const FILM = {
   clean: 1.5,           // s before the last blow in which the player is not struck
   killAim: 6, killHold: 8,   // degrees: his breast from the middle when he is struck down / until he breaks apart
 };
-/** The furnace burnt long enough, he left its line with a step and answered at once. */
-export const whole = (b) => b.burn >= FILM.beam && b.dash && b.answer;
+/** In the middle of the fight the furnace burnt long enough, he left its line with one step, unhurt, and answered at once. */
+export const whole = (b) => b.at >= FILM.mid[0] && b.at <= FILM.mid[1] && b.burn >= FILM.beam && b.dash && b.answer && !b.hurt;
 /** Marks of a report, 0 (outside the limit) or 1 .. 4 (the farther inside the better): the seed with the calmest picture wins. */
 export function film(r) {
   const c = r.film, e = c.end, F = FILM, mark = (ok, good) => (ok ? 1 + Math.round(3 * Math.min(1, Math.max(0, good))) : 0);
@@ -43,7 +43,7 @@ export function film(r) {
     '놀지 않는 손': mark(c.idle <= F.idle, 1 - c.still * 10),
     '무너지면 때린다': mark(c.kneel <= F.kneel, 1 - c.kneel),
     '조준한 별창': mark(c.shots.length && c.shots.every((s) => s.hit && s.off <= F.aim), 1),
-    '온전한 광선': mark(c.beams.some(whole), c.beams.some((b) => whole(b) && !b.hurt && b.at >= F.mid[0] && b.at <= F.mid[1]) ? (c.beams[0].at > 20 ? 1 : 0.67) : 0),       // best: the turn of the fight, and not seen before
+    '온전한 광선': mark(c.beams.some(whole), c.beams.length && c.beams[0].at > 20 ? 1 : 0),        // best if nobody has seen it before
     '깨끗한 막타': mark(e && /^(riposte|spear)$/.test(e.with) && e.clean >= F.clean && e.off <= F.killAim && e.most <= F.killHold && e.swings === 0, 1),
   };
 }
