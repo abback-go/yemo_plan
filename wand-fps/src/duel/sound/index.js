@@ -124,7 +124,7 @@ export function createSound(ctx, duel) {
     if (p.ranged) { cue('duel_hit_light', { position: at, volume: 0.85 + 0.2 * s, pitch: (p.id === 'thrust' ? 0.9 : 1) * j(0.03) }); duck(4, 0.08, 0.4); return; }
     const name = p.id === 'thrust' ? 'duel_hit_thrust' : p.id === 'slash2' ? 'duel_hit_heavy' : 'duel_hit';
     // a hundred blows a fight: the ordinary ones leave room above them for the answer to a parry and for the last one
-    const v = p.killed ? KILL : p.variant === 'riposte' ? 1.25 : COMBO[p.id] || 0.8;
+    const v = p.killed ? KILL : p.variant === 'riposte' ? 1.8 : COMBO[p.id] || 0.8;
     cue(name, { pan: side(at) * 0.45, pitch: j(0.025) * (p.killed ? 0.92 : p.weak ? 1.04 : 1), volume: v * (p.weak && !p.killed ? 1.08 : 1), keep: !!p.killed });
     duck(p.id === 'thrust' ? 8 : 5, 0.09, 0.45);
   }

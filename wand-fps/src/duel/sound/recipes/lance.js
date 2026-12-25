@@ -100,8 +100,8 @@ L.duel_lance = {
     crack(S, 0, { level: 1.5, hp: 1700, bright: 3400 * j, tau: 0.004 });
     S.burst(S.out, 0, { freq: 1500 * j, Q: 0.7, a: 0.0001, tau: 0.008, level: 1.5 });
     S.fm(sum, 0, { fc: 3000 * j, fcTo: 240, sweep: 0.035, ratio: 1.41, index: 2.4, indexTo: 0.1, dur: 0.1, a: 0.0004, tau: 0.014, level: 0.8 });
-    S.thump(sum, 0, { f0: 260 * j, f1: 74, sweep: 0.03, tau: 0.031, level: 1.2, drive: 2, dur: 0.2 });
-    S.burst(sum, 0, { color: 'pink', freq: 1100, freqTo: 420, sweep: 0.07, Q: 0.6, a: 0.0006, tau: 0.032, level: 1.1, dur: 0.2 });     // the air closing behind it: gone by 150 ms
+    S.thump(sum, 0, { f0: 260 * j, f1: 74, sweep: 0.03, tau: 0.034, level: 1.2, drive: 2, dur: 0.2 });
+    S.burst(sum, 0, { color: 'pink', freq: 1100, freqTo: 420, sweep: 0.07, Q: 0.6, a: 0.0006, tau: 0.035, level: 1.1, dur: 0.2 });     // the air closing behind it: gone by 150 ms
   },
 };
 /**
