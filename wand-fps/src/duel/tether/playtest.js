@@ -22,12 +22,12 @@ let R = {};
 /** The stone of the statue under each coil, posed as it stands now. */
 const PARTS = { trunk: ['chest', 'spine', 'hips'], arm_r: ['upperarm_r', 'forearm_r', 'twist_r', 'blade0'], arm_l: ['upperarm_l', 'forearm_l', 'twist_l'], leg_r: ['thigh_r', 'shin_r'], leg_l: ['thigh_l', 'shin_l'] };
 export class Stone {
-  constructor(e) {
+  constructor(e, parts = PARTS) {
     const G = e.inst.meshes[0].geometry, P = G.attributes.position.array, S = G.attributes.skinIndex.array, I = G.index.array, tpl = e.inst.tpl.tpl;
     this.rig = e.rig; this.sets = {};
-    for (const k in PARTS) {
+    for (const k in parts) {
       const T = [];
-      for (const bone of PARTS[k]) {
+      for (const bone of parts[k]) {
         const id = tpl.index.get(bone), o = tpl.rest(bone), v = [];
         for (let t = 0; t < I.length; t += 3) if (S[I[t] * 4] === id) for (let c = 0; c < 3; c++) v.push(P[I[t + c] * 3] - o.x, P[I[t + c] * 3 + 1] - o.y, P[I[t + c] * 3 + 2] - o.z);
         T.push({ bone, rest: v, tri: [], box: new THREE.Box3() });
@@ -76,7 +76,7 @@ function watchJumps(ctx, J) {
   const joints = {}; for (const k in JOINTS) joints[k] = JOINTS[k].map((b) => rig.worldPos(b, V()));
   T.eachWrapped((s, path, p, n, j) => now.nodes.set(`${s.i}${path.name}${j}`, { p: p.clone(), on: local(path.links[path.link[j]][0], p), limb: coilSet(s, path.name) }));
   for (const s of T.sides) {
-    const pts = []; for (let i = 0; i <= 20; i++) { const u = i / 20, p = T.twist.at(u, s.sign, V()); pts.push(p.add(s.string.offset(u, V()))); }
+    const pts = []; for (let i = 0; i <= 20; i++) pts.push(T.air(s.i, i / 20, V()));
     now.span.push(pts); now.ends.push([s.from.clone(), s.end.clone()]);
     now.touch.push(local('chest', s.end));
   }
@@ -93,6 +93,43 @@ function watchJumps(ctx, J) {
   }
   J.last = now;
 }
+
+// ---------------------------------------------------------------------- the strands in the air, as the player sees them
+/** Everything of him a strand in the air could cut through, one set per bone. */
+const SOLID = {}; for (const b of ['head', 'chest', 'spine', 'hips', 'pauld_r', 'pauld_l', 'upperarm_r', 'upperarm_l', 'thigh_r', 'thigh_l']) SOLID[b] = [b];
+SOLID.forearm_r = ['forearm_r', 'twist_r']; SOLID.forearm_l = ['forearm_l', 'twist_l'];
+/** The picture plane square to the line of sight: x right, y up, in tangents (1 = 45 degrees). */
+function eyeOf(ctx, at) {
+  const o = ctx.player.eye.clone(), f = V().subVectors(at, o).normalize(), r = V().crossVectors(f, V(0, 1, 0)).normalize(), u = V().crossVectors(r, f), d = V();
+  return (p) => { d.subVectors(p, o); const z = Math.max(0.05, d.dot(f)); return { x: d.dot(r) / z, y: d.dot(u) / z, z }; };
+}
+/** Share of the disc (centre c, radius r in tangents) hidden by the cords (the threads round them let the stone through): 8.5 mm and a pixel to either side. */
+function hidden(c, r, strips) {
+  let hit = 0, n = 0;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+    if (i * i + j * j > 16) continue;
+    const x = c.x + (i / 4) * r, y = c.y + (j / 4) * r; n++;
+    cover: for (const q of strips) for (let k = 1; k < q.length; k++) {
+      const a = q[k - 1], b = q[k]; if (a.z > c.z && b.z > c.z) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+      if (Math.hypot(a.x + dx * t - x, a.y + dy * t - y) < 0.002 + 0.0085 / Math.max(0.5, a.z + (b.z - a.z) * t)) { hit++; break cover; }
+    }
+  }
+  return hit / n;
+}
+/** Largest turn a drawn line makes on the picture, first one way (degrees): 360 is a whole curl. */
+function curl(q) {
+  let sum = 0, lo = 0, hi = 0, last = null, from = q[0];
+  for (let k = 1; k < q.length; k++) {
+    const dx = q[k].x - from.x, dy = q[k].y - from.y; if (Math.hypot(dx, dy) < 0.012) continue; from = q[k];      // steps of 6 pixels: what turns within less is a thick spot, not a curl
+    
+    const a = Math.atan2(dy, dx); if (last !== null) { let d = a - last; d = Math.atan2(Math.sin(d), Math.cos(d)); sum += d; lo = Math.min(lo, sum); hi = Math.max(hi, sum); }
+    last = a;
+  }
+  return (hi - lo) * 180 / Math.PI;
+}
+const CASTS = [['멀리', 15], ['중간', 9], ['가까이', 5], ['돌진', 11, 'dash', 110], ['연격', 5, 'combo', 24], ['코앞', 2.6]];
+const HAULS = [6.5, 5, 8.5, 7];
 
 export default [
   {
@@ -219,6 +256,70 @@ export default [
         ok('신호가 나갈 때 위치는 유한하고 상태가 이미 바뀌어 있다', R.ev.every((e) => Number.isFinite(e.p.x + e.p.y + e.p.z) && ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] === e.st), R.ev.filter((e) => ({ cast: 'reach', latch: 'wrap', taut: 'taut', strain: 'taut', release: 'idle', break: 'idle' })[e.phase] !== e.st).map((e) => e.phase + e.st).join(' ') || 'ok'),
         ok('프로그램 1, 메시 1, 늦은 컴파일 0', R.mine === 1 && R.mesh === 1 && R.progs === R.prog0, `프로그램 ${R.mine} 메시 ${R.mesh}, 전체 ${R.prog0} → ${R.progs}`),
         ok('빛 수 불변, 잡은 빛 2개 이하, 사각형 풀 안', R.lightsBad === 0 && R.held <= 2 && R.nan === 0 && T.draw.batch.dropped === 0 && R.peak > 100, `잡은 빛 ${R.held}, 사각형 최대 ${R.peak}/${T.draw.batch.cap}, 버림 ${T.draw.batch.dropped}, NaN ${R.nan}`),
+      ];
+    },
+  },
+  {
+    name: 'duel_tether_air',
+    desc: '§9: 공중의 두 줄기가 1인칭에서 읽힌다. 머리는 매 프레임 멀어지고, 엮임은 석상 앞에서 어깨너비의 40% 이하로 좁아지고, 나는 동안과 감는 동안 머리와 두 어깨가 보인다. 가까이에서 줄이 견갑·팔·몸을 1 cm 넘게 뚫지 않고 접점에서 말리지 않는다',
+    maxTicks: 3000,
+    renderEvery: 60,
+    setup(ctx) {
+      ctx.flags.godMode = true;
+      ctx.duel.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, CASTS[0][1]) });
+      R = { t0: ctx.time.tick, k: -1, rows: CASTS.map(([name]) => ({ name, frames: 0, away: 1e9, back: 0, ratio: 0, head: 0, shoulder: 0, headN: 0, tail: -9, deep: 0, cut: 0, pts: 0, curl: 0, at: '' })) };
+    },
+    script(tick, s, ctx) {
+      const n = tick - R.t0, D = ctx.duel, k = Math.floor(n / 420), m = n - k * 420; s.clear();
+      if (k >= CASTS.length) return;
+      const [, dist, act, when] = CASTS[k];
+      if (m === 0 || k !== R.k) { R.k = k; D.start({ ready: 0, foe: false }); D.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, dist) }); return; }
+      const b = D.foe.brain.state; b.rest = 99; b.quiet = 0; b.since = 0; b.want = dist; b.dirT = 9;
+      if (m > 2) face(ctx);
+      if (m === 60) s.tap('d_tether');
+      if (act && m === 60 + when) D.foe.force(act);
+    },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, T = ctx.duel.tether, e = ctx.duel.foe.enemy, W = R.rows[R.k];
+      if (n >= CASTS.length * 420) return true;
+      if (n % 2 || !e || !W || !(T.bound || T.state === 'reach')) return false;
+      T.shape();
+      const bone = (b, y = 0) => V(0, y, 0).applyMatrix4(e.rig.b(b).matrixWorld), see = eyeOf(ctx, bone('chest')), eye = ctx.player.eye;
+      const strips = T.sides.map((s) => s.P.slice(0, s.n).map(see)), m = n - R.k * 420; W.frames++;
+      if (T.state === 'reach') {
+        const d = Math.min(...T.sides.map((s) => s.tip.distanceTo(eye))); if (W.last && d <= W.last + 0.3) W.back++; W.last = d;            // m farther from the eye than a picture ago: the head shrinks
+        for (const s of T.sides) for (let i = 0; i < s.n; i++) if (s.S[s.n - 1] - s.S[i] > 3.2) W.tail = Math.max(W.tail, s.H[i]);          // three pictures behind the head only a thread is left
+      }
+      if (T.state === 'reach' || T.state === 'wrap') {
+        const H = see(bone('head', 0.14)), h = hidden(H, 0.17 / H.z, strips); if (h > 0.15) W.headN++; if (h > W.head) { W.head = h; W.at = `${m} ${T.state}`; }
+        for (const b of ['pauld_r', 'pauld_l']) { const S = see(bone(b)); W.shoulder = Math.max(W.shoulder, hidden(S, 0.2 / S.z, strips)); }
+        // the weave where it reaches him, before the two part for his sides
+        const L = T.pair.len, u = 1 - T.pair.n1 / L, a = see(T.air(0, u, V())), b = see(T.air(1, u, V())), l = see(bone('pauld_l')), r = see(bone('pauld_r'));
+        if (L > 3) W.ratio = Math.max(W.ratio, Math.hypot(a.x - b.x, a.y - b.y) / (Math.hypot(l.x - r.x, l.y - r.y) + 0.4 / l.z));
+      }
+      if (T.bound) for (const s of T.sides) {
+        const L = T.pair.len, q = []; for (let i = 0; i <= 60; i++) q.push(see(T.air(s.i, 1 - (Math.min(1.9, L) / L) * (1 - i / 60), V()))); const w = curl(q); if (w > W.curl) { W.curl = w; W.curlAt = `${m} ${s.i}`; }
+      }
+      if (T.bound && n % 6 === 0 && ctx.player.eye.distanceTo(bone('chest')) < 5.5) {
+        if (!W.stone) W.stone = new Stone(e, SOLID); W.stone.rig = e.rig; W.stone.pose();
+        for (const s of T.sides) for (let i = 1; i <= 40; i++) {
+          const p = T.air(s.i, i / 40, V()); if (p.distanceTo(s.end) < 0.05 || p.distanceTo(s.from) < 0.25) continue; W.pts++;
+          for (const b in SOLID) { const T0 = W.stone.sets[b][0]; if (T0.box.distanceToPoint(p) > 0) continue; const g = W.stone.gap(b, p, V().subVectors(p, T0.box.getCenter(V())).normalize()); if (g < -0.01) { W.cut++; W.by = W.by || {}; W.by[b] = (W.by[b] || 0) + 1; } if (-g > W.deep) { W.deep = -g; W.deepAt = `${b} ${s.i}:${i} ${m}`; } }
+        }
+      }
+      return false;
+    },
+    assert() {
+      const all = R.rows, fly = all.slice(0, 3), close = all.slice(3), pc = (x) => (x * 100).toFixed(0) + '%', cm = (x) => (x * 100).toFixed(1);
+      const pts = close.reduce((a, r) => a + r.pts, 0), cut = close.reduce((a, r) => a + r.cut, 0);
+      return [
+        ok('여섯 번 모두 던져 감았다', all.every((r) => r.frames > 40), all.map((r) => `${r.name} ${r.frames}`).join(', ')),
+        ok('나는 머리는 매 프레임 멀어진다', all.every((r) => r.back === 0), all.map((r) => r.back).join(' ')),
+        ok('머리 뒤 3.2 m(세 프레임)의 꼬리는 가는 실', fly.every((r) => r.tail <= -0.9), fly.map((r) => r.tail.toFixed(2)).join(' ')),
+        ok('엮임의 폭은 석상 앞에서 어깨너비의 40% 이하', fly.every((r) => r.ratio > 0 && r.ratio <= 0.4), fly.map((r) => `${r.name} ${pc(r.ratio)}`).join(', ')),
+        ok('나는 동안과 감는 동안 머리의 15%, 어깨의 35%보다 많이 가리지 않는다', all.slice(0, 5).every((r) => r.head <= 0.15 && r.shoulder <= 0.35), all.map((r) => `${r.name} 머리 ${pc(r.head)}(15%를 넘은 화면 ${r.headN}) 어깨 ${pc(r.shoulder)} ${r.at}`).join(', ')),
+        ok('접점 앞 1.9 m에서 한 바퀴로 말리지 않는다', all.every((r) => r.curl < 300), all.map((r) => `${r.name} ${r.curl.toFixed(0)}도 ${r.curlAt || ''}`).join(', ')),
+        ok('가까이에서 줄은 돌을 1 cm 넘게 뚫지 않는다 (표본의 98%, 깊이 6 cm 이하)', pts > 1500 && cut / pts <= 0.02 && close.every((r) => r.deep <= 0.06), `${pts}점 가운데 ${(cut / Math.max(1, pts) * 100).toFixed(2)}%; ` + close.map((r) => `${r.name} 최대 ${cm(r.deep)} cm ${r.deepAt || ''} ${JSON.stringify(r.by || {})}`).join(', ')),
       ];
     },
   },

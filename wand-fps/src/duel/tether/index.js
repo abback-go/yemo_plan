@@ -40,6 +40,7 @@ const FLY = { miss: 17, comet: 1.1 };                   // m a cast into the air
 const LET_GO = { unwind: 0.17, back: 0.15 };            // s: off the body, then home to the hands
 const SNAP = 0.34, CUT = 0.16;                          // s: a break; streams dropped for another action
 const LIFT = { fly: 0.024, open: 0.028, taut: 0.012 };  // m of air under the strand: while winding, extra right behind the head, drawn tight
+const HAUL = { reach: 1.9, stop: 2.4, time: 0.24, quiet: 1.35 };   // drawn tight they win ground: m he is dragged toward the hands, m from the player where that ends, s it takes; s from the bite in which he can announce nothing new
 const ROOT = 0.09;                                      // m a strand reaches back into the hand it leaves
 const FORK = 322;                                       // degrees of the first turn at which the arm's branch leaves: below the breast, in front
 const GOLD_HOT = [3.4, 1.7, 0.35], GOLD_THIN = [1.5, 0.62, 0.08];      // threads round the blade (HDR)
@@ -117,7 +118,7 @@ export function createTether(ctx, duel) {
       for (const s of sides) s.touch.copy(ray.o).addScaledVector(ray.d, reach).addScaledVector(r, -0.22 * s.sign);
     }
     S.dist = Math.max(0.5, (sides[0].from.distanceTo(sides[0].touch) + sides[1].from.distanceTo(sides[1].touch)) / 2); S.flown = 0;
-    S.turns = S.dist > 10.5 ? 2 : S.dist > 3.2 ? 1 : 0;
+    S.turns = S.dist < 3.2 ? 0 : clamp(1 + 0.12 * (S.dist - 4.5), 1, 2.2);
     Object.assign(S, shapeOf('reach', S.dist));
     lay(); wayOut();
     mid.addVectors(sides[0].from, sides[1].from).multiplyScalar(0.5);
@@ -128,9 +129,9 @@ export function createTether(ctx, duel) {
   /** What the pair looks like in the air in each phase, L metres long: { wide, sag, near }. Under arm's reach of him it is two plain strands. */
   function shapeOf(phase, L) {
     const room = smooth(1.7, 5.5, L);
-    if (phase === 'reach') return { wide: 0.03 + 0.15 * room, sag: clamp(0.11 * (L - 0.7), 0.03, 0.55), near: 0.26 };
-    if (phase === 'wrap') return { wide: lerp(0.14, 0.055, S.run) * room, sag: lerp(0.3, 0.09, S.run) * room, near: 0.32 };
-    return { wide: (0.052 - 0.014 * S.load) * room, sag: 0.05 * room, near: 0.42 };
+    if (phase === 'reach') return { wide: 0.02 + 0.085 * room, sag: clamp(0.14 * (L - 0.9), 0.03, 0.7), near: 0.3 };
+    if (phase === 'wrap') return { wide: lerp(0.105, 0.04, S.run) * room, sag: lerp(0.45, 0.12, S.run) * room, near: 0.32 };
+    return { wide: (0.04 - 0.012 * S.load) * room, sag: 0.05 * room, near: 0.42 };
   }
   /** Set the pair between the hands and the stone as they are now. */
   function lay() {
@@ -168,8 +169,16 @@ export function createTether(ctx, duel) {
       duel.fx.sparks.spawn(s.touch, b, 10, SPARK.bite[s.i]);
     }
     tug(duel.foe.attack ? 0.1 : 0.45, 0);                      // in the middle of a blow his whole weight is already on its way
+    const mind = duel.foe.brain; if (mind && mind.hush) mind.hush(HAUL.quiet);       // his arms are not his own: no throw, no blow begins until he has found his feet again
     lastC.copy(mid); velC.set(0, 0, 0);
     emit('latch', mid);
+  }
+
+  /** The bow snaps straight and takes him along: a step and a half toward the hands, feet stumbling after. Not in the middle of his own blow, which is a fight for every inch already. */
+  function haul() {
+    const B = duel.foe.body; if (!B || !B.shove || duel.foe.attack || !S.target) return;
+    b.subVectors(ctx.player.position, S.target.position).setY(0); const d = b.length(), m = clamp(d - HAUL.stop, 0, HAUL.reach);
+    if (m > 0.1) B.shove(b.x / d * m, b.z / d * m, HAUL.time);
   }
 
   /** A jerk along the streams: the stone gives toward the hands (a pose of its own is asked of foe: setBound). */
@@ -192,6 +201,7 @@ export function createTether(ctx, duel) {
       wound(s, 14, 0.7);
     }
     tug(duel.foe.attack ? 0.5 : 0.7, 0);                       // in the middle of a blow he has his feet set
+    haul();
     emit('taut', mid);
   }
   /** Sparks along the coils. */
@@ -350,7 +360,7 @@ export function createTether(ctx, duel) {
     for (const k of arcs) {
       if (!k.on) continue;
       air(sides[0], k.u, a); air(sides[1], clamp(k.u + k.du, 0.02, 0.98), b);
-      const L = a.distanceTo(b); if (L > 0.5) continue;
+      const L = a.distanceTo(b); if (L > 0.3) continue;
       n0.subVectors(b, a).normalize(); q0.crossVectors(n0, pair.dir).normalize(); q1.crossVectors(n0, q0);
       for (let i = 0; i < 6; i++) {
         const t = i / 5, w = (i === 0 || i === 5 ? 0 : 0.22) * Math.max(L, 0.05), j = (i + (k.t > k.life * 0.5 ? 3 : 0)) % 5;
@@ -442,7 +452,7 @@ export function createTether(ctx, duel) {
       c.subVectors(sides[0].end, sides[1].end).multiplyScalar(0.5); if (dtA > 1e-6) { S.whirl += (Math.min(20, S.fresh ? 0 : c.distanceTo(half) / dtA) - S.whirl) * (1 - Math.exp(-dtA / 0.02)); half.copy(c); S.fresh = false; }
       const vmax = Math.min(clamp(5.2 - 0.32 * S.whirl, 2, 5.2), state === 'taut' ? lerp(3.2, 5.2, clamp(S.t / 0.08, 0, 1)) : 9);       // and the snap itself comes from the hands
       for (const s of sides) {
-        s.string.step(dtA, s.from, s.end, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6, vmax);
+        s.string.step(dtA, s.from, s.end, hz, state === 'taut' ? 11 : 7, state === 'taut' ? 0.35 : 0.6, s.drape.on ? Math.min(vmax, 2.2) : vmax);      // pressed against his arm it cannot swing free
         if (state === 'taut' && dtA > 1e-5) {
           // the hum: fine, fast, never at rest; loud when he pulls
           const k = (0.35 + 1.5 * S.load * S.load) * Math.sqrt(dtA * 120);
@@ -457,7 +467,7 @@ export function createTether(ctx, duel) {
       wayOut(dtA);
       tickArcs(dtA);
       if (live() && act.id === 'tether') act.strain = state === 'taut' ? S.load : 0.3 + 0.4 * S.run;
-      if (duel.foe.setBound) duel.foe.setBound(state === 'taut' ? 0.55 + 0.45 * S.load : state === 'wrap' ? 0.5 * S.run : 0);
+      if (duel.foe.setBound) duel.foe.setBound(state === 'taut' ? 0.55 + 0.45 * S.load : state === 'wrap' ? 0.55 : 0);      // held from the bite on: his step is gone in that very tick
     },
     frame() {
       if (!draw) return;

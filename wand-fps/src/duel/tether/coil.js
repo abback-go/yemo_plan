@@ -23,14 +23,14 @@ const ROW = 0.015, COLS = 72, FILL = 0.045;          // m per row; angle bins; d
  * of a blend is the joint of the lower limb (the child bone: `pivot`).
  */
 const CHAINS = {
-  trunk: { from: 1.72, to: 0.92, mesh: ['chest', 'spine', 'hips'], axis: [[2.2, 0, 0], [0, 0, 0]], links: [['chest'], ['spine', 1.47, 0.05, 'chest'], ['hips', 1.27, 0.05, 'spine']] },
+  trunk: { fill: 0.03, from: 1.72, to: 0.92, mesh: ['chest', 'spine', 'hips'], axis: [[2.2, 0, 0], [0, 0, 0]], links: [['chest'], ['spine', 1.47, 0.05, 'chest'], ['hips', 1.27, 0.05, 'spine']] },
 };
 for (const s of ['l', 'r']) {
   CHAINS['arm_' + s] = {
-    from: 1.62, to: 1.16, mesh: ['upperarm_', 'forearm_'].map((n) => n + s), round: 1.36, joints: ['upperarm_', 'forearm_', 'hand_'].map((n) => n + s),
+    from: 1.62, to: 1.16, mesh: ['upperarm_', 'forearm_'].map((n) => n + s), round: 1.36, above: 1.44, joints: ['upperarm_', 'forearm_', 'hand_'].map((n) => n + s),
     links: [['upperarm_' + s], ['forearm_' + s, 1.38, 0.07, 'forearm_' + s]],          // stops above the wrist: that half of the forearm rolls with the hand
   };
-  CHAINS['leg_' + s] = { from: 0.96, to: 0.2, mesh: ['thigh_' + s, 'shin_' + s], joints: ['thigh_', 'shin_', 'foot_'].map((n) => n + s), links: [['thigh_' + s], ['shin_' + s, 0.6, 0.06, 'shin_' + s]] };
+  CHAINS['leg_' + s] = { fill: 0.035, from: 0.96, to: 0.2, mesh: ['thigh_' + s, 'shin_' + s], joints: ['thigh_', 'shin_', 'foot_'].map((n) => n + s), links: [['thigh_' + s], ['shin_' + s, 0.6, 0.06, 'shin_' + s]] };
 }
 
 /**
@@ -38,7 +38,7 @@ for (const s of ['l', 'r']) {
  * other hip and climbs again behind his back, where nobody sees it. The two strands tilt opposite ways, so
  * they cross in an X on every pass (psi 270, 630, 990: breast, belly, hips) and the stone between shows.
  */
-const TRUNK = { y: 1.5, pitch: 0.205, tilt: 0.125, turns: 3 };
+const TRUNK = { y: 1.5, pitch: 0.19, tilt: 0.125, turns: 3 };
 function trunkHeight(psi) {
   const at = (p) => TRUNK.y - TRUNK.pitch * (p - 270) / 360 - TRUNK.tilt * Math.sin((p - 270) * RAD);
   return psi < 0 ? at(0) - (psi / 360) * 0.05 : at(Math.min(psi, TRUNK.turns * 360));
@@ -50,7 +50,7 @@ function trunkHeight(psi) {
  */
 const armHeight = (psi) => (psi < 0 ? 1.43 + (psi / 360) * 0.02 : 1.43 + 0.17 * Math.min(1, psi / 620));
 /** Down the leg: two turns, over the thigh and under the knee. */
-const legHeight = (psi) => 0.915 - Math.max(0, psi) / 360 * 0.285 - Math.min(0, psi) / 360 * 0.03;
+const legHeight = (psi) => 0.915 - Math.max(0, psi) / 360 * 0.33 - Math.min(0, psi) / 360 * 0.03;
 /** The three coils of one strand; sign: +1 = the blue one, which binds his right side. */
 const coils = (sign) => {
   const s = sign > 0 ? 'r' : 'l';
@@ -66,6 +66,8 @@ function radiusMap(C, geometry, tpl) {
   const pos = geometry.attributes.position.array, skin = geometry.attributes.skinIndex.array, ix = geometry.index.array;
   const ids = new Set(C.mesh.map((n) => tpl.index.get(n))), rows = Math.ceil((C.from - C.to) / ROW) + 9, y0 = C.to - 4 * ROW;
   const R = new Float32Array(rows * COLS), a = V(), b = V(), c = V();
+  // what swings away with the lower limb (the spike of the elbow) carries nothing above `above`
+  const L = C.above ? new Float32Array(rows * COLS) : null, low = L ? tpl.index.get(C.mesh[1]) : -1;
   for (let t = 0; t < ix.length; t += 3) {
     if (!ids.has(skin[ix[t] * 4])) continue;
     a.fromArray(pos, ix[t] * 3); b.fromArray(pos, ix[t + 1] * 3); c.fromArray(pos, ix[t + 2] * 3);
@@ -76,9 +78,10 @@ function radiusMap(C, geometry, tpl) {
       if (r < 0 || r >= rows) continue;
       const ax = C.at(y), x = a.x * w + b.x * u + c.x * v - ax[0], z = a.z * w + b.z * u + c.z * v - ax[1];
       const k = r * COLS + ((Math.round(Math.atan2(x, -z) / TAU * COLS) % COLS) + COLS) % COLS;
-      R[k] = Math.max(R[k], Math.hypot(x, z));
+      const Q = L && y > C.above && skin[ix[t] * 4] === low ? L : R; Q[k] = Math.max(Q[k], Math.hypot(x, z));
     }
   }
+  if (L) for (let k = 0; k < R.length; k++) R[k] = Math.max(R[k], Math.min(L[k], R[k] + 0.02));
   // the strand is as thick as its core: it rests on whatever stands proud within a centimetre or two of it
   const O = new Float32Array(R.length);
   for (let r = 0; r < rows; r++) for (let k = 0; k < COLS; k++) {
@@ -168,7 +171,7 @@ export class Path {
     // pull the string tight: a node inside the chord of its neighbours comes out to the chord
     for (let pass = 0; pass < 600; pass++) for (let i = 1; i < n - 1; i++) {
       const chord = 2 * r[i - 1] * r[i + 1] * Math.cos(D.step * RAD) / (r[i - 1] + r[i + 1]);      // where the ray at angle i crosses the chord
-      r[i] = Math.max(raw[i], Math.min(raw[i] + FILL, Math.max(r[i], chord)));
+      r[i] = Math.max(raw[i], Math.min(raw[i] + (C.fill || FILL), Math.max(r[i], chord)));
     }
     for (let pass = 0; pass < 3; pass++) for (let i = 1; i < n - 1; i++) r[i] = Math.max(raw[i], (r[i - 1] + 2 * r[i] + r[i + 1]) / 4);
     this.r = r; this.raw = raw;
