@@ -3,7 +3,8 @@
 //
 // Every part carries per-vertex material data, so silver, gold leaf and leather share a program:
 //   color   linear albedo          aMat   (roughness, metalness, cavity 0 = deep .. 1 = open, gem 0..1)
-//   aRune   (mm across the fuller, mm along the blade from the first rune), x = 99 elsewhere
+//   aRune   (mm across the fuller, mm along the blade from the first rune); x = 90 on the rest of the blade,
+//           99 on the hilt, 200 +- mm on the rune band (y: degrees from its foot), 300..301 on cut crystal
 import * as THREE from 'three';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -13,15 +14,16 @@ export const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); retur
 
 /** Linear albedo and finish of each material. */
 export const FINISH = {
-  blade: { color: [0.86, 0.89, 0.93], rough: 0.17, metal: 1 },
+  blade: { color: [0.84, 0.88, 0.94], rough: 0.2, metal: 1 },
   bevel: { color: [0.95, 0.97, 1.0], rough: 0.11, metal: 1 },
-  fuller: { color: [0.62, 0.66, 0.72], rough: 0.3, metal: 1 },
-  silver: { color: [0.86, 0.86, 0.87], rough: 0.24, metal: 1 },
-  wire: { color: [0.8, 0.8, 0.82], rough: 0.3, metal: 1 },
-  dark: { color: [0.2, 0.205, 0.225], rough: 0.36, metal: 1 },
+  fuller: { color: [0.62, 0.66, 0.72], rough: 0.34, metal: 1 },
+  silver: { color: [0.80, 0.81, 0.84], rough: 0.17, metal: 1 },
+  wire: { color: [0.66, 0.67, 0.71], rough: 0.3, metal: 1 },
+  plate: { color: [0.62, 0.66, 0.72], rough: 0.36, metal: 1 },        // the runes' ground: the shader blackens it round the signs
   gold: { color: [1.0, 0.68, 0.28], rough: 0.27, metal: 1 },
   leather: { color: [0.02, 0.024, 0.042], rough: 0.55, metal: 0 },
   gem: { color: [0.05, 0.07, 0.1], rough: 0.06, metal: 0, gem: 1 },
+  crystal: { color: [0.02, 0.024, 0.032], rough: 0.05, metal: 0, gem: 0.45 },
 };
 
 /**
