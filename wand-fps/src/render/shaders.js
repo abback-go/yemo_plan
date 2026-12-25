@@ -207,17 +207,35 @@ void main() {
 			off -= vec2( dir.x / aspect, dir.y ) * a;
 		}
 	}
+#ifdef DUEL_FX
+	// the hands and the sword stand in front of every shock wave: it bends neither them nor their outline into the world behind
+	if ( uDistN > 0 && uVM > 0.0 )
+		off *= 1.0 - clamp( max( texture2D( tScene, uv ).a, texture2D( tScene, clamp( uv + off, vec2( 0.0005 ), vec2( 0.9995 ) ) ).a ), 0.0, 1.0 );
+#endif
 	uv = clamp( uv + off, vec2( 0.0005 ), vec2( 0.9995 ) );
 	vec2 offCA = off * 0.22;                               // dispersion on the refracted front
 
 	// ---- scene fetch: chromatic aberration (edge-weighted), sharpen, blur variants
+#ifdef DUEL_FX
+	// a duel is fought with the blade at the edge of the picture: the lens stays quiet until something hits
+	float ca = uLook.y * ( 0.4 + 3.0 * shake + 6.0 * blink + 1.5 * damage ) * rr * rr;
+#else
 	float ca = uLook.y * ( 1.0 + 3.0 * shake + 6.0 * blink + 1.5 * damage ) * rr * rr;
+#endif
 	vec2 caOff = dc * ca;
 	vec4 c0 = texture2D( tScene, uv );
 	vec3 col = c0.rgb;
 	float vmMask = uVM * clamp( c0.a, 0.0, 1.0 );
+#ifdef DUEL_FX
+	// and its fringes belong to the world alone: silver thread a pixel wide would turn into a rainbow. A tap that
+	// starts on the hands or lands on them is not split (the pulse of a full lance, uDuelB.x below, still takes everything)
+	vec4 tapR = texture2D( tScene, uv + caOff + offCA ), tapB = texture2D( tScene, uv - caOff - offCA );
+	col.r = mix( tapR.r, c0.r, max( vmMask, uVM * clamp( tapR.a, 0.0, 1.0 ) ) );
+	col.b = mix( tapB.b, c0.b, max( vmMask, uVM * clamp( tapB.a, 0.0, 1.0 ) ) );
+#else
 	col.r = texture2D( tScene, uv + caOff + offCA ).r;
 	col.b = texture2D( tScene, uv - caOff - offCA ).b;
+#endif
 
 #ifdef DUEL_FX
 	// post antialiasing (quality steps without a multisample buffer): blur along the edge direction,

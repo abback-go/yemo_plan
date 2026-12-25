@@ -19,6 +19,7 @@
 //   frame(frameDt)      per rendered frame (0 while paused), order below
 //   post(frameDt)       per rendered frame after vfx, before tether / fx / ui frames
 
+import * as THREE from 'three';
 import { DEV } from './events.js';
 import { MOVES } from './moves.js';
 import { createClock } from './clock.js';
@@ -128,6 +129,18 @@ export default function createDuel(ctx) {
     const f = ctx.render.fx;
     f.ads = 0; f.flash = 0; f.blink = 0; f.ward = 0;
   }
+  /**
+   * Alpha of the hand pass = how much of a pixel is hand or sword (render/shaders.js: no occlusion, scope blur,
+   * refraction or colour fringe there). Light drawn over the picture covers nothing: without this the square the
+   * reticle is drawn on counted as hand from corner to corner.
+   */
+  function lightCoversNothing() {
+    ctx.render.viewmodel.scene.traverse((o) => {
+      for (const m of [].concat(o.material || [])) if (/^duel/.test(m.name) && m.blending === THREE.AdditiveBlending) {
+        Object.assign(m, { blending: THREE.CustomBlending, blendSrc: m.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+      }
+    });
+  }
   function weaponsOn() {
     const W = ctx.weapons, P = ctx.player;
     if (!W || !W.disabled) return;
@@ -209,7 +222,7 @@ export default function createDuel(ctx) {
   const api = duel;
   api.start = (opts) => {
     // Game.boot() calls every system's start() once: that is the modules' boot(), not a duel
-    if (ctx.game && ctx.game.status === 'booting') { weaponsOff(); all('boot'); subscribe(); return; }
+    if (ctx.game && ctx.game.status === 'booting') { weaponsOff(); all('boot'); lightCoversNothing(); subscribe(); return; }
     begin(opts);
   };
   api.restart = (opts) => {

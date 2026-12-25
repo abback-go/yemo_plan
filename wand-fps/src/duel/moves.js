@@ -116,7 +116,7 @@ export const MOVES = {
     recoil: [0.25, 0.5, 0.4], fov: 0, tint: TINT.parry,
   },
   parry_hit: {                    // the blade rings: replaces parry when a blow lands on it
-    id: 'parry_hit', windup: 0, active: null, next: 0.06, nextPerfect: 0.02, total: 0.4,   // action time: the perfect one runs slowed
+    id: 'parry_hit', windup: 0, active: null, next: 0.06, nextPerfect: 0.011, total: 0.4,  // action time: the perfect one runs slowed (0.011 = 4 ticks after the hit-stop lets go)
     dmg: 0, poise: 0, stop: 0, heavy: 0.6,
     recoil: [1.4, -0.9, 0.9], fov: 1.5, tint: TINT.parry,
   },
