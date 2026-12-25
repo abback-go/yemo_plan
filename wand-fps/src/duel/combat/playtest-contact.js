@@ -208,9 +208,9 @@ export default () => [
       ok('검 끝이 멈춘 화면이 150 ms 넘게 이어지지 않는다', longest <= 9, `${r0(longest * 16.7)} ms`));
   }),
 
-  bot(play('duel_contact_fight', '전투 전체 네 판(영상의 씨앗과 3, 4, 7): 찌르기·파편·순보 베기의 접점이 그려진 칼 위에, 마무리는 한 동작', 76000, { ready: 1.4 }, function* (ctx, k, out) {
+  bot(play('duel_contact_fight', '전투 전체 네 판(영상의 씨앗과 다른 셋): 찌르기·파편·순보 베기의 접점이 그려진 칼 위에, 마무리는 한 동작', 76000, { ready: 1.4 }, function* (ctx, k, out) {
     const d = ctx.duel, hits = k.on(DEV.HIT), parries = k.on(DEV.PARRY), auto = k.on(DEV.FLOURISH), all = { 찌르기: [], 파편: [], 순보: [] }, ends = [], far = [];
-    for (const seed of [SEED, 3, 4, 7]) {
+    for (const seed of [...new Set([SEED, 3, 4, 7, 10])].slice(0, 4)) {
       if (ctx.time.tick % 2 === 0) yield;
       rewindStreams(); d.start({ ready: 1.4 }); d.bot.restart({ seed }); fighting = true;
       let kill = -1, won = -1, bow = -1, last = null, still = 0, longest = 0; const pend = [], t0 = ctx.time.tick;
