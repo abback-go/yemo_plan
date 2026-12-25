@@ -93,12 +93,15 @@ const off = (t, x, f, d = [0, 38, 54]) => ({ t, p: [x, -0.2, -0.396], d, f });
 const STONE = [[0.004, 0.033, -0.746], [0.068, -0.003, -0.75], [0.056, 0.019, -0.754]], FORTE = 0.375;
 const along = ([yaw, pitch]) => [Math.sin(yaw * RAD) * Math.cos(pitch * RAD), Math.sin(pitch * RAD), -Math.cos(yaw * RAD) * Math.cos(pitch * RAD)];
 const taken = (i, d, out = [0, 0, 0]) => { const s = along(d); return { p: STONE[i].map((v, k) => v + out[k] - s[k] * FORTE), d }; };
-const VOLLEY = [
-  // taken high left, driven up over the right shoulder
-  beat('parry_s1', [
-    key(0, [[0.15, -0.166, -0.41], [-22, 12, 40]]), { t: 0.03, ...taken(0, [-58, 2, 22], [-0.06, -0.08, 0.03]), f: 'grip', k: 0.6 }, { t: 0.06, ...taken(0, [-37, 31, 24]), f: 'grip', k: 1.7 },
+// taken high left, driven up over the right shoulder
+const first = (name, wind) => beat(name, [
+    ...wind, { t: 0.06, ...taken(0, [-37, 31, 24]), f: 'grip', k: 1.7 },
     { t: 0.084, ...taken(0, [-16, 36, 28], [0.04, 0.03, 0]), f: 'grip' }, key(0.12, [[0.178, -0.112, -0.448], [26, 38, 34]]), key(0.19, [[0.2, -0.13, -0.42], [14, 30, 56]], { f: 'whip' }), { t: 0.36, ...HOME_R },
-  ], [off(0, -0.2, 'ready'), off(0.045, -0.24, 'flat'), off(0.11, -0.29, 'release', [-12, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])]),
+  ], [off(0, -0.2, 'ready'), off(0.045, -0.24, 'flat'), off(0.11, -0.29, 'release', [-12, 32, 66]), off(0.36, -0.182, 'ready', [23, 25, 61])]);
+const VOLLEY = [
+  first('parry_s1', [key(0, [[0.15, -0.166, -0.41], [-22, 12, 40]]), { t: 0.03, ...taken(0, [-58, 2, 22], [-0.06, -0.08, 0.03]), f: 'grip', k: 0.6 }]),
+  // pressed when the stone is nearly there: no wind-up, the blade goes straight to it
+  first('parry_s1q', [{ t: 0, ...taken(0, [-44, 14, 26], [-0.03, -0.05, 0.02]), f: 'grip' }]),
   // back again from right to left: the blade turns about the stone while the fist goes the other way under it
   beat('parry_s2', [
     { t: 0, p: [0.17, -0.166, -0.43], d: [18, 32, 76], f: 'whip' }, { t: 0.032, ...taken(1, [31, 25, 100], [0.12, 0.02, 0.02]), f: 'whip', k: 0.2 }, { t: 0.058, ...taken(1, [-1, 32, 112]), f: 'grip', k: 2.2 },

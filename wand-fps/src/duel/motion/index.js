@@ -36,6 +36,7 @@ const RECOIL = 0.045;                                       // s: top of the lan
  */
 const THROW = { stop: GIVE / 0.083, free: 0.07, blend: 0.06, stone: 0.06 };
 /** A flourish that grows out of a running clip keeps its speed. */
+const QUICK = 0.053;                                     // s: a stone nearer than this leaves no time for a wind-up
 const HOME_LINK = { t: 0.16, snap: 0.1, flow: 1, carry: 1 };
 const FAR = { move: 0.12, turn: 1.3 };                     // m, rad: what a transition of the length written in the clip may cover
 const WHIP = 32 * RAD * 120, EVEN = 0.35, STEP_MAX = 38 * RAD;      // rad/s; 0 = constant speed .. 1 = from rest to rest; rad in one tick
@@ -348,7 +349,7 @@ export function createMotion(ctx, duel) {
     if (n === 'parry') {
       const s = blows.stones[0];
       st.side = blows.side; st.volley = !!s && s.eta < 0.22;
-      if (st.volley) { st.cut = Math.max(0.012, s.due + st.dtA); return clips.get('parry_s1'); }
+      if (st.volley) { st.cut = Math.max(0.012, s.due + st.dtA); return clips.get(st.cut < QUICK ? 'parry_s1q' : 'parry_s1'); }
       if (st.side !== 'a') n = `parry_${st.side}`;
     } else if (n === 'parry_hit') {
       if (st.volley) { const c = st.clip; if (c && c.meet && c.name.startsWith('parry_s')) return c; }

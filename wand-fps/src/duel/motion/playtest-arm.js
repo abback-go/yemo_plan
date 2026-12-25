@@ -132,6 +132,21 @@ export default [
       ok('닿는 프레임에 칼끝은 100px 넘게 달린다(세상이 멎는 첫 돌은 멎기 전 프레임까지)', full && all.every((o) => o.every((h) => h.run >= 100)), told),
       ok('화면에 놓인 검날의 기울기가 서로 25° 넘게 다르다', full && all.every(([a, b, c]) => turn(a.at, b.at) >= 25 && turn(b.at, c.at) >= 25 && turn(a.at, c.at) >= 25), told));
   }),
+  play('duel_volley_last_instant', '돌이 코앞일 때 눌러도 손은 순간이동하지 않는다: 1~10틱 전, 쉬다가도 묘기 중에도', 14000, function* (ctx, k, checks) {
+    const D = ctx.duel, hits = k.on(DEV.PARRY); let worst = [0, ''], met = 0, n = 0;
+    for (const show of [null, 'wrist', 'circle_c']) for (let lead = 1; lead <= 10; lead++) {
+      D.start({ ready: FAR, foe: true, playerAt: { position: V(0, 0.6, -52), yaw: 0 }, foeAt: { position: V(0, 0.6, -62), yaw: Math.PI } }); yield* wait(30);
+      D.foe.force('shards'); if (show) D.motion.show(show);
+      const seen = hits.length, last = V(), now = V(), at = (v) => v.fromArray(D.motion.tickPose.x, CH.Rp); let pressed = -1; n++;
+      for (let i = 0; i < 260 && (pressed < 0 || i < pressed + 30); i++) {
+        const s = D.motion.blows.stones[0];
+        if (pressed < 0 && s && s.due <= (lead + 0.5) / 120) { pressed = i; k.tap('d_parry'); }
+        at(last); yield; const d = at(now).distanceTo(last); if (pressed >= 0 && d > worst[0]) worst = [d, `${show || 'idle'} ${lead}틱 전`];
+      }
+      if (hits.length > seen) met++;
+    }
+    checks.push(ok('모두 받아 냈다', met === n, `${met}/${n}`), ok('손 ≤ 0.09 m/틱', worst[0] <= 0.09, `${worst[0].toFixed(3)} (${worst[1]})`));
+  }),
   play('duel_sight_kept', '조준 키를 누르고 있는 동안은 쏘아도 고리가 눈앞에 남고, 놓아야 검을 내린다', 900, function* (ctx, k, checks) {
     const D = ctx.duel, M = D.motion; let low = 1, back = [], shots = 0;
     const off = ctx.events.on(DEV.RELEASE, (p) => { if (p.id === 'lance_fire') shots++; });
