@@ -2,6 +2,8 @@
 // a second before contact the wrist turns the blade, and the hand pushes it, toward the nearest point of his
 // blade: high, low, left or right. Per rendered frame, added after the clip and the layers. combat measures the
 // meeting point on this blade, so the sparks fly where steel and stone touch.
+// A thrust sent into the middle of a volley still has to take the stones that are on their way: a stretched arm is further
+// from their place than combat's reach.js may carry it, so the fist sets off toward it by itself.
 import { CH } from './clip.js';
 import { DEV } from '../events.js';
 import { V, Q, RAD, clamp, smooth, expQ } from './math.js';
@@ -12,10 +14,12 @@ const HAND = 0.12, TURN = 34 * RAD;      // what the hand and the wrist do of it
 const DOWN = 0.13, SINK = 0.05;          // m: a guard is carried down no further than this (it stays a guard), the hand no more than that; the right-hand guard stays on the right
 const IN = 60, OUT = 13;                // 1/s
 const LEAD = 0.6;                       // pictures
+const CROSS = 0.18, SOON = 0.08, FORTE = 0.375;      // m the fist is carried at most, s before the stone, m from the fist to where the steel takes it
 
-export function createMeet(ctx, duel) {
+export function createMeet(ctx, duel, blows) {
   const D = V(), a = V(), b = V(), u = V(), v = V(), w = V(), g = V(), at = V(), _v = V(), _q = Q();
   let arm = 0.5;                        // grip to meeting point
+  const X = V();                        // of the fist, toward a stone
   let locked = false, seen = false;
   const h0 = V(), h1 = V(), n0 = V(), n1 = V();   // his blade a picture ago, and where it will be in the next one
   ctx.events.on(DEV.PARRY, (p) => { locked = p.source === 'melee'; });
@@ -31,13 +35,27 @@ export function createMeet(ctx, duel) {
     return s;
   }
 
+  /** How far the forte of the pose o is from the way of the next stone (view space, in the picture). False: none is near. */
+  function across(o, out) {
+    const s = blows.stones[0], C = ctx.render.camera, T = (f) => Math.tan((f * Math.PI) / 360);
+    if (duel.act.id !== 'thrust' || !s || s.due > SOON) return false;
+    at.copy(s.v).sub(ctx.player.velocity).multiplyScalar(Math.max(0, s.due)).add(s.p).sub(C.position).applyQuaternion(_q.copy(C.quaternion).invert());
+    if (at.z > -0.3) return false;
+    const k = T(C.fov) / T(ctx.render.viewmodel.camera.fov);                                    // the hands are seen through a longer lens
+    a.set(0, 0, -FORTE).applyQuaternion(o.qR); out.set(at.x / k - o.x[CH.Rp] - a.x, at.y / k - o.x[CH.Rp + 1] - a.y, 0);
+    out.setLength(Math.min(CROSS, 0.85 * out.length()));
+    return true;
+  }
+
   return {
     offset: D,
-    reset() { D.set(0, 0, 0); locked = seen = false; },
+    reset() { D.set(0, 0, 0); X.set(0, 0, 0); locked = seen = false; },
     /** dt real seconds. Adds to the pose vector x and to qR. */
     apply(o, dt) {
       const act = duel.act, A = duel.arms.anchors, F = duel.foe && duel.foe.anchors;
       let k = 0;
+      if (across(o, _v)) X.lerp(_v, 1 - Math.exp(-IN * dt)); else X.multiplyScalar(Math.exp(-OUT * dt));
+      if (X.lengthSq() > 1e-7) { o.x[CH.Rp] += X.x; o.x[CH.Rp + 1] += X.y; } else X.set(0, 0, 0);
       // on contact the steel stays on the stone while the world holds its breath (a perfect parry has already ended his attack)
       const bite = act.id === 'parry_hit' && act.t < 0.025 && locked;
       if ((act.id === 'parry' && act.t < 0.21) || bite) {

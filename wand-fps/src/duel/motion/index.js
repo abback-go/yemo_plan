@@ -86,9 +86,9 @@ export function createMotion(ctx, duel) {
   }
 
   const base = createBase(ctx, duel, lib);
-  const layers = createLayers(ctx, duel), meet = createMeet(ctx, duel);
-  const camera = createCameraReaction(ctx, duel);
   const blows = createBlows(ctx, duel);
+  const layers = createLayers(ctx, duel), meet = createMeet(ctx, duel, blows);
+  const camera = createCameraReaction(ctx, duel);
   const links = createLinks(ctx, duel, clips, blows);
   const light = createFlourishLight(ctx, duel);
 
@@ -277,6 +277,7 @@ export function createMotion(ctx, duel) {
         const age = act.t + st.lead, up = act.id === 'lance_aim' && st.sight ? clip.up : 0;      // the ring never left the eye
         st.clip = clip;
         play(clip, clipTime(age) + up, { from: clipTime(0) + up });
+        if (act.id === 'dash' && clip.meet && st.cut > 0) off.T = off.Ts = Math.min(off.T, Math.max(st.cut, 0.7 * off.T));      // close by the cut comes early: the blade has to be out there by then
         off.t = age;                                          // the offset is as old as the action
         return;
       }
@@ -375,7 +376,12 @@ export function createMotion(ctx, duel) {
       if (a.variant === 'charge') { n = 'dash_charge'; st.cut = st.dashTime; api.env.meetYaw = -clamp(go, -0.3, 0.3); api.env.meetOut = false; }
       else if (a.variant === 'pass') {
         // where he stands in view at the cut; from there he slides toward his side of the path, blade and all
-        const by = go + a.side * Math.atan2(D.clear, D.cutAhead);
+        // `dir` makes that the rim of his flank; the blade is laid half way from there to the middle of him, into the stone and not along its edge
+        let by = go + a.side * Math.atan2(D.clear, D.cutAhead); const cut = duel.combat.dash.run.cut;
+        if (cut) {
+          const e = duel.foe.enemy.position, x = e.x - cut.eye.x, z = e.z - cut.eye.z, s = Math.sin(P.yaw), k = Math.cos(P.yaw);
+          by += a.side * 0.5 * clamp(a.side * (Math.atan2(x * k - z * s, -(x * s + z * k)) - by), 0, 0.35);
+        }
         if (Math.abs(by) < 80 * RAD) {
           n = a.side > 0 ? 'dash_pass_r' : 'dash_pass_l'; st.cut = a.cutT;
           const more = clamp(a.side * by - MEET_AT * RAD, -0.7, 0.4);
