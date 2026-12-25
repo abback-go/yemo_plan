@@ -79,7 +79,7 @@ export default [
       ok('팔뚝의 축은 조준점에서 6° 밖', near >= 6, near.toFixed(1)),
     );
   }),
-  play('duel_grip_contact', '역수로 돌리는 동안에도 엄지와 다른 손가락 하나는 손잡이에서 1 cm 안에 있다', 60, function* (ctx, k, checks) {
+  play('duel_reverse_fingers', '역수로 돌리는 동안에도 엄지와 다른 손가락 하나는 손잡이에서 1 cm 안에 있다', 60, function* (ctx, k, checks) {
     const { motion: M, arms } = ctx.duel, hold = createHold(arms.grip.handInSword), o = new PoseV(), out = [];
     let thumb = 0, other = 0, n = 0;
     for (const name of ['reverse', 'reverse_b']) {
