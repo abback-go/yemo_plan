@@ -1,4 +1,4 @@
-// OWNER: duel/arms. The magic rapier: silver blade with fourteen runes in its fuller, a hilt of
+// OWNER: duel/arms. The magic rapier: silver blade with seven runes in its fuller, a hilt of
 // interlaced braided rings, and the ring sight those rings turn into.
 //
 // SWORD FRAME (metres): origin = grip centre, -Z = tip, -X = edge on the knuckle side (knuckle bow),
@@ -7,15 +7,16 @@
 // Two draw calls: one skinned mesh for all metal, leather and gems (rigid parts ride bones, material
 // data sits on the vertices, see sweep.js), one additive quad for the light of the sight.
 //
-// THE SIGHT. At rest the big braided ring hangs around the root of the blade on the back-of-the-hand
-// side, tilted toward the hand, and a thin silver ring lies along the blade. scope01 0 -> 1:
-//   the hinge post slides out of the guard, the braided ring parts at its foot, both halves swing
-//   up past the sides like wings and clasp above the blade, the thin ring swings upright inside them,
-//   the light ring, cross ticks and centre mark run in.  All of it is a function of scope01 (setScope).
+// THE SIGHT. A braided ring with a dark band set in its inner side; the band carries the seven runes of
+// the blade a second time, as seals. At rest it hangs around the root of the blade as the widest ring of
+// the guard. scope01 0 -> 1: the hinge post slides out of the guard, the ring parts at its foot, both
+// halves swing up past the sides like wings and clasp above the blade, then the light ring, cross ticks
+// and centre mark run in. All of it is a function of scope01 (setScope). While the lance charges the seals
+// light from the foot up both sides, one per step, the last one at the crown.
 import * as THREE from 'three';
 import { lathe } from '../../weapons/geo.js';
 import { sweep, strands, circle, leaf, basisYZ, Forge, facet, mat, ss } from './sweep.js';
-import { RUNES, runeTexture } from './runes.js';
+import { RUNES, SIGN, SEAL, SHEET, runeTexture } from './runes.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, PI = Math.PI;
@@ -23,9 +24,10 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const mix = (a, b, t) => a + (b - a) * t;
 
 const TIP = 0.98, ROOT = -0.106;                    // blade leaves the guard at ROOT
-const HOOP = 0.0516;                                // radius of the braided ring (wire centres)
-const HOOP_IN = HOOP - 0.0030;                      // its clear inner radius
-const LIGHT = 0.0432;                               // radius of the thin silver ring that carries the light
+const HOOP = 0.0540;                                // radius of the braided ring (wire centres)
+const BAND = [0.0452, 0.0510];                      // the rune band inside it: inner and outer radius
+const SEAL_R = (BAND[0] + BAND[1]) / 2;
+const LIGHT = BAND[0] - 0.0009;                     // the ring of light runs along the inner edge of the band
 const PIVOT_Z = -0.1, PIVOT_REST = 0.0145;          // hinge post: height folded
 const SIGHT_Y = 0.082;
 
@@ -33,12 +35,14 @@ export const BLADE = {
   length: TIP + ROOT,                               // guard to tip
   gripToTip: TIP, guardZ: -0.086,
   scopeCenter: new THREE.Vector3(0, SIGHT_Y, PIVOT_Z),
-  scopeRadius: HOOP_IN,                             // clear opening, m
+  scopeRadius: BAND[0],                             // clear opening of the sight, m (inside the rune band)
+  scopeOuter: HOOP + 0.0032,                        // its outline
   runes: RUNES,
 };
 
 // ------------------------------------------------------------------ blade
-const FULLER_END = 0.6;                             // share of the blade that carries the fuller
+const FULLER_END = 0.62;                            // share of the blade that carries the fuller
+const FULLER = 0.0047;                              // its half width at the guard
 /** Half width / half thickness / fuller half width / fuller depth at s = 0 (guard) .. 1 (tip), metres. */
 export function bladeAt(s) {
   const point = Math.pow(clamp((1 - s) / 0.075, 0, 1), 0.62);
@@ -46,11 +50,11 @@ export function bladeAt(s) {
   return {
     w: (0.0041 + 0.0069 * Math.pow(1 - s, 1.12)) * root * Math.max(point, 0.02),
     h: (0.0017 + 0.0017 * Math.pow(1 - s, 1.0)) * root * Math.max(Math.pow(point, 1.15), 0.02),
-    fw: 0.0033 * (1 - ss(FULLER_END - 0.12, FULLER_END, s)) * (1 - 0.18 * s),
-    fd: 0.00125 * (1 - ss(FULLER_END - 0.14, FULLER_END, s)) * ss(0.012, 0.045, s),
+    fw: FULLER * (1 - ss(FULLER_END - 0.1, FULLER_END, s)) * (1 - 0.42 * s),
+    fd: 0.0014 * (1 - ss(FULLER_END - 0.12, FULLER_END, s)) * ss(0.012, 0.045, s),
   };
 }
-export const RUNE_Z0 = -0.134, RUNE_PITCH = 29;     // first rune starts here; mm from rune to rune
+export const RUNE_Z0 = -0.132, RUNE_PITCH = 58;     // first rune starts here; mm from rune to rune (a sign is 36 long, the rest stays dark)
 
 function bladeParts(F) {
   const N = 72, L = TIP + ROOT;
@@ -62,7 +66,7 @@ function bladeParts(F) {
     for (const s of S) {
       const z = ROOT - L * s, P = pts(bladeAt(s), s);
       w = P.length;
-      for (const p of P) { pos.push(p[0], p[1], z); uv.push(p[0] / 0.05, z / 0.05); ru.push(rune ? p[0] * 1000 * rune : 99, (RUNE_Z0 - z) * 1000); cv.push(p[2] ?? 1); }
+      for (const p of P) { pos.push(p[0], p[1], z); uv.push(p[0] / 0.05, z / 0.05); ru.push(rune ? p[0] * 1000 * rune * (FULLER / Math.max(bladeAt(s).fw, 0.0022)) : 90, (RUNE_Z0 - z) * 1000); cv.push(p[2] ?? 1); }
     }
     for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry();
@@ -73,13 +77,13 @@ function bladeParts(F) {
   };
   // the ground edge is a narrow bevel, the main face runs to the fuller lip (later to the middle ridge)
   const E = (b) => [b.w, 0], B = (b) => [b.w * 0.8, b.h * 0.3], R = (b) => [Math.max(b.fw, 1e-6), b.h];
-  const fl = (b, k) => [Math.cos(k) * b.fw, b.h - b.fd * Math.pow(Math.sin(k), 0.8), 1 - 0.5 * Math.sin(k) * (b.fd / 0.00125)];
+  const fl = (b, k) => [Math.cos(k) * b.fw, b.h - b.fd * Math.pow(Math.sin(k), 0.8), 1 - 0.5 * Math.sin(k) * (b.fd / 0.0014)];
   for (const y of [1, -1]) {
     const T = (p, sx) => [p[0] * sx * y, p[1] * y, p[2]];
     strip((b) => [T(E(b), 1), T(B(b), 1)], 'bevel');
-    strip((b) => { const p = B(b), r = R(b); return [0, 0.5, 1].map((t) => T([mix(p[0], r[0], t), mix(p[1], r[1], t) + b.h * 0.02 * Math.sin(PI * t)], 1)); }, 'blade');
+    strip((b) => { const p = B(b), r = R(b); return [0, 0.5, 1].map((t) => T([mix(p[0], r[0], t), mix(p[1], r[1], t) + b.h * 0.075 * Math.sin(PI * t)], 1)); }, 'blade');
     strip((b) => Array.from({ length: 9 }, (_, k) => T(fl(b, (k / 8) * PI), 1)), 'fuller', y);
-    strip((b) => { const p = B(b), r = R(b); return [1, 0.5, 0].map((t) => T([mix(p[0], r[0], t), mix(p[1], r[1], t) + b.h * 0.02 * Math.sin(PI * t)], -1)); }, 'blade');
+    strip((b) => { const p = B(b), r = R(b); return [1, 0.5, 0].map((t) => T([mix(p[0], r[0], t), mix(p[1], r[1], t) + b.h * 0.075 * Math.sin(PI * t)], -1)); }, 'blade');
     strip((b) => [T(B(b), -1), T(E(b), -1)], 'bevel');
   }
 }
@@ -122,23 +126,47 @@ export const SOLID = {
 /** Knuckle bow: out of the guard, around the fingers (they reach 49 mm), back into the pommel. */
 export const BOW = new THREE.CatmullRomCurve3([[-0.006, -0.002, -0.086], [-0.029, -0.004, -0.0885], [-0.052, -0.007, -0.078], [-0.0640, -0.009, -0.052], [-0.0660, -0.009, -0.018], [-0.0590, -0.007, 0.018], [-0.043, -0.004, 0.046], [-0.022, -0.001, 0.0615], [-0.0055, 0, 0.065]].map((p) => V(...p)), false, 'centripetal');
 
+/**
+ * A cut stone: `radial` flat faces per row of { z, r }. Every face carries a little of the round form in
+ * its normals (light runs across it) and aRune = (300 at its edges .. 301 in the middle, number of the face).
+ */
+function cut(rows, radial) {
+  const pos = [], nor = [], ru = [], uv = [], a = V(), b = V(), n = V(), m = V();
+  const at = (i, j, o = V()) => { const th = ((j + (i % 2) * 0.5) / radial) * TAU; return o.set(Math.cos(th) * rows[i].r, Math.sin(th) * rows[i].r, rows[i].z); };
+  const face = (P, id) => {
+    m.set(0, 0, 0); for (const p of P) m.addScaledVector(p, 1 / P.length);
+    n.crossVectors(a.subVectors(P[1], P[0]), b.subVectors(P[2], P[0])).normalize();
+    const put = (p, e) => { a.set(p.x, p.y, 0).normalize().multiplyScalar(0.3).add(n).normalize(); pos.push(p.x, p.y, p.z); nor.push(a.x, a.y, a.z); ru.push(300 + e, id); uv.push(0, 0); };
+    for (let k = 0; k < P.length; k++) { put(P[k], 0); put(P[(k + 1) % P.length], 0); put(m, 1); }
+  };
+  // rows are turned against each other by half a face: triangles like the girdle of a gem
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < radial; j++) {
+    const A = at(i, j), B = at(i, j + 1), C = at(i + 1, j), D = at(i + 1, j + 1), id = i * 16 + j;
+    if (i % 2) { face([A, D, B], id); face([A, C, D], id + 8); } else { face([A, C, B], id); face([B, C, D], id + 8); }
+  }
+  const g = new THREE.BufferGeometry(), f = (k, v, c) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, c));
+  f('position', pos, 3); f('normal', nor, 3); f('uv', uv, 2); f('aRune', ru, 2);
+  return g;
+}
+
 function hiltParts(F) {
   // ---- grip: leather over a swelling core, bound with a pair of twisted wires
-  const zA = 0.0535, zB = -0.0665, gr = (z) => { const u = (zA - z) / (zA - zB); return 0.0091 + 0.0010 * Math.sin(PI * clamp(u, 0, 1)); };
+  const zA = 0.0535, zB = -0.0665, gr = (z) => { const u = (zA - z) / (zA - zB); return 0.00885 + 0.0009 * Math.sin(PI * clamp(u, 0, 1)); };
   const rows = []; for (let i = 0; i <= 40; i++) { const z = mix(zA, zB, i / 40); rows.push({ z, r: gr(z) }); }
   F.add(lathe(rows, { radial: 28, uTile: 0.05, vTile: 0.05 }), 'leather');
-  const turns = 21, wire = (o) => { const p = V(); return (t) => { const a = TAU * turns * t, z = mix(zA - 0.002, zB + 0.002, t) + o, r = gr(z) - 0.00002; return p.set(Math.cos(a) * r, Math.sin(a) * r, z); }; };
-  for (const o of [-0.0004, 0.0004]) F.add(sweep(wire(o), turns * 11, 0.00042, { radial: 4, caps: false, ref: V(0, 0, 1), cav: (t, a) => 0.6 + 0.4 * Math.abs(Math.cos(a)) }), 'wire');
+  const turns = 13, wire = (o) => { const p = V(); return (t) => { const a = TAU * turns * t, z = mix(zA - 0.002, zB + 0.002, t) + o, r = gr(z) + 0.0001; return p.set(Math.cos(a) * r, Math.sin(a) * r, z); }; };
+  for (const o of [-0.00062, 0.00062]) F.add(sweep(wire(o), turns * 14, 0.00066, { radial: 5, caps: false, ref: V(0, 0, 1), cav: (t, a) => 0.6 + 0.4 * Math.abs(Math.cos(a)) }), 'wire');
 
   // ---- pommel: cut drop held by four gold leaves, a small gem in its foot
   F.add(lathe(SOLID.collar, { radial: 24, uTile: 0.05, vTile: 0.05 }), 'silver');
-  F.add(facet(lathe(SOLID.pommel, { radial: 8, uTile: 0.05, vTile: 0.05 })), 'silver');
+  F.add(cut(SOLID.pommel, 6), 'crystal');
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (PI / 2), o = V(Math.cos(a), Math.sin(a), 0);
     F.add(leaf(0.0205, 0.0044, { curl: 0.0016, thick: 0.0007, wrap: 0.3 }), 'gold', 0, basisYZ(V(0, 0, 0.0655).addScaledVector(o, 0.0088), V(0, 0, 1).addScaledVector(o, 0.17), o));
   }
-  const gem = facet(new THREE.OctahedronGeometry(0.0046, 1)); gem.scale(1, 1, 0.9);
-  F.add(gem, 'gem', 0, mat([0, 0, 0.0945]));
+  F.add(sweep(circle(0.0049, 0, TAU, [0, 0, 0.0935]), 24, 0.0009, { radial: 6, closed: true }), 'gold');
+  const gem = facet(new THREE.OctahedronGeometry(0.0043, 1)); gem.scale(1, 1, 0.9);
+  F.add(gem, 'gem', 0, mat([0, 0, 0.0940]));
 
   // ---- guard block: collar, waist, the lozenge boss the blade rises from
   F.add(lathe(SOLID.guard, { radial: 32, uTile: 0.05, vTile: 0.05 }), 'silver');
@@ -187,7 +215,30 @@ function hiltParts(F) {
   node(F, Qn.getPoint(0.52), Qn.getTangent(0.52), V(0, 0, -1), { k: 1.05 });
 }
 
-/** Moving parts, each in the frame of its bone. */
+/**
+ * Half of the rune band (s = 1: the right one), set into the braided half (it starts beside the hinge): blackened plate between two
+ * silver lips, the same on both faces. aRune = (200 + mm outward from the middle, degrees from the foot x s).
+ */
+function band(F, s, bone) {
+  const N = 48, strip = (pts, finish, rune) => {
+    const pos = [], nor = [], ru = [], uv = [], cv = [], idx = [], w = pts.length;
+    for (let i = 0; i <= N; i++) {
+      const a = mix(0.24, PI, i / N), sn = Math.sin(a) * s, cs = -Math.cos(a);
+      for (const [r, z, nr, nz, c] of pts) { pos.push(sn * r, HOOP + cs * r, z); nor.push(sn * nr, cs * nr, nz); ru.push(rune ? 200 + (r - SEAL_R) * 1000 : 99, rune ? (a * 180 / PI) * s : 0); uv.push(r / 0.05, a); cv.push(c ?? 1); }
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; if (s > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(), f = (k, v, c) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, c));
+    f('position', pos, 3); f('normal', nor, 3); f('uv', uv, 2); f('aRune', ru, 2); f('cav', cv, 1); g.setIndex(idx);
+    F.add(g, finish, bone);
+  };
+  const [r0, r1] = BAND, h = 0.0006;
+  strip([[r1 - 0.0008, h, 0, 1], [r0 + 0.0008, h, 0, 1]], 'plate', true);
+  strip([[r0 + 0.0008, -h, 0, -1], [r1 - 0.0008, -h, 0, -1]], 'plate', true);
+  strip([[r0 + 0.0009, h, 0.7, 0.7, 0.4], [r0 + 0.0005, 0.001, 0.2, 1], [r0, 0.0004, -1, 0.35], [r0, -0.0004, -1, -0.35], [r0 + 0.0005, -0.001, 0.2, -1], [r0 + 0.0009, -h, 0.7, -0.7, 0.4]], 'silver');
+  strip([[r1 - 0.0009, -h, -0.7, -0.7, 0.4], [r1 - 0.0005, -0.001, -0.2, -1], [r1, -0.0004, 1, -0.35], [r1, 0.0004, 1, 0.35], [r1 - 0.0005, 0.001, -0.2, 1], [r1 - 0.0009, h, -0.7, 0.7, 0.4]], 'silver');
+}
+
+/** Moving parts, each in the frame of its bone (the bone `ring` carries the light). */
 const BONE = { hilt: 0, post: 1, left: 2, right: 3, ring: 4 };
 function sightParts(F) {
   // post that slides out of the guard, with the two hinge knuckles on top (origin = hinge axis)
@@ -198,6 +249,7 @@ function sightParts(F) {
     const bone = s > 0 ? BONE.right : BONE.left, arc = circle(HOOP, -PI / 2, PI / 2, [0, HOOP, 0]);
     const p = V(), half = (t) => { const q = arc(t); return p.set(q.x * s, q.y, q.z); };
     F.add(strands(half, PI * HOOP, { kind: 'plait', strands: 3, r: 0.00116, a: 0.00182, b: 0.00088, pitch: 0.0148, seg: 10, ref: V(0, 0, s) }), 'silver', bone);
+    band(F, s, bone);
     // an eye round the hinge pin (each half on its own side of the plane), leaves, and half of the clasp
     F.add(sweep(circle(0.0033, 0, TAU), 20, 0.0011, { radial: 7, closed: true }), 'silver', bone, mat([0, 0, 0.0022 * s]));
     for (const [t, k] of [[0.055, 1.0], [0.5, 1.15]]) {
@@ -208,37 +260,50 @@ function sightParts(F) {
     F.add(leaf(0.0125, 0.0034, { curl: 0.0014, thick: 0.0008, wrap: 0.5 }), 'gold', bone, basisYZ(e.clone().addScaledVector(d, -0.0105).add(V(0, 0.0022, 0)), d, V(0, 1, 0)));
     F.add(leaf(0.0105, 0.0026, { curl: 0.0010, thick: 0.0008, wrap: 0.5 }), 'gold', bone, basisYZ(e.clone().addScaledVector(d, -0.0095).add(V(0, -0.0016, 0)), d, V(0, -1, 0)));
   }
-  // thin ring that carries the light: short stalk from the hinge, four studs where the ticks start
-  F.add(sweep(circle(LIGHT, 0, TAU, [0, HOOP, 0]), 96, () => [0.00055, 0.00105], { radial: 7, closed: true }), 'silver', BONE.ring);
-  F.add(sweep((t) => V(0, mix(0.0012, HOOP - LIGHT, t), 0), 6, (t) => mix(0.0019, 0.0009, t), { radial: 8, ref: V(0, 0, 1) }), 'silver', BONE.ring);
-  for (let i = 0; i < 4; i++) {
-    const a = i * (PI / 2), o = V(Math.cos(a), Math.sin(a), 0), stud = facet(new THREE.OctahedronGeometry(0.00165)); stud.scale(0.8, 1.5, 0.8);
-    F.add(stud, 'gold', BONE.ring, basisYZ(V(0, HOOP, 0).addScaledVector(o, LIGHT), V(-o.y, o.x, 0), V(0, 0, 1)));
-  }
 }
 
 // ------------------------------------------------------------------ materials
+/** Where the seven seals sit on the band: degrees from its foot, + = right half. They light in this order, the last one at the crown. */
+export const SEAL_AT = [50, -50, 91, -91, 132, -132, 180];
+const PITCH = RUNE_PITCH.toFixed(1), LAST = (RUNES - 1).toFixed(1);
 const RUNE_GLSL = `
-uniform sampler2D uRuneMap; uniform float uLit, uPower, uFloor, uSheen, uEmber; uniform vec3 uColor;
+uniform sampler2D uRuneMap; uniform float uPower, uEmber, uPulse; uniform vec3 uColor; uniform vec2 uRune[ ${RUNES} ];
 varying vec4 vMat; varying vec2 vRune;
-// distance to the engraved strokes in mm (negative = inside), cell = rune number
-float runeDist( vec2 p, out float cell ) {
-  float c = floor( p.y / ${RUNE_PITCH.toFixed(1)} );
-  cell = c;
-  if ( c < 0.0 || c > ${(RUNES - 1).toFixed(1)} || abs( p.x ) > 3.4 ) return 9.0;
-  float v = ( p.y - c * ${RUNE_PITCH.toFixed(1)} ) / 20.0;                       // a glyph takes 20 mm of its cell
-  float bar = max( abs( p.x ) - 0.16, abs( p.y - ( c * ${RUNE_PITCH.toFixed(1)} + 24.5 ) ) - 2.6 );   // short dash between runes
-  float d = 9.0;
-  if ( v < 1.0 ) d = ( texture2D( uRuneMap, vec2( ( c + ( p.x + 3.4 ) / 6.8 ) / ${RUNES.toFixed(1)}, v ) ).r - 0.5 ) * 4.0;
-  return min( d, bar );
+const float SEALS[ ${RUNES} ] = float[ ${RUNES} ]( ${SEAL_AT.map((a) => a.toFixed(1)).join(', ')} );
+float box( vec2 p, vec2 b, float r ) { vec2 q = abs( p ) - b + r; return length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - r; }
+float colourRoof() { return min( 0.34 + 1.05 * dot( uColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.78 ); }
+// Distance to the engraved strokes in mm (negative = inside); cell = number of the rune, field = distance to its ground.
+// Where a pixel covers more than a stroke is wide the sign closes to one solid bar: a row of bars reads, grey mush does not.
+float runeDist( vec2 p, float mm, out float cell, out float field ) {
+  cell = clamp( floor( p.y / ${PITCH} ), 0.0, ${LAST} );
+  vec2 q = vec2( p.x, p.y - cell * ${PITCH} );
+  float bar = box( q - vec2( 0.0, 18.0 ), vec2( 2.5, 16.6 ), 2.4 ), d = 9.0;
+  field = box( q - vec2( 0.0, 18.0 ), vec2( 4.2, 20.5 ), 3.0 );
+  if ( abs( q.x ) < ${(SIGN.w / 2).toFixed(1)} && q.y > 0.0 && q.y < ${SIGN.h.toFixed(1)} )
+    d = ( textureGrad( uRuneMap, vec2( ( cell + q.x / ${SIGN.w.toFixed(1)} + 0.5 ) / ${RUNES.toFixed(1)}, q.y * ${(SHEET.signV / SIGN.h).toFixed(6)} ), dFdx( p ) * ${(0.7 / (SIGN.w * RUNES)).toFixed(6)}, dFdy( p ) * ${(0.7 * SHEET.signV / SIGN.h).toFixed(6)} ).r - 0.5 ) * 4.0;
+  return mix( d, bar, smoothstep( 0.85, 1.5, mm ) );
+}
+float sealDist( vec2 p, float mm, out float cell, out float field ) {
+  cell = 0.0; float near = 999.0;
+  for ( int i = 0; i < ${RUNES}; i ++ ) { float a = p.y - SEALS[ i ]; a -= 360.0 * floor( a / 360.0 + 0.5 ); if ( abs( a ) < abs( near ) ) { near = a; cell = float( i ); } }
+  vec2 q = vec2( near * ${((PI / 180) * SEAL_R * 1000).toFixed(4)}, p.x ), g = vec2( 1.32, 0.86 );
+  float bar = box( q, vec2( 5.9, 1.7 ), 1.6 ), d = 9.0; vec2 u = q / g;
+  field = box( q, vec2( 7.4, 2.6 ), 2.0 );
+  if ( abs( u.x ) < ${(SEAL.w / 2).toFixed(1)} && abs( u.y ) < ${(SEAL.h / 2).toFixed(1)} )
+    d = ( textureLod( uRuneMap, vec2( ( cell + u.x / ${SEAL.w.toFixed(1)} + 0.5 ) / ${RUNES.toFixed(1)}, ${((SHEET.sealV + 1) / 2).toFixed(6)} + u.y * ${((1 - SHEET.sealV) / SEAL.h).toFixed(6)} ), clamp( log2( mm * 7.0 ), 0.0, 3.0 ) ).r - 0.5 ) * 4.0;
+  return mix( d, bar, smoothstep( 0.7, 1.3, mm ) );
 }`;
 
+/**
+ * One material for blade, metal, leather and stones; what a point is comes from its vertex data (sweep.js).
+ * uRune[k] = (alight 0..1, flare 0..1) of rune k, on the blade and on the band of the sight alike.
+ */
 function metalMaterial(env, detail, runeMap) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, roughnessMap: detail, envMap: env, envMapIntensity: 1.1 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, roughnessMap: detail, envMap: env, envMapIntensity: 1 });
   m.name = 'duel_rapier';
   const U = {
-    uRuneMap: { value: runeMap }, uLit: { value: 0 }, uPower: { value: 1 }, uColor: { value: new THREE.Color(0.75, 0.88, 1) },
-    uFloor: { value: 0.075 }, uSheen: { value: 0.3 }, uEmber: { value: 0.085 },
+    uRuneMap: { value: runeMap }, uPower: { value: 1 }, uColor: { value: new THREE.Color(0.3, 0.6, 1) }, uPulse: { value: 0 },
+    uRune: { value: Array.from({ length: RUNES }, () => new THREE.Vector2()) }, uEmber: { value: 0.03 },
   };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
@@ -247,57 +312,98 @@ function metalMaterial(env, detail, runeMap) {
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMat = aMat; vRune = aRune;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + RUNE_GLSL)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float cavity = vMat.z;
-        diffuseColor.rgb *= mix( vec3( 0.16, 0.15, 0.15 ), vec3( 1.0 ), cavity );
-        float runeCell = 0.0, runeD = 9.0;
-        if ( vRune.x < 50.0 ) runeD = runeDist( vRune, runeCell );
-        float runeCut = 1.0 - smoothstep( -0.10, 0.14, runeD );
-        // the fuller is blackened, the runes are bright silver laid into it: signs read lit or unlit
-        float channel = vRune.x < 50.0 ? 1.0 : 0.0;
-        diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.20, 0.215, 0.25 ), vec3( 1.0 ), runeCut ), channel );`)
+      // the hall seen in one direction (view space), sharp = 0
+      .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>
+        vec3 hall( vec3 d, float lod ) {
+          #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+            return textureLod( envMap, envMapRotation * transformDirectionByInverseViewMatrix( d, viewMatrix ), lod ).rgb;
+          #else
+            return vec3( 0.05 );
+          #endif
+        }`)
+      .replace('#include <color_fragment>', `
+        // At the rim of a triangle a multisampled pixel is shaded at its centre, OUTSIDE the triangle: on wires thinner than
+        // a pixel the vertex data run far past their range there (negative colours, black next to white). Hold them to it.
+        vec4 stuff = clamp( vMat, 0.0, 1.0 );
+        diffuseColor.rgb *= clamp( vColor.rgb, 0.0, 1.0 );
+        float cavity = stuff.z;
+        bool onBlade = vRune.x < 95.0, onFuller = vRune.x < 50.0, onBand = vRune.x > 150.0 && vRune.x < 250.0, onStone = vRune.x > 280.0;
+        diffuseColor.rgb *= mix( vec3( 0.10, 0.095, 0.10 ), vec3( 1.0 ), cavity * cavity );
+        float runeCell = 0.0, runeD = 9.0, ground = 9.0, mmx = onBand ? max( length( dFdx( vRune ) * vec2( 1.0, 0.84 ) ), length( dFdy( vRune ) * vec2( 1.0, 0.84 ) ) ) : length( vec2( dFdx( vRune.x ), dFdy( vRune.x ) ) );   // mm of engraving under one pixel
+        if ( onFuller ) runeD = runeDist( vRune, mmx, runeCell, ground );
+        else if ( onBand ) runeD = sealDist( vRune - vec2( 200.0, 0.0 ), mmx, runeCell, ground );
+        float edge = clamp( 0.55 * fwidth( runeD ), 0.10, 0.9 );
+        float runeCut = 1.0 - smoothstep( - edge, edge, runeD ), ink = onFuller || onBand ? 1.0 - 0.75 * ( 1.0 - runeCut ) : 1.0;   // blackening mirrors little
+        // the ground of the signs is blackened, the signs are dull silver laid into it: they read lit or unlit
+        float channel = onFuller || onBand ? 1.0 : 0.0;
+        diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.05, 0.055, 0.07 ), vec3( onBand ? 0.8 : 0.62 ), runeCut ), channel );`)
       .replace('#include <roughnessmap_fragment>', `vec4 wear = texture2D( roughnessMap, vRoughnessMapUv );
-        float roughnessFactor = clamp( vMat.x * ( 0.82 + 0.5 * wear.g ) + 0.28 * ( 1.0 - cavity ) * vMat.y + 0.16 * channel, 0.05, 1.0 );`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y;')
+        float roughnessFactor = clamp( stuff.x * ( 0.86 + 0.4 * wear.g ) + 0.24 * ( 1.0 - cavity ) * stuff.y + channel * mix( 0.26, 0.06, runeCut ), 0.05, 1.0 );`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = stuff.y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if ( runeD < 0.6 ) {                                        // walls of the engraving
+        if ( runeD < 0.6 && mmx < 0.8 ) {                                        // walls of the engraving
           vec2 g = vec2( dFdx( runeD ), dFdy( runeD ) );
           vec3 sx = dFdx( vViewPosition ), sy = dFdy( vViewPosition );
           vec3 r1 = cross( sy, normal ), r2 = cross( normal, sx );
           float det = dot( sx, r1 );
           vec3 grad = ( r1 * g.x + r2 * g.y ) * sign( det );
-          float wall = smoothstep( 0.32, 0.05, abs( runeD ) );
+          float wall = smoothstep( 0.32, 0.05, abs( runeD ) ) * smoothstep( 0.8, 0.4, mmx );
           float gl = length( grad );
-          if ( gl > 1e-9 ) normal = normalize( normal + 0.75 * wall * grad / gl );
+          if ( gl > 1e-9 ) normal = normalize( normal + 0.6 * wall * grad / gl );
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 V0 = normalize( vViewPosition );
           float ndv = clamp( abs( dot( normal, V0 ) ), 0.0, 1.0 );
-          float steel = vMat.y * cavity;
-          // never black in the dark nave: a cool sheen toward the outline and a trace of the hall's light on the metal
-          totalEmissiveRadiance += diffuseColor.rgb * steel * ( uFloor * ( 0.72 + 0.28 * normal.y ) + uSheen * pow( 1.0 - ndv, 3.2 ) * vec3( 0.62, 0.78, 1.0 ) );
-          float on = clamp( uLit * ${RUNES.toFixed(1)} - runeCell, 0.0, 1.0 );
-          float lead = on * ( 1.0 - on ) * 4.0;                      // the rune being written flares
-          if ( vRune.x < 50.0 && runeCell >= 0.0 && runeCell < ${RUNES.toFixed(1)} ) {
-            float core = 1.0 - smoothstep( -0.16, 0.06, runeD );
-            float along = vRune.y - runeCell * ${RUNE_PITCH.toFixed(1)};
-            float cell = smoothstep( 0.0, 1.6, along ) * smoothstep( 0.0, 1.6, abs( along - 20.0 ) ) * smoothstep( 0.0, 1.4, 29.0 - along );
-            float halo = mix( 0.3, exp( - max( runeD, 0.0 ) * 0.9 ), cell );      // the channel itself glows, brighter round the strokes
-            vec3 hot = mix( uColor, vec3( 1.0 ), 0.12 * on );
-            totalEmissiveRadiance += uPower * ( uColor * uEmber * ( core + 0.05 * halo ) + on * ( 1.0 + 0.9 * lead ) * ( hot * 3.6 * core + uColor * 0.85 * halo ) );
+          // the outline of polished metal never quite goes out in the dark nave
+          totalEmissiveRadiance += diffuseColor.rgb * stuff.y * cavity * ( 0.004 + ( onBlade ? 0.10 : 0.05 ) * pow( 1.0 - ndv, 3.0 ) ) * vec3( 0.62, 0.78, 1.0 );
+          if ( channel > 0.5 ) {
+            vec2 R = uRune[ int( runeCell + 0.5 ) ];
+            float on = R.x, burst = R.y + uPulse, inside = 1.0 - smoothstep( - edge, edge, ground );
+            // only the thread in the middle of a stroke goes toward white; its flanks and the ground keep the colour of the spell
+            // (from afar the bar IS its middle: there the thread gives way to the colour)
+            float core = ( 1.0 - smoothstep( - 0.62, - 0.22, runeD ) ) * ( 1.0 - 0.75 * smoothstep( 0.5, 1.2, mmx ) ), halo = exp( - max( runeD, 0.0 ) * 0.85 ) * inside;
+            float k = on * ( 1.0 + 1.1 * burst ) / ( 1.0 + 0.45 * max( uPower - 1.0, 0.0 ) );   // more power widens the glow more than it bleaches the stroke
+            vec3 heart = mix( uColor, vec3( 1.0 ), 0.10 + 0.2 * min( burst, 1.0 ) );
+            vec3 glow = uPower * ( uColor * uEmber * runeCut + k * ( uColor * ( 0.40 * runeCut + 0.09 * halo + ( onBand ? 0.13 : 0.05 ) * inside ) + heart * 0.42 * core * runeCut ) );
+            // blue and violet turn white in the tone curve long before gold does: each colour gets the brightness it can carry
+            float top = max( glow.r, max( glow.g, glow.b ) ), cap = colourRoof() * ( 1.0 + 0.9 * min( burst, 1.0 ) );
+            totalEmissiveRadiance += glow * cap * ( 1.0 - exp( - top / cap ) ) / max( top, 1e-4 );
           }
-          totalEmissiveRadiance += vMat.w * uColor * uPower * ( 0.10 + 0.55 * uLit ) * ( 0.35 + 0.65 * pow( ndv, 2.0 ) );
-        }`);
+          if ( onStone ) {
+            // cut crystal: each face looks at another piece of the hall through the stone, bright lines where faces meet
+            float e = clamp( vRune.x - 300.0, 0.0, 1.0 ), id = floor( vRune.y + 0.5 );
+            vec3 turn = vec3( fract( id * 0.618 ), fract( id * 0.755 ), fract( id * 0.57 ) ) - 0.5;
+            vec3 inside = refract( - V0, normalize( normal + 0.35 * turn ), 0.62 );
+            vec3 deep = hall( normalize( inside + 0.9 * turn ), 1.5 ) * 0.75 + hall( normalize( reflect( inside, normalize( turn + vec3( 0.0, 0.0, 0.01 ) ) ) ), 1.0 ) * 0.55;
+            float fe = clamp( fwidth( e ), 0.005, 0.6 ), arris = ( 1.0 - smoothstep( 0.02, 0.02 + max( 0.03, 0.8 * fe ), e ) ) * clamp( 0.09 / fe, 0.25, 1.0 );
+            totalEmissiveRadiance += deep * vec3( 0.78, 0.88, 1.0 ) * ( 0.35 + 0.65 * e ) + arris * ( 0.03 + 0.8 * hall( reflect( - V0, normalize( normal + 0.3 * turn ) ), 2.5 ) );
+            totalEmissiveRadiance += uColor * uPower * uRune[ 0 ].x * 0.05 * e * e;
+          }
+          totalEmissiveRadiance += stuff.w * uColor * uPower * ( 0.03 + 0.42 * uRune[ 0 ].x ) * ( 0.35 + 0.65 * pow( ndv, 2.0 ) );
+        }`)
+      // point lights (the magic on blade and palm): their glint would stand still on the blade like a sticker, so the blade ignores them
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
+        directLight.color *= onBlade ? 0.0 : 0.6 * stuff.y + 0.4;`))
+      // lamps on polished wire: keep the glint, not a white sausage
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        reflectedLight.directSpecular *= mix( 1.0, onBlade ? 0.10 : 0.16, stuff.y ) * cavity;
+        reflectedLight.directSpecular *= ink; reflectedLight.indirectSpecular *= mix( 0.10, 1.0, cavity ) * ink * ( onStone ? 1.3 : 1.0 );`)
+      // no lone pixel may outshine its surroundings by an order of magnitude: bloom would turn it into a ball
+      .replace('#include <opaque_fragment>', `{
+          // the runes light the steel they are cut into: while a spell burns both faces of the blade shine in its colour
+          float alight = onBlade && channel < 0.5 ? uRune[ 0 ].x * smoothstep( 0.3, 1.0, uPower ) : 0.0;
+          if ( alight > 0.0 ) { vec3 own = 0.10 + 0.8 * uColor; outgoingLight = mix( outgoingLight, dot( outgoingLight, vec3( 0.3, 0.5, 0.2 ) ) * own / dot( own, vec3( 0.3, 0.4, 0.3 ) ), 0.88 * alight ); }
+          float peak = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ), roof = onBlade ? mix( 2.8, 1.2 * colourRoof(), alight ) : 2.6;
+          if ( peak > 0.6 * roof ) outgoingLight *= ( 0.6 * roof + 0.4 * roof * ( 1.0 - exp( - ( peak - 0.6 * roof ) / ( 0.4 * roof ) ) ) ) / peak;
+        }
+        #include <opaque_fragment>`);
   };
-  // lamps on polished wire: keep the glint, not a white sausage
-  const f0 = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => { f0(s, r); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= mix( 1.0, 0.16, vMat.y );'); };
-  m.customProgramCacheKey = () => 'duel_rapier_1';
+  m.customProgramCacheKey = () => 'duel_rapier_2';
   return { material: m, U };
 }
 
-/** Light of the sight: ring, four ticks that run in, hour marks, centre mark. Drawn as distances, so crisp at any size. */
+/** Light of the sight: ring, four ticks that run in, hour marks, centre mark. Drawn as distances, so crisp and round at any size. */
 function reticleMaterial() {
   const uniforms = { uK: { value: 0 }, uColor: { value: new THREE.Color(0.75, 0.88, 1) }, uPower: { value: 1 }, uCharge: { value: 0 }, uFlash: { value: 0 } };
   const m = new THREE.ShaderMaterial({
@@ -309,15 +415,13 @@ function reticleMaterial() {
         if ( uK <= 0.001 ) discard;
         float r = length( vP ), a = atan( vP.y, vP.x );
         vec2 g = fwidth( vP ); float px = max( max( g.x, g.y ), 1e-4 );
-        const float R = ${(LIGHT * 1000 - 1.35).toFixed(2)};
+        const float R = ${(LIGHT * 1000).toFixed(2)};
         float sweep = step( abs( atan( vP.x, vP.y + 1e-5 ) ) / 3.14159265, 1.0 );
         // ring written from the foot upward on both sides
         float from = abs( atan( vP.x, - vP.y ) ) / 3.14159265;
         float drawn = smoothstep( from - 0.02, from + 0.02, uK * 1.35 );
-        float ring = line( abs( r - R ), 0.30, px ) * drawn * sweep;
+        float ring = line( abs( r - R ), 0.26, px ) * drawn * sweep;
         float ring2 = line( abs( r - ( R - 2.1 ) ), 0.09, px ) * drawn * 0.5;
-        // charge runs round the ring a second time, brighter
-        float full = line( abs( r - ( R - 1.05 ) ), 0.34, px ) * step( from, uCharge ) * step( 0.001, uCharge );
         // four ticks slide in from the studs
         float in01 = smoothstep( 0.45, 1.0, uK );
         float inner = mix( R, 17.5, in01 );
@@ -329,9 +433,9 @@ function reticleMaterial() {
         float mark = line( h, 0.10, px ) * step( R - 4.6, r ) * step( r, R - 2.1 ) * in01 * 0.55;
         // centre: a hair ring round a point
         float c = ( line( abs( r - 1.75 ), 0.10, px ) * 0.65 + clamp( ( 0.36 - r ) / px + 0.5, 0.0, 1.0 ) * 1.2 ) * in01;
-        float glow = 0.05 * exp( - abs( r - R ) * 0.55 ) * drawn + 0.05 * uCharge * exp( - abs( r - R ) * 0.3 );
-        float v = ( ring * 1.5 + ring2 + tick * 1.15 + mark + c ) + full * 2.4 + glow;
-        vec3 col = mix( uColor, vec3( 1.0 ), 0.25 ) * v * uPower * ( 1.0 + 2.2 * uFlash );
+        float glow = ( 0.03 + 0.05 * uCharge ) * exp( - abs( r - R ) * 0.5 ) * drawn;
+        float v = ring * ( 0.8 + 0.7 * uCharge ) + ring2 + tick * 1.15 + mark + c + glow;
+        vec3 col = mix( uColor, vec3( 1.0 ), 0.12 ) * v * uPower * ( 1.0 + 1.4 * uFlash );
         gl_FragColor = vec4( col * smoothstep( 0.0, 0.12, uK ), 1.0 );
       }`,
   });
@@ -363,33 +467,34 @@ export function buildRapier({ env, detail }) {
   group.add(mesh);
 
   const ret = reticleMaterial();
-  const light = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), ret.material);
+  const light = new THREE.Mesh(new THREE.PlaneGeometry(0.096, 0.096), ret.material);
   light.name = 'duel:reticle'; light.frustumCulled = false; light.renderOrder = 4;
   light.position.set(0, HOOP, 0);
   bones[BONE.ring].add(light);
 
   const _q = new THREE.Quaternion(), X = V(1, 0, 0), Z = V(0, 0, 1);
-  const state = { k: -1 };
-  /** 0 = folded guard, 1 = sight. Pure function of k: may be scrubbed either way, stopped anywhere. */
-  function setScope(k) {
+  const state = { k: -1, whip: 0, tight: 0 };
+  /**
+   * 0 = folded guard, 1 = sight. Pure function of its arguments: may be scrubbed either way, stopped anywhere.
+   * whip: rad the hanging ring swings past its rest (a fold snapped shut), tight: 0..1 the ring draws in by 3 %.
+   */
+  function setScope(k, whip = 0, tight = 0) {
     k = clamp(k, 0, 1);
-    if (k === state.k) return;
-    state.k = k;
-    const rise = ss(0, 0.42, k);
-    const y = mix(PIVOT_REST, SIGHT_Y - HOOP, rise);
+    if (k === state.k && whip === state.whip && tight === state.tight) return;
+    state.k = k; state.whip = whip; state.tight = tight;
+    const rise = ss(0, 0.42, k), size = 1 - 0.03 * tight;
+    const y = mix(PIVOT_REST, SIGHT_Y - HOOP, rise) + HOOP * (1 - size);
     const swing = clack(clamp(k / 0.96, 0, 1), 0.8, 0.045);          // the halves clasp at k ~ 0.77
-    const lean = -0.44 * (1 - ss(0, 0.5, k));                         // folded: the hanging ring leans to the hand
-    const up = clack(clamp((k - 0.16) / 0.84, 0, 1), 0.78, 0.05);
+    const lean = -0.44 * (1 - ss(0, 0.5, k)) + whip;                  // folded: the hanging ring leans to the hand
     for (const b of [BONE.post, BONE.left, BONE.right, BONE.ring]) bones[b].position.set(0, y, PIVOT_Z);
+    for (const b of [BONE.left, BONE.right, BONE.ring]) bones[b].scale.setScalar(size);
     const a = PI * (1 - swing);
     bones[BONE.right].quaternion.setFromAxisAngle(X, lean).multiply(_q.setFromAxisAngle(Z, -a));
     bones[BONE.left].quaternion.setFromAxisAngle(X, lean).multiply(_q.setFromAxisAngle(Z, a));
     bones[BONE.right].position.z = PIVOT_Z + 0.0022 * (1 - swing); bones[BONE.left].position.z = PIVOT_Z - 0.0022 * (1 - swing);
-    bones[BONE.ring].quaternion.setFromAxisAngle(X, -1.64 * (1 - up));
     ret.U.uK.value = ss(0.5, 1, k);
-    light.visible = true;
   }
   setScope(0);
 
-  return { group, mesh, bones, light, metal, reticle: ret, setScope, materials: { rapier: metal.material, reticle: ret.material }, triangles: geo.index.count / 3 };
+  return { group, mesh, bones, light, metal, reticle: ret, setScope, get scope01() { return state.k; }, materials: { rapier: metal.material, reticle: ret.material }, triangles: geo.index.count / 3 };
 }

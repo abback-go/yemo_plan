@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { measureGrip } from './hands.js';
 import { BLADE, BOW, SOLID } from './rapier.js';
+import { deepen } from './index.js';
+import { MOVES, TINT } from '../moves.js';
+import { DEV } from '../events.js';
 
 const ok = (name, pass, detail = '') => ({ name, pass: !!pass, detail: String(detail) });
 const V = () => new THREE.Vector3();
@@ -105,7 +108,7 @@ export default [
       // the blade runs out toward the target: a needle in the foot of the sight (its runes must be seen while charging)
       const blade = scan([A.rapier.mesh], onBlade), needle = Math.atan((c.y - blade.y1) * t) * 57.3;
       const f = (b) => `x ${b.x0.toFixed(2)}..${b.x1.toFixed(2)}, y ${b.y0.toFixed(2)}..${b.y1.toFixed(2)}`;
-      const outer = (rad * (BLADE.scopeRadius + 0.0062)) / BLADE.scopeRadius;
+      const outer = (rad * BLADE.scopeOuter) / BLADE.scopeRadius;
       return [
         ok('조준 완성', ctx.duel.act.id === 'lance_aim' && ctx.duel.act.aim01 > 0.99, `${ctx.duel.act.id} ${ctx.duel.act.aim01}`),
         ok('고리가 조준점에 있다(중심 오차 0.3도 이하)', Math.atan(Math.hypot(c.x, c.y) * t) * 57.3 < 0.3, `${(Math.atan(Math.hypot(c.x, c.y) * t) * 57.3).toFixed(2)}도`),
@@ -118,6 +121,98 @@ export default [
         ok('오른팔은 화면 왼쪽 40%에 없다(주먹은 고리 바로 아래까지만)', right.x0 > -0.2 * aspect, `${f(right)}, 한계 ${(-0.2 * aspect).toFixed(2)}`),
         ok('왼팔은 화면 아래 1/4, 고리보다 왼쪽에만', left.y1 < -0.5 && left.x1 < c.x - outer, f(left)),
       ];
+    },
+  },
+  {
+    name: 'duel_rune_steps',
+    desc: '별창 충전: 단계마다 룬이 정확히 하나씩, 켜진 프레임에 번쩍이고 0.1초 안에 가라앉는다. 가득 차면 일곱이 한 번 맥동하고 고리가 조였다 돌아온다',
+    maxTicks: 900,
+    setup(ctx) { ctx.duel.start({ ready: 99, foe: false }); R = { t0: ctx.time.tick, wrong: 0, seen: new Set(), flare: 0, after: 0, pulse: 0, tight: 0, order: 0, last: {} }; },
+    script(tick, s, ctx) { const n = ctx.time.tick - R.t0; s.clear(); s.hold('d_aim', n > 10); s.hold('d_attack', n > 60); },
+    until(ctx) {
+      const D = ctx.duel, U = D.arms.rapier.metal.U, act = D.act, n = ctx.time.tick - R.t0;
+      if (act.id === 'lance_aim' && act.charge > 0) {
+        const step = Math.floor(act.charge * MOVES.lance_aim.pips + 1e-6), on = U.uRune.value.map((v) => v.x);
+        const frame = ctx.time.frame;
+        if (frame !== R.frame) {
+          R.frame = frame;
+          // the picture is one frame old at most: the count belongs to this step or, at the change, to the one before
+          const lit = on.filter((x) => x > 0.99).length;
+          if (lit !== step && lit !== R.step) R.wrong++;
+          for (let k = 0; k < on.length; k++) if (on[k] > 0.99 !== k < lit) R.order++;
+          if (lit > (R.lit || 0)) { R.flare = Math.min(R.flare || 9, U.uRune.value[lit - 1].y); R.at = n; }
+          if (n - R.at >= 12 && lit) R.after = Math.max(R.after, U.uRune.value[lit - 1].y);
+          R.lit = lit; R.step = step; R.seen.add(lit); R.pulse = Math.max(R.pulse, U.uPulse.value);
+        }
+      }
+      return n > 330;
+    },
+    assert() {
+      return [
+        ok('0에서 7까지 모든 단계가 보인다', R.seen.size === BLADE.runes + 1, [...R.seen].join(' ')),
+        ok('켜진 수 = 단계', R.wrong === 0, `어긋난 프레임 ${R.wrong}`),
+        ok('밑동에서 끝으로 차례대로', R.order === 0, `${R.order}`),
+        ok('켜지는 프레임에 번쩍인다', R.flare > 0.7, R.flare.toFixed(2)),
+        ok('0.1초 뒤에는 고른 빛', R.after < 0.05, R.after.toFixed(2)),
+        ok('가득 차면 한 번 맥동', R.pulse > 0.8, R.pulse.toFixed(2)),
+      ];
+    },
+  },
+  {
+    name: 'duel_sight_fold',
+    desc: '조준 중 순보: 십자선은 첫 프레임에 사라지고 고리는 50 ms 안에 가드로 접힌다. 다시 조준하면 250 ms 안에 펼쳐진다',
+    maxTicks: 900,
+    setup(ctx) { ctx.duel.start({ ready: 99, foe: false }); R = { t0: ctx.time.tick }; },
+    script(tick, s, ctx) { const n = ctx.time.tick - R.t0; s.clear(); s.hold('d_aim', (n > 10 && n < 80) || n > 200); if (n === 80) s.tap('d_dash'); },
+    until(ctx) {
+      const D = ctx.duel, A = D.arms, n = ctx.time.tick - R.t0, open = A.rapier.scope01, light = A.rapier.light.visible, ms = (n0) => ((n - n0) * 1000) / 120;
+      if (n === 78) R.ready = open >= 0.995 && light;
+      if (D.act.id === 'dash' && R.dash === undefined) R.dash = n;
+      if (R.dash !== undefined && n < 200) {
+        if (R.dark === undefined && !light) R.dark = ms(R.dash);
+        if (R.shut === undefined && open < 0.02) R.shut = ms(R.dash);
+      }
+      if (n > 200 && D.act.id === 'lance_aim' && R.again === undefined) R.again = n;
+      if (R.again !== undefined && R.open === undefined && open >= 0.995) R.open = ms(R.again);
+      return n > 280;
+    },
+    assert() {
+      return [
+        ok('조준 완성에서 시작', R.ready),
+        ok('십자선이 첫 프레임에 사라진다(16.7 ms 이하)', R.dark <= 16.7, `${(+R.dark).toFixed(1)} ms`),
+        ok('고리가 50 ms 안에 접힌다', R.shut <= 50.1, `${(+R.shut).toFixed(1)} ms`),
+        ok('다시 펼치기 250 ms 이하', R.open <= 250, `${(+R.open).toFixed(1)} ms`),
+      ];
+    },
+  },
+  {
+    name: 'duel_light_on_hands',
+    desc: '완벽한 쳐내기의 빛이 두 손에 호박색으로 닿고 0.12초쯤에 식는다. 주문의 룬 색은 저마다의 색상 범위에 있다',
+    maxTicks: 400,
+    setup(ctx) { ctx.duel.start({ ready: 99, foe: false }); R = { t0: ctx.time.tick, log: [] }; },
+    until(ctx) {
+      const n = ctx.time.tick - R.t0, tip = ctx.render.viewmodel.scene.getObjectByName('vm:tip'), left = ctx.render.viewmodel.scene.getObjectByName('duel:vm:left');
+      if (n >= 60 && n <= 100) R.log.push({ n, tip: tip.color.toArray(), left: left.color.toArray() });
+      if (n === 63) ctx.events.emit(DEV.PARRY, { perfect: true, position: V(), direction: new THREE.Vector3(0, 0, 1), source: 'melee', attack: 'test' });
+      return n > 100;
+    },
+    assert() {
+      const hot = (k) => R.log.reduce((a, b) => (b[k][0] > a[k][0] ? b : a)), at = (k, n) => R.log.find((x) => x.n >= n)[k], base = R.log[0];
+      const out = [];
+      for (const [k, name] of [['tip', '오른손'], ['left', '왼손']]) {
+        const h = hot(k), late = at(k, h.n + 16);
+        out.push(ok(`${name}: 첫 두 프레임 안에 켜진다`, h.n - 63 <= 4, `${h.n - 63}틱`));
+        out.push(ok(`${name}: 호박색(R > G > B)`, h[k][0] > h[k][1] && h[k][1] > 2 * h[k][2], h[k].map((x) => x.toFixed(2)).join(' ')));
+        out.push(ok(`${name}: 0.13초 뒤 1/4 이하`, late[0] - base[k][0] < 0.25 * (h[k][0] - base[k][0]), `${h[k][0].toFixed(2)} → ${late[0].toFixed(2)}`));
+      }
+      const c = new THREE.Color();
+      for (const [id, lo, hi] of [['dash', 245, 285], ['parry', 30, 55], ['tetherR', 25, 50], ['lance', 200, 225], ['steel', 200, 225]]) {
+        const v = TINT[id]; deepen(c.setRGB(v[0] ?? v.x, v[1] ?? v.y, v[2] ?? v.z), c); c.convertLinearToSRGB();
+        const M = Math.max(c.r, c.g, c.b), m = Math.min(c.r, c.g, c.b);
+        const mx = M, d = mx - m, h = d === 0 ? 0 : (mx === c.r ? ((c.g - c.b) / d + 6) % 6 : mx === c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4) * 60;
+        out.push(ok(`룬 색 ${id}: 색상 ${lo}..${hi}도, 채도 0.35 이상`, h >= lo && h <= hi && d / mx >= 0.35, `${h.toFixed(0)}도 ${(d / mx).toFixed(2)}`));
+      }
+      return out;
     },
   },
 ];
