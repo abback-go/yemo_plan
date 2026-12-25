@@ -1,0 +1,247 @@
+{
+ "item": "props",
+ "lane": "S",
+ "rounds": [
+  {
+   "round": 1,
+   "newScore": 4.5,
+   "oldScore": null,
+   "pref": "single",
+   "wowed": false,
+   "defects": [
+    1,
+    7,
+    5
+   ],
+   "checklistFail": 3,
+   "checklistTotal": 8,
+   "referencesMissing": false,
+   "verdict": "카탈로그 폭은 넓습니다. 고딕 의자, 철문, 샹들리에, 오러리, 수레, 우물처럼 실루엣이 읽히는 소품이 40종 가까이 됩니다. 하지만 표면 재질은 2010년대 초반 인디 수준입니다. 나무는 약 10px 주기의 균일한 줄무늬라 코르덴처럼 보이고, 책은 평평한 상자이고, 화로 장작은 오각기둥 '작은 집' 블록이며, 석상은 이목구비 없는 덩어리입니다. 가장 치명적인 문제는 배치 밀도입니다. 도서관 4개 샷 어디에도 책장 열이 보이지 않아서 공간이 도서관이 아니라 텅 빈 성당 식당으로 읽힙니다. 측랑은 휘도 7-9로 비어 있고, 바닥 잡동사니는 0개이며, 같은 테이블 세팅과 같은 러그가 반복됩니다. 안뜰 화단 흙은 휘도 92의 회청색이라 눈이나 콘크리트로 보이고, 풀은 바닥에 붙인 스티커 같습니다. 덤불은 디더 노이즈를 입힌 구체입니다. 호그와트 레거시 계단홀 레퍼런스는 모든 면에 장식이 있는데, 이 장면들과 비교하면 밀도가 1/5도 안 됩니다. 이번 라운드 점수는 4.5점이고 AAA와는 거리가 멉니다."
+  }
+ ],
+ "latestCritic": {
+  "round": 1,
+  "preferred": "single",
+  "scoreA": 4.5,
+  "scoreB": 0,
+  "wowed": false,
+  "verdict": "카탈로그 폭은 넓습니다. 고딕 의자, 철문, 샹들리에, 오러리, 수레, 우물처럼 실루엣이 읽히는 소품이 40종 가까이 됩니다. 하지만 표면 재질은 2010년대 초반 인디 수준입니다. 나무는 약 10px 주기의 균일한 줄무늬라 코르덴처럼 보이고, 책은 평평한 상자이고, 화로 장작은 오각기둥 '작은 집' 블록이며, 석상은 이목구비 없는 덩어리입니다. 가장 치명적인 문제는 배치 밀도입니다. 도서관 4개 샷 어디에도 책장 열이 보이지 않아서 공간이 도서관이 아니라 텅 빈 성당 식당으로 읽힙니다. 측랑은 휘도 7-9로 비어 있고, 바닥 잡동사니는 0개이며, 같은 테이블 세팅과 같은 러그가 반복됩니다. 안뜰 화단 흙은 휘도 92의 회청색이라 눈이나 콘크리트로 보이고, 풀은 바닥에 붙인 스티커 같습니다. 덤불은 디더 노이즈를 입힌 구체입니다. 호그와트 레거시 계단홀 레퍼런스는 모든 면에 장식이 있는데, 이 장면들과 비교하면 밀도가 1/5도 안 됩니다. 이번 라운드 점수는 4.5점이고 AAA와는 거리가 멉니다.",
+  "defects": [
+   {
+    "shot": "env_library_nave / props_library_closeup / env_library_gallery / env_library_dais",
+    "defect": "The library is not dressed as a library. None of the four library shots shows a readable bookcase run; at most 1-2 dark ambiguous panels are visible. Side aisles and arcades are empty black voids, and there is zero floor clutter (no book piles, scroll baskets, ladders, globes, crates). The space reads as an empty cathedral refectory.",
+    "measurement": "Nave left aisle (0-150, 380-560) mean luminance 7.4; right aisle (1180-1280, 380-470) 9.1. Bookcases visible in 4 library shots: 0 clearly readable. Floor clutter objects in the nave frame: 0. Prop coverage of the nave below the y=460 horizon is about 12% (tables and chairs only), against about 60%+ surface ornament coverage in hl_grand_staircase_interior.",
+    "severity": "critical",
+    "suggestion": "In the props placement pass, fill every aisle bay between columns with 3-4.5 m bookcase runs (instanced, per-instance book fill seed), add rolling ladders on rails, freestanding double-sided stacks in the side aisles, and floor clusters every 4-6 m (book piles, scroll baskets, globe on stand, lantern, lectern). Put a warm candle or lamp prop inside each bay so the aisles are not pure black voids."
+   },
+   {
+    "shot": "props_library_closeup",
+    "defect": "Wood material on the hero table and chairs is a uniform parallel-stripe procedural with constant frequency and contrast. It reads as corduroy or plastic, has no plank variation, wear, edge highlight or grime, and the high-frequency stripes shimmer and alias at grazing angles.",
+    "measurement": "Tabletop (250-450, 480-560): mean luminance 48.7, std 9.4. The row profile at y=520 oscillates 38-60 with a regular period of about 9-10 px over x=250-330. The same stripe pattern repeats on the chair backs (520-790, 440-720). There is no edge brightening on the table-edge silhouette (180-890, 560-700).",
+    "severity": "major",
+    "suggestion": "Replace the sine-stripe grain with domain-warped ring noise (two octaves, stretched about 8:1 along the plank). Add per-plank hue/value jitter of ±8% and plank seams every 18-25 cm. Fade grain contrast by fwidth so it does not alias at distance. Add lighter worn edges via a curvature/edge mask, dark grime in inner corners, and varnish roughness variation of 0.35-0.75."
+   },
+   {
+    "shot": "props_library_closeup",
+    "defect": "Books are untextured boxes. Stacks have flat cream page blocks with no page striation, square spines with no rounding or bands, near-identical sizes and perfectly aligned stacking. The shelf books in the lineup are uniform rows of identical slabs.",
+    "measurement": "Book stacks at (630-840, 295-425): about 20 books, all axis-aligned within about 3°. Cover colors are limited to about 3 hues (dark red, brown, cream). Page faces are flat (std under 6 luminance) with 0 visible page lines. On the lineup tall bookcase (sheet 65-230, 90-230), every shelf has the same height and fill.",
+    "severity": "major",
+    "suggestion": "Build a book generator: half-cylinder rounded spine, 2-3 mm cover overhang, page block with a fine striation texture and darker edge, 1-3 raised spine bands plus a gilt title strip, heights 18-38 cm, thickness 2-9 cm, and a palette of 8+ leather tones with roughness variation. In shelves, leave 10-20% gaps, lean books ±12°, and add horizontal stacks."
+   },
+   {
+    "shot": "env_courtyard_hero",
+    "defect": "The foreground brazier (about 8% of the hero frame) is programmer art. The fuel is about 8 identical pentagonal 'little house' prisms with flat faces and no bark, char or ember glow. The flame is a single soft additive blob that clips to white with no tongues.",
+    "measurement": "Log blocks at (225-415, 540-590), about 8 identical wedge prisms. In the lineup brazier the flame core (sheet 205-240, 496-536) averages RGB (226,191,138) at luminance 194 and clips to 255 at the center. Local wall light from the lineup brazier is +3.3 luminance (74.7 above vs 71.4 far), which is effectively no glow.",
+    "severity": "major",
+    "suggestion": "Model the fuel as 5-7 tapered, slightly bent cylinders with bark plus charred-crack albedo and emissive ember cracks driven by animated noise. Add a glowing coal bed disc and an ash layer. Replace the blob with 3-5 noise-distorted flame-tongue cards with a vertical gradient and flicker, and pair it with a stronger warm point light (radius about 4 m)."
+   },
+   {
+    "shot": "props_courtyard_closeup",
+    "defect": "The planter fill reads as snow or concrete, not soil. The surface is a flat bluish-grey plane with sparse sticker-like grass tufts and no ground blending. The topiary bushes are dithered noisy spheres with no leaf silhouette.",
+    "measurement": "Soil top (440-620, 380-420) mean luminance 92.1, RGB (90,92,100), which is 3.6x brighter than the planter wall (25.6) below it. Grass coverage on the planter top is about 25 isolated tufts over about 35% of frame width. Bushes at (145-325, 265-385) and (715-820, 280-360): luminance 24.8, with speckled dither noise along the full silhouette edge.",
+    "severity": "major",
+    "suggestion": "Make the soil dark loam (albedo about 0.08-0.12, RGB around 45,35,28) with clod noise normals, scattered leaf litter and mulch, and darken tuft bases (fake AO ring). Raise ground-cover density 4-6x with clumped Poisson placement. Build bushes from 40-80 leaf-cluster cards with alpha-to-coverage and spherical normals for soft shading, plus ±10% hue variation."
+   },
+   {
+    "shot": "env_library_nave",
+    "defect": "Repetition is obvious. Every refectory table has the same dressing (one book stack plus two candles at the same relative position), every chair is tucked at the same angle, and the same rug is repeated 4x down the aisle.",
+    "measurement": "About 16 tables visible (115-1170, 450-620) with an identical layout. Chair yaw variance is visually 0° and there are 0 pulled-out chairs. The rug repeats 4 times along the axis (440-840, 460-665), with mean luminance 38.4 and identical medallions.",
+    "severity": "major",
+    "suggestion": "Choose per-instance dressing from a seeded set of 8+ variants (open book, inkwell plus quill, scroll pile, hourglass, burnt-down candles of different heights, empty). Jitter chair yaw ±15°, pull chairs out 0-40 cm, and drop or topple about 10% of them. Alternate 2-3 rug patterns and colourways per instance."
+   },
+   {
+    "shot": "props_lineup (row 3, col 2)",
+    "defect": "Statues are featureless smooth hooded blobs. They have no robe folds, faces, hands or carved detail, the held book is a flat slab, and they barely separate from the wall in value.",
+    "measurement": "Statue body (panel 235-270, 200-260) luminance 81.6, std 19.1, against the wall behind at 72.0: contrast ratio about 1.13. Zero fold or crease lines on robes about 1.8 m tall. Plinth faces are untextured flat planes.",
+    "severity": "major",
+    "suggestion": "Displace the robe lathe with vertical fold ridges (sine plus noise, 6-10 folds, 2-4 cm amplitude) and a hem flare. Add hands and a face cavity under the hood, cavity-darkening AO, vertical rain-streak grime and lichen patches, and a moulded plinth with chamfers and an inscription band. Use a darker, mottled stone albedo so they separate from the walls."
+   },
+   {
+    "shot": "props_lineup (row 2, col 2) / env_courtyard_gate",
+    "defect": "Fountain water is graphic, not liquid. Jets are straight vertical white streaks that do not arc, ripples are perfect concentric white bullseye rings, there is no splash or foam where jets land, and the pool surface is flat blue.",
+    "measurement": "About 10 jets in the lineup panel, all vertical within about 5° with no parabolic curvature. Ripple rings at panel (75-210, 170-230) are perfectly circular with uniform 1-2 px stroke at luminance 85 on water at 79. The water body (panel 200-280, 170-200) is RGB (72,79,98).",
+    "severity": "major",
+    "suggestion": "Shape jets as parabolic ribbons from each spout with scrolling noise alpha and a thickness taper. Add splash crowns and foam discs at the impact points (noise-broken alpha). Make ripple rings expand and fade over about 1.2 s, distort them with noise, and taper ring thickness. Add a subtle depth tint and fresnel to the pool."
+   },
+   {
+    "shot": "props_lineup (row 1, col 3) / env_library_nave",
+    "defect": "The rugs and banners look like flat vector prints. They are perfectly planar with no pile, fuzz, wear, wrinkle or corner curl, and the emblems are crisp two-tone graphics with no fabric weave or fold shading.",
+    "measurement": "Lineup rug (sheet 1460-1930, 225-360) shows 0 wrinkles and uniform saturation across the whole surface. Rug panel luminance is 58.9 with variance coming only from the printed pattern. Banner (sheet 1445-1490, 795-915) has a flat value gradient with std 26.6 coming only from the emblem.",
+    "severity": "minor",
+    "suggestion": "Add a pile normal from high-frequency noise, edge fiber fuzz on the fringe, and center wear along walk paths (desaturate and lighten by 10-15%). Displace corners with 1-2 random curls or wrinkles of 2-4 cm. On banners, apply a hanging-cloth vertical fold displacement (4-6 folds), weave micro-normal and a frayed bottom hem."
+   },
+   {
+    "shot": "props_lineup (row 2, col 2)",
+    "defect": "The rubble pile is near-white bevelled cubes with black line cracks. It reads as sugar cubes or plaster blocks, has no fine gravel or dust, and does not match the wall stone.",
+    "measurement": "Rubble chunks at panel (410-500, 230-340): RGB (94,84,85), luminance 86.4, std 37.9 (bright faces against black crack lines). About 8 large chunks, about 10 tiny chips and 0 dust decal.",
+    "severity": "minor",
+    "suggestion": "Generate irregular convex-hull chunks (jittered icosphere clipped by random planes), reuse the wall stone albedo and normal, and scatter 50-100 instanced gravel pieces in a falloff disc. Add a soft dust decal ring under the pile."
+   },
+   {
+    "shot": "env_courtyard_gate",
+    "defect": "The near lamp-post iron uses a Voronoi cell crackle that reads as snake or giraffe skin rather than rusted iron. Rust tint is uniform orange.",
+    "measurement": "Lamp post (1030-1250, 0-720), about 30% of frame height. Cell size is about 10-15 px with uniform dark cell borders over the whole shaft. The hue is uniform orange-brown with no streaking.",
+    "severity": "minor",
+    "suggestion": "Swap the cellular noise for vertically stretched rust-streak noise with drip runs below joints, a dark iron base with paint-flake patches, and brighter worn metal on edges and bolts. Reserve stronger rust for the bottom 30 cm."
+   },
+   {
+    "shot": "props_lineup (row 2, col 2) / env_courtyard_gate",
+    "defect": "Crates and barrels are minimal. Crates are plain boxes with one diagonal brace and no plank gaps, nails, metal corners or stencils; barrel hoops have no rivets and the staves are uniform.",
+    "measurement": "Crate faces at panel (440-500, 170-220): luminance 38.0, std 10.4 (nearly flat). Gate barrel at (120-235, 515-630): about 6 identical staves with 0 rivets.",
+    "severity": "minor",
+    "suggestion": "Add 3-5 mm plank grooves, nail-head instances at the brace ends, iron corner brackets, edge wear and an optional burnt-stencil mark. On barrels, vary stave width ±15% and stave tint, and add rivets and a rust ring under each hoop."
+   },
+   {
+    "shot": "env_cloister_garth",
+    "defect": "Floating blue-white jagged scribble sprites hover around the hedges. They read as broken debug wireframe or lightning glyphs, not as anything diegetic.",
+    "measurement": "At least 5 scribble clusters at (285-400, 420-580), (580-690, 505-610) and (930-1270, 430-690), about 10% of frame area. Line luminance is about 180-220 against a 43.6 background.",
+    "severity": "minor",
+    "suggestion": "If this is a props-owned magical plant or ward prop, rebuild it as soft glowing motes or a curving filament with a fade, at about 30% current brightness, anchored to a visible emitter mesh. If it is not owned by props, hand it to its owner. Either way, make sure no props asset renders unanchored line strips."
+   }
+  ],
+  "strengths": [
+   "Broad catalogue (about 40 distinct prop types in the lineup) with clearly readable silhouettes: gothic chairs with finials and arched backs, wrought-iron gate with scrollwork, ring chandeliers with candles, cart with spoked wheels, well with crank, rope and bucket, lectern with open book.",
+   "The brass orrery and brass lectern stem have convincing metallic response and specular highlights. They are the best-looking props and set the bar for the rest.",
+   "Candles actually light the surfaces next to them: table luminance near the candles is 76.5 against 44.5 away from them.",
+   "Props sit on the ground with no visible floating or interpenetration in any of the 11 lineup panels.",
+   "Performance budget holds: 145-304 draw calls, 0 late program compiles, 0.84-2.5M triangles across all 10 shots.",
+   "The street lamps' warm candle glow through the lattice glass and the wall sconces with flame cards fit the moonlit mood."
+  ],
+  "references": [
+   {
+    "shot": "props_library_closeup",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 4.5,
+    "refScore": 10,
+    "gap": "The reference has carved ornament, worn stone and layered props on every surface. Ours has a striped-plastic wood table, box books, unlit stub candles and empty dark background bays."
+   },
+   {
+    "shot": "env_library_nave",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5.5,
+    "refScore": 10,
+    "gap": "The architecture and god-rays carry the frame, but prop density is about 1/5 of the reference: no bookcases, side aisles empty (luminance 7-9), identical tables and a 4x repeated rug."
+   },
+   {
+    "shot": "env_library_gallery",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5.5,
+    "refScore": 10,
+    "gap": "Few props are visible. Chandeliers read well, but the lower floor shows only sparse tables, and there is no balcony dressing (busts, books, lanterns) like the reference's lamp posts, statues and banners."
+   },
+   {
+    "shot": "env_library_dais",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 10,
+    "gap": "Three candelabra, the orrery and a lantern pedestal sit on a bare floor. There is no ornament density, no carved stone detail on the props and no clutter around the dais."
+   },
+   {
+    "shot": "props_lineup",
+    "reference": "cod_dark_interior_material_detail__1000058035.jpg",
+    "ourScore": 4,
+    "refScore": 9.5,
+    "gap": "The reference has micro-detail at every scale (stitching, wear, grime, edge chips). Our props have single-frequency procedural albedo with no wear, edge highlights or cavity grime: statues are smooth blobs, books are boxes, crates are plain."
+   },
+   {
+    "shot": "props_courtyard_closeup",
+    "reference": "cod_dark_interior_material_detail__1000058035.jpg",
+    "ourScore": 3.5,
+    "refScore": 9.5,
+    "gap": "The planter soil reads as snow (luminance 92), bushes are dithered spheres and grass is sparse sticker tufts. The reference's ground and material layering is far denser."
+   },
+   {
+    "shot": "env_courtyard_hero",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 10,
+    "gap": "The foreground brazier is crude (prism logs, blob flame) next to the reference's sculpted fire bowls, and the courtyard has almost no ground clutter (benches, carts, leaves, puddles)."
+   },
+   {
+    "shot": "env_courtyard_gate",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 5,
+    "refScore": 10,
+    "gap": "The lamp posts have good silhouettes but the snake-skin rust reads wrong. The fountain water is graphic, and a single barrel is the only clutter in a large plaza."
+   },
+   {
+    "shot": "env_cloister_walk",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 4.5,
+    "refScore": 10,
+    "gap": "The corridor holds essentially one sconce and one small object. There are no benches, planters, hanging lanterns, notice boards or debris along about 25 m of cloister."
+   },
+   {
+    "shot": "env_cloister_garth",
+    "reference": "hl_grand_staircase_interior__1000058040.jpg",
+    "ourScore": 3.5,
+    "refScore": 10,
+    "gap": "The tree canopy is a flat dark mass, the ground cover is murky, and floating blue scribble glyphs read as debug lines. There is no readable garden dressing."
+   }
+  ],
+  "referencesMissing": false,
+  "checklist": [
+   {
+    "check": "Capture completed for all props shots",
+    "pass": true,
+    "evidence": "review.mjs printed 10 singles and errors: [] (props_lineup, props_library_closeup, props_courtyard_closeup and 7 env_* shots)."
+   },
+   {
+    "check": "No late shader program compiles",
+    "pass": true,
+    "evidence": "lateProgramCompiles = 0 in all 10 metrics entries; programs 50-51."
+   },
+   {
+    "check": "Draw-call and triangle budget sane",
+    "pass": true,
+    "evidence": "Draw calls 145-304 and triangles 0.84M-2.49M across shots."
+   },
+   {
+    "check": "Props grounded, no floating or interpenetration",
+    "pass": true,
+    "evidence": "Visual inspection of 11 lineup panels plus the closeups shows chair legs, crates, barrel, cart wheels and statues all in floor contact."
+   },
+   {
+    "check": "Fire/candle props cast local light",
+    "pass": true,
+    "evidence": "Candles: table luminance 76.5 near against 44.5 far. Hero brazier: cobbles 71.2 near against 60.2 far. Weak case: the lineup brazier adds only +3.3 luminance to the wall."
+   },
+   {
+    "check": "Library reads as a library (bookcases visible in library play-space shots)",
+    "pass": false,
+    "evidence": "0 clearly readable bookcase runs in env_library_nave, env_library_gallery, env_library_dais and props_library_closeup; side aisles at luminance 7.4/9.1 are empty."
+   },
+   {
+    "check": "No obvious instance repetition",
+    "pass": false,
+    "evidence": "About 16 nave tables with identical dressing layout, chairs at the same tucked angle, and the same rug repeated 4x along the nave axis."
+   },
+   {
+    "check": "Material micro-detail (wear, edge highlights, grime) on wood and stone props",
+    "pass": false,
+    "evidence": "Tabletop is a uniform 9-10 px stripe (std 9.4); crates std 10.4; statues std 19.1 with no folds; no edge wear visible on any wooden prop."
+   }
+  ],
+  "captureNotes": "All 10 shots captured with no errors. All rounds were single images (no A/B pairs). The temporary worktree /home/user/wt/crit-props-r1 was created and then removed. Ownership of the blue scribble sprites in env_cloister_garth is unknown: they may not belong to the props item."
+ }
+}

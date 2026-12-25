@@ -1,0 +1,263 @@
+{
+ "item": "audio",
+ "lane": "S",
+ "rounds": [
+  {
+   "round": 1,
+   "newScore": 3.5,
+   "oldScore": null,
+   "pref": "single",
+   "wowed": false,
+   "defects": [
+    2,
+    8,
+    3
+   ],
+   "checklistFail": 5,
+   "checklistTotal": 11,
+   "referencesMissing": false,
+   "verdict": "AAA 오디오가 아니다. 이 세트는 '사인파 서브 + 화이트노이즈 버스트' 레시피 하나를 반복해 쓴 절차적 프로토타입 수준이다. 무기 3종은 파워의 55-57%가 60 Hz 아래 단일 사인(48/38/30 Hz)에 몰려 있다. 반면 몸통(120-500 Hz)과 크랙(2-5 kHz)은 비어 있어서 헤드폰이나 TV 스피커에서는 펀치가 거의 남지 않는다. 헤드샷·히트마커·금속 임팩트·레이스 울음은 사실상 순수 사인파(평탄도 0.000-0.001)라 아케이드 '딩/삐' 소리로 들린다. 전투 음악은 44초 내내 A# 감3화음 하나에 16초 루프를 2.75회 반복하고(1초 블록 스펙트럼 유사도 0.987), 4 kHz 이상 대역은 -40 dB라 질척하다. 믹스 위계도 깨져 있다. 레이스 울음(-4.9 LUFS)이 폭발(-8.3 LUFS)보다 크고, 리로드 시작음과 슬라이드(둘 다 -11.1 LUFS)가 주무기 사격음(-14.2 LUFS)보다 크다. 클리핑·DC·온셋 클릭이 없다는 기술적 위생과, 무기 꼬리의 모노→디코릴레이트 스테레오 처리는 유지할 가치가 있다. 다만 사운드 디자인 자체는 CoD 기준 3-4점이다."
+  }
+ ],
+ "latestCritic": {
+  "round": 1,
+  "preferred": "single",
+  "scoreA": 3.5,
+  "scoreB": 0,
+  "wowed": false,
+  "verdict": "AAA 오디오가 아니다. 이 세트는 '사인파 서브 + 화이트노이즈 버스트' 레시피 하나를 반복해 쓴 절차적 프로토타입 수준이다. 무기 3종은 파워의 55-57%가 60 Hz 아래 단일 사인(48/38/30 Hz)에 몰려 있다. 반면 몸통(120-500 Hz)과 크랙(2-5 kHz)은 비어 있어서 헤드폰이나 TV 스피커에서는 펀치가 거의 남지 않는다. 헤드샷·히트마커·금속 임팩트·레이스 울음은 사실상 순수 사인파(평탄도 0.000-0.001)라 아케이드 '딩/삐' 소리로 들린다. 전투 음악은 44초 내내 A# 감3화음 하나에 16초 루프를 2.75회 반복하고(1초 블록 스펙트럼 유사도 0.987), 4 kHz 이상 대역은 -40 dB라 질척하다. 믹스 위계도 깨져 있다. 레이스 울음(-4.9 LUFS)이 폭발(-8.3 LUFS)보다 크고, 리로드 시작음과 슬라이드(둘 다 -11.1 LUFS)가 주무기 사격음(-14.2 LUFS)보다 크다. 클리핑·DC·온셋 클릭이 없다는 기술적 위생과, 무기 꼬리의 모노→디코릴레이트 스테레오 처리는 유지할 가치가 있다. 다만 사운드 디자인 자체는 CoD 기준 3-4점이다.",
+  "defects": [
+   {
+    "shot": "wpn_firefly_fire / wpn_hailstone_fire / wpn_starlance_fire",
+    "defect": "Each weapon's energy sits in one sub-bass sine. The firing body (120-500 Hz) and the crack (2-5 kHz) are hollow or missing, so the punch disappears on headphones or TV speakers that roll off at 60-80 Hz.",
+    "measurement": "Share of power below 60 Hz: firefly 56.4%, hailstone 55.2%, starlance 57.1%. The dominant peaks are single sines at 46-51 Hz, 38 Hz and 29-30 Hz. Firefly: 1/3-octave bands 250-400 Hz at -11 to -15 dB relative to the 50 Hz peak, and the 120-500 Hz band holds only 1.2% of the power. Hailstone: 800-1250 Hz at -24/-25 dB (a mid hole). Starlance: bands at 4 kHz and above sit at -33 to -68 dB (12.5-20 kHz at -68 dB), so there is no crack.",
+    "severity": "critical",
+    "suggestion": "In the weapon voice graph under src/audio/: high-pass the sub sine at 38-40 Hz and keep power below 40 Hz at or under 20%. Replace it with a pitch-dropping thump in the 55-90 Hz range (for example 120 Hz falling to 55 Hz over 60 ms). Add a saturated body layer (tanh(drive 3-6) on bandpassed noise or a resonant comb at 120-400 Hz, 40-80 ms decay). Add a crack layer: a 1-3 ms noise burst through a 2-6 kHz bandpass plus a transient shaper. Target 1/3-octave balance within ±8 dB from 63 Hz to 6.3 kHz for each fire sound, and keep a different body and crack tuning per weapon."
+   },
+   {
+    "shot": "mus_combat",
+    "defect": "The combat music never develops. It holds one chord for 44 s, repeats a 16 s loop, has no high frequencies, and is dominated by sub bass.",
+    "measurement": "Chroma top 3 in every 2 s window from 0 to 41.7 s: A# 35-58%, C# 23-36%, E 7-18% (one A# diminished triad, no progression). 1 s RMS pattern repeats with a period of 16 s (autocorrelation peaks at 5.33 s = 0.87 and 10.67 s = 0.75). Mean cosine similarity between 1 s spectral blocks is 0.987. Power share above 4 kHz is -40 dB in every 4 s window. 66.5% of power is below 60 Hz; the 1/3-octave bands are 0 dB at 40 Hz and 63 Hz and -32 to -44 dB from 2 kHz to 20 kHz. Tempo 90.7 BPM.",
+    "severity": "critical",
+    "suggestion": "In src/audio music generation: write a 4-8 bar progression in A# minor (for example i-VI-iv-V with a ii°7 pass) and 2-3 sections (A/B/bridge) of at least 32 bars before repeating. Build intensity stems (pulse, perc, ostinato, brass/lead) that crossfade on combat intensity. Add top-end percussion (noise hats or shakers at 6-10 kHz, metallic taiko or snare at 1-5 kHz) and an ostinato in the 200-2000 Hz range. High-pass the music bus at 35 Hz and sidechain-duck the music 3-4 dB under player weapon fire."
+   },
+   {
+    "shot": "en_sentinel_roar",
+    "defect": "The roar is a 32 Hz sine under a static noisy growl. It has no pitch contour and no performance, and its envelope chops to digital silence.",
+    "measurement": "The 31.5 Hz band is 0 dB and every other band is -13 dB or lower. 77% of power is below 60 Hz, and the audible 125-800 Hz band is 13-22 dB below the sub. All bands stay flat within ±2 dB from 0.3 to 1.8 s. The peak frequency in 60-600 Hz jumps randomly between 99 and 421 Hz with no contour. Release goes from -20 dB at 2.28 s to -60 dB at 2.40 s (40 dB in 120 ms), then the file is digital silence (-240 dB) to 2.8 s. Crest factor 9.5 dB; attack 918 ms.",
+    "severity": "major",
+    "suggestion": "Rebuild the roar in src/audio from a sawtooth or pulse glottal source at 70-140 Hz with a pitch contour (rise about 20% over 300 ms, then fall about 30%). Add formant bandpasses (F1 about 500 Hz, F2 about 1200 Hz, F3 about 2500 Hz, Q 4-8) and 25-40 Hz amplitude-modulation growl at 30-50% depth. Add a breath noise layer at 1-4 kHz (-10 dB) and waveshaper distortion. High-pass at 40 Hz to remove the 32 Hz sine. Use an exponential release of at least 500 ms."
+   },
+   {
+    "shot": "wpn_reload_start / mv_slide / eq_ward_up / imp_metal / en_wraith_wail",
+    "defect": "The loudness hierarchy is broken. Foley, movement, equipment and enemy vocals are louder than the player's own primary fire.",
+    "measurement": "Approximate K-weighted momentary maximum loudness: firefly fire -14.2 LUFS, hailstone -13.7, starlance -11.9. Against that: reload_start -11.1, mv_slide -11.1, eq_ward_up -8.6, imp_metal -10.5, en_wraith_wail -4.9 (the loudest asset, 3.4 LU above exp_shockwave at -8.3 and 9.3 LU above firefly). Spread across the set is 20 LU (-4.9 to -24.9). Eight files sit exactly at -1.0 dBFS sample peak, so the levels look peak-limited, not loudness-normalised.",
+    "severity": "major",
+    "suggestion": "Add per-category loudness targets to the src/audio bus or voice gain tables, measured as momentary maximum at 1 m or 5 m for enemies. Suggested targets: player weapon fire -10 to -12 LUFS; explosion -8 to -10; enemy vocals -16 to -18 at 5 m; equipment -16 to -18; reload foley -22 to -26; movement -24 to -28; UI -18 to -20. Normalise each generated buffer by integrated K-weighted loudness, not by peak."
+   },
+   {
+    "shot": "en_wraith_wail",
+    "defect": "The wraith wail is a near-pure tonal whistle glide (theremin-like) with no breath, noise or vocal formants. It reads as a synth beep, not a spectral creature.",
+    "measurement": "The 500-1000 Hz band holds 93.2% of power. Spectral flatness is 0.001. The 1/3-octave spectrum is 0 dB at 800 Hz, -13 dB at 1 kHz, -15 dB at 1.25 kHz and -25 dB at 3.15 kHz; content below 400 Hz is -32 dB or lower. The peak glides from 1148-1500 Hz to 796 Hz to 603 Hz to 931 Hz. Attack is 878 ms (onset to -3 dB).",
+    "severity": "major",
+    "suggestion": "Layer 3-5 detuned voices (±8-15 cents) through morphing vowel formants (oo to ah: F1 300 to 700 Hz, F2 870 to 1200 Hz). Add bandpassed breath noise at 2-6 kHz (-10 to -12 dB) with its own amplitude envelope. Add a granular shimmer layer (50-80 ms grains, ±2 semitone scatter) and a reversed pre-swell. Bring the level down to about -16 LUFS momentary at 5 m."
+   },
+   {
+    "shot": "ui_headshot / ui_hitmarker",
+    "defect": "The hit-confirm sounds are pure sine tones. The headshot is a bell 'ding' and the hitmarker is a 3.2 kHz blip that sits in the same band as the firefly's noise, so it risks being masked.",
+    "measurement": "Headshot: 2387 Hz sine (0 dB), 4792 Hz at -15 dB, 3575 Hz at -29 dB. 91.8% of power is in 2-4 kHz, flatness 0.000, and it decays at an exact 3 dB per 20 ms over 500 ms. Hitmarker: 3222 Hz sine with 92.5% of power in 2-4 kHz, reaching -60 dB after 30 ms. Firefly carries -8 to -10 dB (relative) in the same 2-4 kHz band. Hitmarker momentary maximum is -24.9 LUFS against firefly at -14.2.",
+    "severity": "major",
+    "suggestion": "Hitmarker: a 2-4 ms noise click bandpassed at 3-8 kHz, plus a short modal tick (two inharmonic partials around 1.4 kHz and 3.9 kHz, 25-40 ms decay), plus per-hit pitch randomisation of ±5%. Headshot: the hitmarker layer, plus a crunchy 'armor crack' (noise at 1-5 kHz through tanh, about 15 ms), plus a 180-250 Hz 'thock', plus an inharmonic ping (frequency ratios 1, 2.76, 5.40), not a harmonic sine."
+   },
+   {
+    "shot": "imp_metal",
+    "defect": "The metal impact is a bank of about 5 sine modes with a textbook single-exponential decay and no broadband crack transient. It reads as a bell or chime, not a spell striking iron.",
+    "measurement": "Modes at 651, 993, 1519, 2776 and 4330 Hz. The 1/3-octave spectrum is 0 dB at 630 Hz with the bands between modes at -40 to -60 dB; 5-20 kHz is at -47 to -68 dB. Flatness 0.001. The 20 ms envelope falls by exactly 2 dB per bin (-7 to -96 dB) and the file is digital silence from 820 ms.",
+    "severity": "major",
+    "suggestion": "Add a 1-3 ms broadband crack (noise high-passed at 2 kHz, at 0 dB relative to the modes). Use 8-15 inharmonic modes with per-mode decay times (high modes 3-5 times faster than low modes). Jitter mode frequencies ±3% and amplitudes ±3 dB per hit. Add a short ricochet or debris tail (noise grains at 2-6 kHz, 150-300 ms) and a bandpassed noise 'body' at 400-1200 Hz."
+   },
+   {
+    "shot": "exp_shockwave",
+    "defect": "The high-frequency debris layer of the explosion is hard-gated mid-tail. The boom is a 26 Hz sine, and there is no sizzle above 5 kHz.",
+    "measurement": "The 2-8 kHz band envelope falls from -5 dB to -71 dB (relative to its own maximum) within about 150 ms around 2.7-2.85 s. Over the same window 250-2000 Hz falls from -10 to -38 dB, while 20-60 Hz decays smoothly to 3.6 s. The spectrogram shows a vertical cut edge at about 67% of its width. The 1/3-octave spectrum is 0 dB at 25 Hz (a 26 Hz sine), with every other band at -9 dB or lower, 5 kHz at -26 dB, 10 kHz at -65 dB and 12.5-20 kHz at -78 to -82 dB.",
+    "severity": "major",
+    "suggestion": "Give the debris layer an exponential release of at least 600-800 ms. Add 1-3 s of randomised stereo rubble grains (bandpassed noise clicks at 1-6 kHz with a decaying density). Add a 3-8 kHz crack at onset (2-5 ms) and a 0.3-0.6 s air-pressure 'whump' at 60-120 Hz. High-pass at 30 Hz and move the sine boom to 40-60 Hz with a pitch drop."
+   },
+   {
+    "shot": "fs_stone_walk / imp_stone",
+    "defect": "The stone footstep is a scaled-down copy of the stone impact: the same 82-84 Hz sine thump with a single transient, no heel-toe structure and no grit. It will be boomy and repetitive in play.",
+    "measurement": "Footstep: 72.8% of power in 60-120 Hz, dominant 82 Hz sine (80 Hz band 0 dB, 250-630 Hz at -23 to -26 dB). Impact: 84 Hz sine with 73.7% of power in 60-120 Hz, and the same peak cluster at 79-93 Hz. The footstep has one transient (10 ms envelope -43, -36, -10, -8, -12, ...) peaking at 25 ms, and lasts 380 ms in total.",
+    "severity": "major",
+    "suggestion": "Footstep generator: a heel knock (150-400 Hz bandpassed noise or modal hit, 30 ms), then 40-70 ms later a toe click (1-4 kHz, 10 ms), plus scuff or grit noise at 2-8 kHz at -12 dB. Pull the 82 Hz sine down to -12 dB or lower. Keep 6-8 seeded variants per surface with ±4% pitch and ±2 dB gain randomisation, and alternate left and right feet."
+   },
+   {
+    "shot": "wpn_reload_start",
+    "defect": "Reload start is a slow synthetic sine sweep with no tactile handling transient, so the reload feels late and unphysical.",
+    "measurement": "The peak frequency sweeps 234 to 328 Hz over 0.5 s. 66% of power is in 250-500 Hz; flatness 0.023. Onset to -3 dB takes 282 ms; the envelope peaks at 415 ms. The first 20 ms bin is at -31 dB.",
+    "severity": "major",
+    "suggestion": "Start with a crisp grip or handling click (2-6 kHz bandpassed noise, 3-8 ms) at 0-20 ms, plus cloth or leather rustle (noise at 1-5 kHz, 120 ms). Keep the magical charge swell underneath at -8 to -10 dB, and add an inharmonic 'latch' tick at the animation's mag-out frame."
+   },
+   {
+    "shot": "amb_wind",
+    "defect": "The wind ambience is a static low-frequency rumble with infrasonic content and almost no gusting or whistle. It does not sell a moonlit tower exterior.",
+    "measurement": "87.4% of power is below 250 Hz and 6.9% is below 20 Hz. The 1/3-octave spectrum peaks at 100-160 Hz; 4 kHz is at -27 dB, 10 kHz at -35 dB and 16 kHz at -43 dB. Overall 0.5 s RMS stays within -32 to -36 dBFS (4 dB swing) over 12 s. There is only one tonal feature (304 Hz, 18.6 dB above the 300-4000 Hz median). The loop seam steps by about 0.008 (-42 dBFS) in the left channel.",
+    "severity": "minor",
+    "suggestion": "High-pass at 30 Hz. Add 2-4 resonant whistle bands (bandpass Q 8-15, centred 600-2500 Hz) driven by slow random LFOs (0.05-0.2 Hz) with 8-12 dB swing. Schedule panned distant gust events every 6-15 s. Add an air layer at 4-10 kHz at -20 dB. Crossfade the loop boundaries over at least 50 ms."
+   },
+   {
+    "shot": "en_mage_cast",
+    "defect": "The enemy cast uses the same 'sub sine + hiss' recipe with no magical tonal signature to telegraph the attack, and its tail sits on a flat noise floor that does not decay.",
+    "measurement": "The 1/3-octave spectrum is 0 dB at 63 Hz (a 60 Hz sine) and -15 to -22 dB at 80-160 Hz; 6.3-12.5 kHz hiss is at -2 to -3 dB. Flatness 0.604. From 0.6 to 1.0 s the 20 ms envelope stays at -67 dBFS without decaying. The file is mono (left/right correlation 1.00).",
+    "severity": "minor",
+    "suggestion": "Add a faction-specific tonal layer (FM bell or formant chord at 300-900 Hz, about 200 ms) and a 120-180 ms reversed pre-swell so players can read the incoming cast. Replace the 60 Hz sine with a pitch-dropping body at 80-200 Hz. Gate or fade the residual floor to below -90 dBFS."
+   },
+   {
+    "shot": "wpn_hailstone_fire / wpn_firefly_fire",
+    "defect": "Hailstone's attack is blunt for a heavy weapon, and firefly's file truncates its tail while it is still audible.",
+    "measurement": "Hailstone: onset to -3 dB takes 7.8 ms and the envelope peaks at 35 ms (the tool reports attack 11.9 ms), against 0.1 ms for firefly and 0.8 ms for starlance. Firefly: the last 50 ms is still at -48.9 dBFS when the file ends at 600 ms; the -40 dB point is at 530 ms.",
+    "severity": "minor",
+    "suggestion": "For hailstone, put a 1-3 ms click or crack layer at t=0 so the transient peaks within 3 ms, and move the noise swell to the body layer. For firefly, extend the buffer to about 900 ms or add a separate end-of-burst tail voice (0.8-1.5 s decorrelated slap) that triggers when the trigger is released."
+   }
+  ],
+  "strengths": [
+   "Clean technical hygiene: 0 clipped samples across all 18 assets; maximum true peak -0.55 dBTP (hailstone); every file at or below -0.5 dBTP; |DC| at most 0.00014.",
+   "Click-free onsets: the first sample is 0.000 in all files and transients ramp within a few samples (firefly reaches -3 dB in 0.1 ms, explosion in 0.2 ms).",
+   "The weapon stereo image follows correct first-person practice: near-mono transient (left/right correlation 0.90-0.99 in the first 100 ms) blooming into decorrelated tails (correlation -0.35 to +0.23). Keep this.",
+   "The three weapons are spectrally distinct (1/3-octave profile correlation 0.06-0.61) and have distinct lengths (0.6 / 1.8 / 3.4 s). Starlance's tail decays smoothly (-20 dB at 855 ms, -60 dB at 2.6 s).",
+   "Transient crest factors are healthy (firefly 17.2 dB, hailstone 22.1, starlance 21.0, imp_stone 18.5), not over-compressed.",
+   "eq_blink uses a well-shaped reverse swell (-80 dB to its peak at 165 ms, then a fast decay), and eq_ward_up's rising arpeggio (275 to 574 Hz) gives a clear 'shield up' cue.",
+   "The music holds a stable pulse at 90.7 BPM (beat autocorrelation 0.65) and fades out cleanly (last 50 ms at -103 dB)."
+  ],
+  "references": [
+   {
+    "shot": "wpn_firefly_fire",
+    "reference": "CoD knowledge",
+    "ourScore": 3.5,
+    "refScore": 9.5,
+    "gap": "CoD automatic fire layers mechanism, body (100-400 Hz saturated), crack (2-5 kHz), sub punch (50-80 Hz) and an environment-aware tail (1-2 s). Ours is a white-noise burst plus a 48 Hz sine, with 250-400 Hz at -11 to -15 dB and a 0.6 s truncated tail."
+   },
+   {
+    "shot": "wpn_starlance_fire",
+    "reference": "CoD knowledge",
+    "ourScore": 4.5,
+    "refScore": 9.5,
+    "gap": "The long, smooth stereo tail is good, but there is no supersonic crack or air: bands at 4 kHz and above sit at -33 to -68 dB. Most of the energy is a 30 Hz sine plus a 160-250 Hz body."
+   },
+   {
+    "shot": "wpn_hailstone_fire",
+    "reference": "CoD knowledge",
+    "ourScore": 3.5,
+    "refScore": 9.5,
+    "gap": "A shotgun-class weapon needs an instant 1-3 ms transient and a fat 100-800 Hz body. Ours peaks at 35 ms, has an 800-1250 Hz hole at -24 dB, and carries 55% of its power in a 38 Hz sine."
+   },
+   {
+    "shot": "exp_shockwave",
+    "reference": "CoD knowledge",
+    "ourScore": 4,
+    "refScore": 9.5,
+    "gap": "AAA explosions have a crack at onset, a 60-120 Hz whump, and 2-5 s of stereo debris with a natural decay. Ours uses a 26 Hz sine boom, has almost nothing above 5 kHz, and hard-gates its debris at about 2.75 s."
+   },
+   {
+    "shot": "en_sentinel_roar",
+    "reference": "CoD knowledge",
+    "ourScore": 2.5,
+    "refScore": 9,
+    "gap": "Creature vocals in shipped games are performed: pitch contour, formants, growl modulation, breath. Ours is a static ±2 dB sustain over a 32 Hz sine holding 77% of the power, ending in digital silence."
+   },
+   {
+    "shot": "en_wraith_wail",
+    "reference": "CoD knowledge",
+    "ourScore": 3,
+    "refScore": 9,
+    "gap": "A near-pure tonal glide (flatness 0.001, 93% of power in 500-1000 Hz) with no breath or texture layers. It is also the loudest asset in the set at -4.9 LUFS momentary."
+   },
+   {
+    "shot": "ui_headshot",
+    "reference": "CoD knowledge",
+    "ourScore": 3,
+    "refScore": 9,
+    "gap": "CoD's headshot and hitmarker cues are short, crunchy, broadband ticks that cut through gunfire. Ours are pure 2387 Hz and 3222 Hz sines with 92% of their power in 2-4 kHz."
+   },
+   {
+    "shot": "imp_metal",
+    "reference": "CoD knowledge",
+    "ourScore": 3,
+    "refScore": 9,
+    "gap": "Bullet-on-metal impacts in shipped shooters have a broadband ping/crack, many inharmonic modes and ricochet debris. Ours is five sine modes with a uniform 2 dB per 20 ms decay and nothing above 5 kHz (-47 to -68 dB)."
+   },
+   {
+    "shot": "mus_combat",
+    "reference": "CoD knowledge",
+    "ourScore": 3,
+    "refScore": 9.5,
+    "gap": "AAA combat scores change harmony, intensity and orchestration as the fight evolves. Ours holds one diminished chord for 44 s with a 16 s loop, no top-end percussion (above 4 kHz at -40 dB), and 66% of its power below 60 Hz."
+   },
+   {
+    "shot": "amb_wind",
+    "reference": "CoD knowledge",
+    "ourScore": 3.5,
+    "refScore": 9,
+    "gap": "Shipped exterior ambiences have whistles, gust events, HF air and spatialised one-shots. Ours is a 4 dB-swing low rumble with 87% of its power below 250 Hz and 6.9% below 20 Hz."
+   }
+  ],
+  "referencesMissing": false,
+  "captureNotes": "Ran the capture in the detached worktree /home/user/wt/crit-audio-r1. All 18 shots returned ok with errors: []. Every shot came back as single.png plus single.wav (no A/B pairs, so preferred=single), and no metrics.json was written next to the files, so metrics were taken from the tool's stdout plus my own numpy analysis. The worktree was removed afterwards. The tool's centroidHz values (for example starlance 1110 Hz) differ from my power-weighted centroids (163 Hz), probably because the tool uses magnitude weighting; my defect measurements use power spectra and approximate BS.1770 K-weighted momentary maximum loudness with a 400 ms window. The spectrogram PNGs saturate to white above about -48 dBFS, so all level and spectrum claims come from the WAV analysis. The reference directory exists, but none of its images apply to audio, so references are scored against CoD knowledge. The 1.0 s and 2.8 s files are mono (left/right correlation 1.00), which is acceptable if they are spatialised in game; that could not be verified from the captures.",
+  "checklist": [
+   {
+    "check": "All 18 requested sounds captured without error",
+    "pass": true,
+    "evidence": "Review JSON: errors [], 18 singles listed, each with single.png and single.wav"
+   },
+   {
+    "check": "No digital clipping or inter-sample overs",
+    "pass": true,
+    "evidence": "clippedSamples 0 for all; 4x-oversampled true peak at most -0.55 dBTP (hailstone), all files at or below -0.5 dBTP"
+   },
+   {
+    "check": "No DC offset",
+    "pass": true,
+    "evidence": "|dcOffset| at most 0.00014 (en_mage_cast); tool metrics agree"
+   },
+   {
+    "check": "Click-free onsets (no step at sample 0)",
+    "pass": true,
+    "evidence": "The first sample is 0.000 in all 18 files, and the first 12 samples ramp smoothly"
+   },
+   {
+    "check": "Weapon fire identities distinct",
+    "pass": true,
+    "evidence": "1/3-octave profile correlations between weapons are 0.06 to 0.61, and durations differ (0.6 / 1.8 / 3.4 s)"
+   },
+   {
+    "check": "Weapon fire frequency balance (power below 60 Hz at or under 30%, presence 2-5 kHz present)",
+    "pass": false,
+    "evidence": "Below 60 Hz: firefly 56.4%, hailstone 55.2%, starlance 57.1%. Starlance bands at 4 kHz and above are -33 to -68 dB."
+   },
+   {
+    "check": "Loudness hierarchy: player weapon fire is the loudest player-centric element",
+    "pass": false,
+    "evidence": "Momentary maximum: reload_start -11.1, mv_slide -11.1 and ward_up -8.6 LUFS, all above firefly fire at -14.2 LUFS; wraith wail at -4.9 LUFS is above the explosion at -8.3"
+   },
+   {
+    "check": "Natural tail decay (no hard gating)",
+    "pass": false,
+    "evidence": "exp_shockwave 2-8 kHz band falls -5 to -71 dB in about 150 ms at about 2.75 s; sentinel roar falls 40 dB in 120 ms and is then digital silence (-240 dB)"
+   },
+   {
+    "check": "Combat music harmonic and structural development",
+    "pass": false,
+    "evidence": "One A# diminished chord across 44 s; 16 s period; 1 s block similarity 0.987"
+   },
+   {
+    "check": "First-person weapon stereo: mono transient with wide tail",
+    "pass": true,
+    "evidence": "Left/right correlation 0.90-0.99 in the first 100 ms, then -0.35 to +0.23 in the tails (firefly, starlance, hailstone)"
+   },
+   {
+    "check": "UI hit feedback uses non-sinusoidal, cut-through transients",
+    "pass": false,
+    "evidence": "ui_headshot flatness 0.000 (2387 Hz sine); ui_hitmarker is a 3222 Hz sine with 92.5% of its power in 2-4 kHz"
+   }
+  ]
+ }
+}
