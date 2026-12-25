@@ -128,7 +128,8 @@ function curl(q) {
   return (hi - lo) * 180 / Math.PI;
 }
 const CASTS = [['멀리', 15], ['중간', 9], ['가까이', 5], ['돌진', 11, 'dash', 110], ['연격', 5, 'combo', 24], ['코앞', 2.6]];
-const HAULS = [6.5, 5, 8.5, 7];
+const HAULS = [6.5, 5, 8.5, 7, 5.5, 6.2];
+const AFOOT = 4;                                   // from this cast on he is walking away when they catch him: a foot of his is in the air
 const flat = (ctx) => { const p = ctx.player.position, e = ctx.duel.foe.enemy.position; return Math.hypot(p.x - e.x, p.z - e.z); };
 
 export default [
@@ -326,20 +327,20 @@ export default [
   },
   {
     name: 'duel_tether_haul',
-    desc: '§9: 팽팽해지는 순간 두 줄기가 석상을 끌어온다. 물고 나서 0.6초 안에 1.5 m 이상 다가오고, 한 틱에 순간이동하지 않으며, 물린 뒤 1.2초 동안 새 공격을 시작하지 못한다',
-    maxTicks: 2200,
+    desc: '§9: 팽팽해지는 순간 두 줄기가 석상을 끌어온다. 물고 나서 0.6초 안에 1.5 m 이상 다가오고, 걸음 도중에 물려도 몸이 한 틱에 튀지 않으며, 물린 뒤 1.2초 동안 새 공격을 시작하지 못한다',
+    maxTicks: 3200,
     renderEvery: 60,
     setup(ctx) {
       ctx.flags.godMode = true;
       ctx.duel.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, HAULS[0]) });
-      R = { t0: ctx.time.tick, k: -1, rows: HAULS.map((d) => ({ d, from: 0, near: 9e9, step: 0, latch: 0, began: 0, id: '' })) };
+      R = { t0: ctx.time.tick, k: -1, rows: HAULS.map((d) => ({ d, from: 0, near: 9e9, step: 0, jerk: 0, latch: 0, began: 0, id: '' })) };
       ctx.events.on(DEV.TETHER, (p) => { if (p.phase !== 'latch' || R.k < 0) return; const W = R.rows[R.k]; W.latch = ctx.time.tick; W.from = flat(ctx); ctx.duel.foe.brain.state.rest = 0; });
     },
     script(tick, s, ctx) {
       const n = tick - R.t0, D = ctx.duel, k = Math.floor(n / 480), m = n - k * 480; s.clear();
       if (k >= HAULS.length) return;
       if (m === 0 || k !== R.k) { R.k = k; D.start({ ready: 0, foe: false }); D.start({ ready: 0, foe: 'fight', foeAt: ahead(ctx, HAULS[k]) }); return; }
-      const b = D.foe.brain.state; if (!R.rows[k].latch) { b.rest = 99; b.quiet = 0; b.since = 0; b.want = HAULS[k]; b.dirT = 9; }        // he bides his time until he is caught; from then on he would strike at once if he could
+      const b = D.foe.brain.state; if (!R.rows[k].latch) { b.rest = 99; b.quiet = 0; b.since = 0; b.want = HAULS[k] + (k >= AFOOT ? 4 : 0); b.dirT = 9; }        // he bides his time until he is caught; from then on he would strike at once if he could
       if (m > 2) face(ctx);
       if (m === 60) s.tap('d_tether');
     },
@@ -350,14 +351,16 @@ export default [
       const t = ctx.time.tick - W.latch, d = flat(ctx);
       if (t <= 72) W.near = Math.min(W.near, d);
       if (W.last && t <= 144) W.step = Math.max(W.step, F.enemy.position.distanceTo(W.last)); W.last = F.enemy.position.clone();
+      const body = ['head', 'chest'].map((a) => F.anchors[a].clone().sub(F.enemy.position)); if (W.body && t <= 144) W.jerk = Math.max(W.jerk, ...body.map((a, i) => a.distanceTo(W.body[i]))); W.body = body;
       if (F.attack && !W.began) { W.began = t; W.id = F.attack; }
       return false;
     },
     assert() {
       return [
-        ok('네 번 모두 물었다', R.rows.every((r) => r.latch > 0), R.rows.map((r) => r.from.toFixed(1)).join(' ') + ' m에서'),
+        ok('여섯 번 모두 물었다', R.rows.every((r) => r.latch > 0), R.rows.map((r) => r.from.toFixed(1)).join(' ') + ' m에서'),
         ok('물고 나서 0.6초 안에 1.5 m 이상 끌려온다', R.rows.every((r) => r.from - r.near >= 1.5), R.rows.map((r) => `${r.from.toFixed(2)}→${r.near.toFixed(2)}`).join(', ')),
         ok('한 틱에 14 cm 넘게 옮겨 가지 않는다', R.rows.every((r) => r.step <= 0.14), R.rows.map((r) => (r.step * 100).toFixed(1)).join(' ') + ' cm'),
+        ok('머리와 가슴이 그의 몸에 대해 한 틱에 0.3 m 넘게 튀지 않는다', R.rows.every((r) => r.jerk <= 0.3), R.rows.map((r) => (r.jerk * 100).toFixed(1)).join(' ') + ' cm'),
         ok('물린 뒤 1.2초 동안 새 공격을 시작하지 못한다', R.rows.every((r) => !r.began || r.began >= 144), R.rows.map((r) => (r.began ? `${r.id} ${(r.began / 120).toFixed(2)}초` : '없음')).join(', ')),
       ];
     },

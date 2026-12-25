@@ -40,7 +40,7 @@ const FLY = { miss: 17, comet: 1.1 };                   // m a cast into the air
 const LET_GO = { unwind: 0.17, back: 0.15 };            // s: off the body, then home to the hands
 const SNAP = 0.34, CUT = 0.16;                          // s: a break; streams dropped for another action
 const LIFT = { fly: 0.024, open: 0.028, taut: 0.012 };  // m of air under the strand: while winding, extra right behind the head, drawn tight
-const HAUL = { bite: [0.45, 0.3], tight: [1.6, 0.24], stop: 2.4, quiet: 1.35 };   // they win ground: m he is jerked toward the hands and s it takes, at the bite and when they are drawn tight; m from the player where that ends; s from the bite in which he can announce nothing new
+const HAUL = { bite: [0.45, 0.28], tight: [1.6, 0.2], lead: 0.04, stop: 2.4, quiet: 1.35 };   // they win ground: m he is jerked toward the hands and s it takes, at the bite and when they are drawn tight; s his feet see of it in advance; m from the player where that ends; s from the bite in which he can announce nothing new
 const ROOT = 0.09;                                      // m a strand reaches back into the hand it leaves
 const SPIN = 1100;                                      // degrees per second the first touch slides over the stone at most: 13 cm in a picture
 const LEAN = [-100, 120];                               // degrees the first touch may move from the edge of the trunk: toward his back (when he bows before the player), toward his front
@@ -78,6 +78,7 @@ export function createTether(ctx, duel) {
   const ARC = line(6), { P: AP, S: AS, K: AK, H: AH } = ARC;
   let arcT = 0;
   const a = V(), b = V(), c = V(), d = V(), e = V(), n0 = V(), mid = V(), lastC = V(), velC = V(), lastA = V(), half = V(), ray = { o: V(), d: V(0, 0, -1) };
+  const drag = { m: 0, t: 1, dur: 1 };                           // the haul on its way: metres, share of its time gone, s
 
   const foeOf = () => (duel.foe.enemy && duel.foe.enemy.alive && !duel.foe.dying ? duel.foe.enemy : null);
   const live = () => state === 'wrap' || state === 'taut';
@@ -209,9 +210,16 @@ export function createTether(ctx, duel) {
   /** They take him along: half a step at the bite, and when the bow snaps straight two strides more, feet stumbling after. Not in the middle of his own blow, which is a fight for every inch already. */
   function haul([reach, time]) {
     const B = duel.foe.body; if (!B || !B.shove || duel.foe.attack || !S.target) return;
-    if (live() && B.halt) B.halt(0.15);                        // a spring away from the hands is over: they have him
-    b.subVectors(ctx.player.position, S.target.position).setY(0); const d = b.length(), m = clamp(d - HAUL.stop, 0, reach);
-    if (m > 0.1) B.shove(b.x / d * m, b.z / d * m, time);
+    if (B.halt) B.halt(0.15);                                  // a spring away from the hands is over: they have him
+    b.subVectors(ctx.player.position, S.target.position).setY(0);
+    drag.m = clamp(b.length() - HAUL.stop, 0, reach); drag.t = drag.m > 0.1 ? 0 : 1; drag.dur = time;
+  }
+  /** ...tick by tick: a foot of his that comes down meanwhile looks only HAUL.lead s ahead. The whole way in one shove set it down a metre in front of him, and his hips dropped onto it. */
+  function dragOn(dt) {
+    if (drag.t >= 1 || !S.target || dt <= 0) return;
+    const way = (u) => { const v = Math.max(0, u - 0.5); return (u - v * v) / 0.75; }, u0 = drag.t; drag.t = Math.min(1, u0 + dt / drag.dur);
+    b.subVectors(ctx.player.position, S.target.position).setY(0); const d = b.length(), m = Math.min(d - HAUL.stop, drag.m * (way(drag.t) - way(u0)));
+    if (m > 0) duel.foe.body.shove(b.x / d * m, b.z / d * m, HAUL.lead);
   }
 
   /** A jerk along the streams: the stone gives toward the hands (a pose of its own is asked of foe: setBound). */
@@ -268,6 +276,7 @@ export function createTether(ctx, duel) {
 
   function finish(phase, how) {
     if (state === 'idle') return;
+    drag.t = 1;
     const at = S.target && live() ? mid : a.addVectors(sides[0].head, sides[1].head).multiplyScalar(0.5);
     S.was = live() ? 'bound' : 'free';
     S.show = phase === 'break' ? 'snap' : how === 'back' || S.was === 'free' ? 'back' : 'loose'; S.showT = 0; S.run0 = S.run; S.heat = Math.max(S.heat, 0.5);
@@ -281,7 +290,7 @@ export function createTether(ctx, duel) {
 
   function clear() {
     Object.assign(S, { flown: 0, dist: 1, turns: 1, sunk: 0, near: 0.3, wide: 0, sag: 0, trail: 0, seed: 0, whirl: 0, fresh: true, was: '' });
-    state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
+    drag.t = 1; state = 'idle'; S.t = 0; S.target = null; S.show = 'none'; S.showT = 0; S.cut = -1; S.run = 0; S.load = 0; S.peakT = 9; S.heat = 0; S.tight = 0; S.flash = 0; S.gather = 0;
     for (const s of sides) { s.string.reset(); s.drape.reset(); s.n = s.an = s.spanN = 0; s.wound = 0; }
     for (const k of arcs) k.on = false;
     arcT = 0; lastA.set(0, 0, 0);
@@ -464,6 +473,7 @@ export function createTether(ctx, duel) {
         mid.addVectors(sides[0].touch, sides[1].touch).multiplyScalar(0.5);
         if (dtA > 1e-6) { b.subVectors(mid, lastC).multiplyScalar(1 / dtA); if (b.lengthSq() > 900) b.setLength(30); velC.lerp(b, 1 - Math.exp(-dtA / 0.04)); lastC.copy(mid); }
         if (state === 'wrap') wrap(dtA); else strain(dtA);
+        if (live()) dragOn(dtA);
       } else {
         S.showT += dtA;
         if (S.cut < 0 && act.id !== 'idle' && act.id !== 'tether' && act.id !== 'hurt') S.cut = 0;
