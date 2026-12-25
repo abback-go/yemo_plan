@@ -6,6 +6,7 @@
 //   { name: 'slash1',               unique. A clip whose name is an act id plays for that act;
 //                                   flourishes are named freely and set `flourish: true`.
 //     flourish: true,               listed for the flourish key (order: `order`, then name)
+//     act: 'thrust',                a second way to play that act (index.js clipFor picks it)
 //     link: ['thrust', …],          flourish may follow these acts by itself (see links.js), weight 1 each
 //     dur: 0.42,                    s on the action clock; after it the clip holds its last keys
 //     out: [0.2, 0.46],             s: the clip hands over to the live base pose (guard, run, air…).

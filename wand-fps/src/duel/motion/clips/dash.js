@@ -1,5 +1,5 @@
 // OWNER: duel/motion. Flash step. Forward (and sideways, turned toward the travel): the arm is already
-// out, the blade a long line low on the right, the left arm streams behind. Backward: the hand is
+// out, the blade a long line low on the right (its point 7 to 9 degrees off the crosshair), the left arm streams behind. Backward: the hand is
 // drawn in, the point stays on the enemy. The start pulls the hands back a little, the stop throws them on.
 // Going past the enemy the blade is laid out to his side, edge first, and his own way past it does the
 // cutting: it is dragged outward and swings free behind him. Going at him the point is held out at his
@@ -34,18 +34,19 @@ export default [
     name: 'dash', dur: 0.3, out: [0.17, 0.46], in: { t: 0.06, snap: 0.5, carry: 0.5 }, mod: lean,
     R: [
       { t: 0, p: [0.158, -0.166, -0.41], d: [-10, 25, 54], f: 'grip' },
-      { t: 0.018, p: [0.158, -0.156, -0.48], d: [-9, 15, 42], f: 'point' },
-      { t: 0.045, p: [0.156, -0.148, -0.548], d: [-11, 10, 28], f: 'point' },
-      { t: 0.095, p: [0.166, -0.152, -0.512], d: [-9, 13, 33], f: 'grip' },
-      { t: 0.15, p: [0.144, -0.156, -0.584], d: [-8, 5, 14], f: 'point' },
+      { t: 0.018, p: [0.166, -0.158, -0.475], to: [6.5, 3, 44], f: 'point' },
+      { t: 0.045, p: [0.168, -0.152, -0.54], to: [8, -6, 30], f: 'point' },
+      { t: 0.095, p: [0.176, -0.156, -0.505], to: [9.5, -6.5, 35], f: 'grip' },
+      { t: 0.15, p: [0.16, -0.162, -0.578], to: [8, -9.5, 19], f: 'point' },
       { t: 0.3, p: [0.162, -0.174, -0.415], d: [-13, 27, 55], f: 'soft' },
     ],
     L: [
       { t: 0, p: [-0.2, -0.19, -0.38], d: [6, 16, 70], f: 'ready' },
       { t: 0.035, p: [-0.248, -0.162, -0.358], d: [-24, 16, 56], f: 'release' },
       { t: 0.105, p: [-0.276, -0.146, -0.328], d: [-50, 2, 44], f: 'release' },
-      { t: 0.16, p: [-0.256, -0.17, -0.352], d: [-26, 12, 54], f: 'balance' },
-      { t: 0.3, p: [-0.19, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
+      { t: 0.155, p: [-0.258, -0.164, -0.346], d: [-28, 10, 52], f: 'balance' },
+      { t: 0.2, p: [-0.196, -0.176, -0.432], d: [14, 34, 50], f: ['balance', 'open', 0.6] },
+      { t: 0.3, p: [-0.186, -0.184, -0.4], d: [18, 20, 60], f: 'ready' },
     ],
   },
   {
@@ -108,7 +109,7 @@ export default [
     ],
   },
   {
-    name: 'dash_back', dur: 0.3, out: [0.17, 0.46], in: { t: 0.06, snap: 0.5, carry: 0.5 },
+    name: 'dash_back', dur: 0.3, out: [0.17, 0.46], lag: 0.014, in: { t: 0.06, snap: 0.5, carry: 0.5 },
     R: [
       { t: 0, p: [0.17, -0.164, -0.385], d: [-9, 25, 55], f: 'grip' },
       { t: 0.03, p: [0.186, -0.142, -0.335], d: [-5, 10, 50], f: 'grip' },
@@ -118,8 +119,11 @@ export default [
     ],
     L: [
       { t: 0, p: [-0.176, -0.17, -0.43], d: [22, 34, 50], f: 'ready' },
-      { t: 0.035, p: [-0.15, -0.13, -0.5], d: [12, 60, 14], f: 'open' },
-      { t: 0.15, p: [-0.152, -0.136, -0.49], d: [12, 56, 16], f: 'open' },
+      { t: 0.03, p: [-0.153, -0.127, -0.5], d: [13, 60, 14], f: 'open' },
+      { t: 0.055, p: [-0.147, -0.139, -0.486], d: [11, 57, 17], f: 'open' },
+      { t: 0.09, p: [-0.158, -0.144, -0.47], d: [9, 53, 22], f: ['open', 'claw', 0.35] },
+      { t: 0.15, p: [-0.172, -0.158, -0.442], d: [6, 47, 31], f: ['open', 'claw', 0.6] },
+      { t: 0.2, p: [-0.168, -0.15, -0.462], d: [14, 44, 38], f: 'open' },
       { t: 0.3, p: [-0.178, -0.18, -0.415], d: [24, 26, 60], f: 'ready' },
     ],
   },

@@ -13,6 +13,7 @@ import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } f
 import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
 import { solveElbow, splitTurn, applyTurn, DEFAULT_POLE } from './arm.js';
 import { createBase } from './base.js';
+import { createHold } from './hold.js';
 import { createLayers } from './layers.js';
 import { createMeet } from './meet.js';
 import { createCameraReaction } from './camera.js';
@@ -68,13 +69,13 @@ export function createMotion(ctx, duel) {
     if (!p) throw new Error(`duel/motion: unknown finger pose "${f}"`);
     return fingersToArray(p);
   }
-  const lib = { resolve, guard: GUARD, poles: DEFAULT_POLE, BLADE: arms.BLADE, AIM: arms.AIM, outer: outerThird(arms.BLADE) };
+  const lib = { resolve, guard: GUARD, poles: DEFAULT_POLE, BLADE: arms.BLADE, AIM: arms.AIM, outer: outerThird(arms.BLADE), hold: createHold(arms.grip.handInSword) };
   const clips = new Map();
   for (const path in files) {
     const d = files[path].default, list = typeof d === 'function' ? d(lib) : d;
     for (const c of list || []) {
       if (clips.has(c.name)) throw new Error(`duel/motion: two clips named ${c.name}`);
-      const b = bakeClip(c, lib), m = MOVES[c.name];
+      const b = bakeClip(c, lib), m = MOVES[c.act || c.name];
       // s: from here the blow can touch a body before the crosshair (half way from the start of the sweep to its middle)
       b.lands = m && m.sweep ? (m.sweep[0][0] + m.sweep[1][0]) / 2 : m && m.stab ? m.active[0] : 0;
       clips.set(c.name, b);
@@ -229,6 +230,7 @@ export function createMotion(ctx, duel) {
   function play(clip, t0, { link = false, how = null, from = 0 } = {}) {
     st.clip = clip; st.t = t0; st.beat = 0; st.link = link; st.tail = false;
     if (st.init) absorb(clip, from, how || (clip ? clip.in : HOME));
+    if (from === t0) { st.t += st.dtA; off.t = st.init ? st.dtA : 9; }          // this tick is lived through too: a clip that takes over in mid-swing must not stand still for it
   }
 
   // ------------------------------------------------------------------ what plays now
@@ -315,7 +317,7 @@ export function createMotion(ctx, duel) {
     const rate = dt / MOVES.lance_aim.ready, big = fire && act.charge >= FULL;
     const to = st.sight ? 1 : act.id === 'lance_aim' ? act.aim01 : fire && act.t < 0.06 ? st.scope : 0;
     if (act.id === 'lance_aim' && st.scope < 0.9 && act.aim01 >= 0.9) st.flash = Math.max(st.flash, 0.7);          // the ring lights up as it closes round the eye
-    st.scope = to > st.scope ? Math.min(to, act.id === 'lance_aim' && !st.sight ? act.aim01 : st.scope + rate) : Math.max(to, st.scope - rate * (big ? 0.75 : 1));
+    st.scope = to > st.scope ? Math.min(to, act.id === 'lance_aim' && !st.sight ? act.aim01 : st.scope + rate) : Math.max(to, st.scope - rate * (big ? 0.75 : act.id === 'dash' ? 1.9 : 1));       // the feet do not carry a narrowed eye along
   }
   /** He is held and sets off (a stride, a lunge, a sidestep): the arms feel it before the strands say so. */
   const haul = { v: V(), wait: 0, fresh: true };
@@ -341,6 +343,7 @@ export function createMotion(ctx, duel) {
     }
     if (n === 'lance_fire') { const big = a.charge >= FULL; n = st.sight ? (big ? 'lance_kick_full' : 'lance_kick') : big ? 'lance_full' : 'lance_fire'; }
     if (n === 'flourish') n = links.variant(a.name && clips.has(a.name) ? a.name : links.names[0]);
+    if (n === 'thrust' && a.variant === 'lunge') n = 'thrust_lunge';
     if (n === 'dash' && a.dir) {
       const P = ctx.player, f = -(a.dir.x * Math.sin(P.yaw) + a.dir.z * Math.cos(P.yaw)), r = a.dir.x * Math.cos(P.yaw) - a.dir.z * Math.sin(P.yaw);
       api.env.dash.set(r, 0, f);
@@ -367,7 +370,7 @@ export function createMotion(ctx, duel) {
     while (st.beat < c.beats.length && st.t >= c.beats[st.beat][0]) {
       const phase = c.beats[st.beat++][1];
       if (phase === 'catch' || phase === 'stop') layers.ring(0.32, phase === 'catch' ? 1 : 0);
-      light.beat(c, phase);
+      light.beat(c, phase); camera.beat(phase);
       ctx.events.emit(BEAT, { name: c.family || c.name, clip: c.name, phase, serial: act.serial, auto: st.link, position: arms.anchors.guard.clone() });
     }
   }
@@ -449,7 +452,7 @@ export function createMotion(ctx, duel) {
     reset() {
       Object.assign(st, { serial: act.serial, clip: null, t: 0, lead: 0, tail: false, link: false, prevAct: 'idle', init: false, lit: 0, power: 1, scope: 0, scope0: 0, sight: false, bound: null, flash: 0, fallT: -1, loose: false, beat: 0 });
       off.t = 9; flex.fresh = true; forearm.R.fresh = forearm.L.fresh = true;
-      base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.side = 'a'; st.volley = false;
+      base.reset(); layers.reset(); meet.reset(); camera.reset(); links.reset(); light.reset(); blows.reset(); st.dtA = 1 / 120; st.side = 'a'; st.volley = false;
       Object.assign(api.env, { meetYaw: 0, meetOut: false, pullYaw: 0, pullPitch: 0 }); api.env.dash.set(0, 0, 0);
       tickA.copy(base.pose); tickB.copy(base.pose); cur.copy(base.pose);
       pose.runes.color.setRGB(...TINT.steel);
@@ -464,6 +467,7 @@ export function createMotion(ctx, duel) {
         const k = Math.max(w, stopped ? (st.volley ? THROW.stone : THROW.stop) : 1 - ramp(THROW.free, THROW.free + THROW.blend, t));
         st.lead += (k - w) * dt; dtA = k * dt;
       }
+      if (st.link && st.clip && st.clip.link && st.clip.link.includes('parry_hit')) dtA = dt;      // and what grows out of it stays on that clock
       blows.tick(ctx.time.dt);
       sight(dt); lean(dt);
       st.dtA = st.init ? st.dtA : dtA;

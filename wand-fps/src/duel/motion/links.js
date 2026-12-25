@@ -40,7 +40,8 @@ export function createLinks(ctx, duel, clips, blows) {
     },
     /** Called on the tick an action gives way to idle (or its clip reaches linkAt): the clip to go on with, or null. */
     after(id) {
-      if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won' || blows.busy) return null;                 // never while he is winding up or a stone is in the air
+      const he = duel.foe && duel.foe.enemy;
+      if (!LINK_AFTER.has(id) || !quiet() || duel.state === 'won' || blows.busy || (he && (!he.alive || he.dying))) return null;      // never while he winds up or a stone is in the air, nor over his fall
       if (id === 'parry_hit' && !perfect) return null;
       perfect = false;
       const pool = names.filter((c) => c.link && c.link.includes(id));

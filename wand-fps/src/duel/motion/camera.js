@@ -173,6 +173,8 @@ export function createCameraReaction(ctx, duel) {
 
   return {
     state: st, kick, follow,
+    /** What a moment of a flourish does to the head (KICK by beat name). */
+    beat(phase) { const k = { shed: KICK.shake, shake: KICK.shake, stop: KICK.stop, catch: KICK.catch }[phase]; if (k) kick(k.on); },
     /** The feet brake at the end of a dash: side = -1 .. 1, the way it went. */
     brake(side, ahead) { const b = KICK.dash.brake; kick({ nod: b.nod * (ahead < -0.4 ? -0.7 : 1), y: b.y, z: b.z * ahead, roll: b.roll * side }); },
     reset() { for (const c in st) { st[c].x = 0; st[c].v = 0; } for (const c in lean) lean[c] = 0; rumble = 0; load = 0; grip.on = false; after = null; lens.t = 9; lens.r = 0; },
