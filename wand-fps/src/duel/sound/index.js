@@ -23,7 +23,7 @@ const SLOW_BEND = 0.55;                          // pitch = slow ^ this: 0.35 sp
 const BOOM = [0.25, 0.015];                      // s after the shot: least + share of the charge
 const HOLE = 30;                                 // dB everything else is pressed down between the shot and the boom
 const QUICK = 0.25;                              // charge below which the lance is a quick shot
-const WIND = { vol: [0.3, 1.15], rate: [0.72, 1.95] };       // the coils of the binding: loudness and turn of the loop, first ring … last
+const WIND = { vol: [0.22, 1.2], rate: [0.72, 1.95] };       // the coils of the binding: loudness and turn of the loop, first ring … last
 const STEPS = 0.5;                               // own footsteps, against the old game's
 const PRESS = 0.6;                               // share of his health below which the score stops holding back
 const TELLS = { dash: 1, combo: 1, shards: 1, beam: 1 };
@@ -186,7 +186,7 @@ export function createSound(ctx, duel) {
   }
   function onTether(p) {
     const follow = () => (duel.tether.state === 'idle' ? null : foePos()), at = p.position || foePos();
-    if (!every('tether ' + p.phase, 0.05)) return;
+    if (!every('tether ' + p.phase, 0.08)) return;
     if (p.phase === 'latch') {
       cue('duel_tether_latch', { position: at, pitch: j(0.03) }); duck(5, 0.1, 0.5);
       stop('wind', 0.02); S.wind = cue('duel_tether_wind', { position: at, follow, fadeIn: 0.03, volume: WIND.vol[0], pitch: WIND.rate[0] });

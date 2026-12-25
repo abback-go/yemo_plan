@@ -21,7 +21,7 @@ T.duel_tether_cast = {
 };
 // Three beats: 착 (latch) … 자르르르 (wind, rising for as long as the coils run) … 꽉 (lock, on the tick the string is taut).
 T.duel_tether_latch = {
-  ...def, ch: 1, transient: true, dur: 0.2, vars: 3, norm: { peak: -1 }, vol: 0.5, ref: 6, send: 0.12, prio: 5, fadeOut: 0.04,
+  ...def, ch: 1, transient: true, dur: 0.2, vars: 3, norm: { peak: -1 }, vol: -1.5, ref: 6, send: 0.12, prio: 5, fadeOut: 0.04,
   desc: '걸림: 첫 고리가 돌을 무는 짧고 단단한 착',
   recipe(S) {
     const j = S.j(1, 0.05);
@@ -34,7 +34,7 @@ T.duel_tether_latch = {
 };
 /** Played ever faster and louder while the coils run (index.js): closer rings and a higher note come from the same turn of the loop. */
 T.duel_tether_wind = {
-  ...def, ch: 1, dur: 1, vars: 2, loop: { len: 1, mode: 'xfade', x: 0.08 }, norm: { peak: -3 }, vol: 1, ref: 6, send: 0.1, prio: 5, poly: 1,
+  ...def, ch: 1, dur: 1, vars: 2, loop: { len: 1, mode: 'xfade', x: 0.08 }, norm: { peak: -3 }, vol: 5, ref: 6, send: 0.1, prio: 5, poly: 1,
   desc: '감기는 줄기(반복): 고리가 하나씩 겹쳐 조이는 자르르. 감길수록 촘촘하고 높게',
   recipe(S) {
     const L = 1.12, N = 18, per = 1 / N;                     // 18 rings a turn, the loop begins and ends between two of them
@@ -48,13 +48,14 @@ T.duel_tether_wind = {
   },
 };
 T.duel_tether_lock = {
-  ...def, ch: 1, transient: true, dur: 1, vars: 2, norm: { peak: -1 }, vol: 0, ref: 7, send: 0.24, prio: 6,
+  ...def, ch: 1, transient: true, dur: 1, vars: 2, norm: { peak: -1 }, vol: 2.5, ref: 7, send: 0.24, prio: 6,
   desc: '조임: 줄기가 한꺼번에 꽉 물린다 — 낮은 쿵, 현이 라로 당겨지고 돌이 눌려 삐걱인다',
   recipe(S) {
     const j = S.j(1, 0.04), sum = glue(S, 2.2, 0.9);
     crack(S, 0, { level: 0.9, hp: 1500, bright: 2600 * j, tau: 0.003 });
-    S.burst(sum, 0, { color: 'pink', freq: 700 * j, Q: 0.7, a: 0.0002, tau: 0.008, level: 3.4 });
-    S.thump(sum, 0, { f0: 270 * j, f1: 58, sweep: 0.03, tau: 0.05, level: 1, drive: 1.8, a: 0.0003 });
+    S.burst(S.out, 0, { color: 'white', type: 'lowpass', freq: 1900 * j, Q: 0.7, a: 0.0001, tau: 0.0055, level: 1.5 });    // the bite is the loudest thing in it, and at once
+    S.thump(S.out, 0, { f0: 420 * j, f1: 120, sweep: 0.012, tau: 0.009, level: 1.1, drive: 1.6, a: 0.0002 });
+    S.thump(sum, 0, { f0: 190 * j, f1: 58, sweep: 0.03, tau: 0.055, level: 0.55, drive: 1.4, a: 0.0006 });
     stone(S, sum, 0, { f0: 240 * j, level: 1, ring: 1 });
     links(S, S.out, 0, { n: 4, gap: 0.006, f: 2500, level: 0.16 });
     grit(S, sum, 0.001, { dur: 0.17, rate: (u) => 900 * (1 - u) + 160, env: (u) => 1 - u, f: [280, 2300], d: [0.002, 0.01], level: 0.9 });
