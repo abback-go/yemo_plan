@@ -18,6 +18,7 @@ export function gaitAt(v) {
   return [lerp(A[1], B[1], u), lerp(A[2], B[2], u)];
 }
 
+const APART = 0.52;                                // m between the balls of the feet when he shuffles sideways
 const SPENT = 0.94;                                // share of the leg's length along the floor at which a planted foot can hold no longer
 
 export class Feet {
@@ -40,6 +41,8 @@ export class Feet {
     Object.assign(o, { planted: false, u: 0, dur, lift, h0: h, kick, goal, gait, fx: o.x, fz: o.z, fyaw: o.yaw, fp: o.pitch, tx: o.x, tz: o.z, tyaw: o.yaw });
     this.steps++;
   }
+  /** A foot that has only just begun to rise is put back where it stood. */
+  stay(o) { Object.assign(o, { planted: true, goal: null, gait: false, pitch: 0, x: o.fx, z: o.fz, yaw: o.fyaw, y: this.by, over: 0 }); }
   /**
    * Scripted step: foot i lands `dur` from now at body-frame point { r, f, yaw } of where the body
    * will be by then. Before its time the foot stays exactly where it stood.
@@ -55,7 +58,7 @@ export class Feet {
     this.landed.length = 0; this.bx = B.x; this.by = B.y; this.bz = B.z; this.wFast = smoothstep(3, 8, B.pace);
     // sideways the legs can span less before they cross
     const side = speed > 0.05 ? Math.abs((B.vx * cy - B.vz * sy) / speed) : 0;
-    let [T, duty] = gaitAt(speed); T *= (1 - 0.3 * side * (1 - run)) * (B.haste || 1);
+    let [T, duty] = gaitAt(speed); const lat = smoothstep(0.55, 0.9, side) * (1 - run); T *= (1 - 0.3 * side * (1 - run)) * (1 - 0.28 * lat) * (B.haste || 1);
     const gait = !B.script && speed > (this.moving ? 0.3 : 0.55);
     if (gait && !this.moving) {
       // the foot that is already behind the movement goes first
@@ -112,7 +115,13 @@ export class Feet {
         if (!g || g.home) {
           // land ahead by half of what the body will travel while this foot carries it
           const half = Math.min(0.5, speed * duty * T * 0.5) * (gait ? 1 : 0);
-          if (speed > 0.05) { o.tx += (B.vx / speed) * half; o.tz += (B.vz / speed) * half; }
+          if (speed > 0.05) {
+            const ux = B.vx / speed, uz = B.vz / speed;
+            // sideways he does not cross his legs: the leading foot opens, the trailing one is dragged up to it and stops APART short of it
+            const at = (o.tx - P.x) * ux + (o.tz - P.z) * uz, lead = o.s * (B.vx * c - B.vz * s) > 0 ? 1 : -1;
+            const go = lerp(half, half + lead * (APART / 2 + speed * T * 0.25) - at, gait ? lat : 0);
+            o.tx += ux * go; o.tz += uz * go;
+          }
         }
         const u = o.u, k = u * u * (3 - 2 * u);
         // a slow foot crosses the floor; a fast one is swung through under the body, or the leg would be left behind

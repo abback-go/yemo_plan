@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ARENA } from './boot.js';
 import { createOptimizer } from './optimize.js';
 import { createQuality } from './quality.js';
+import { createStone } from './stone.js';
 
 const BODY = 0.34;                  // player capsule radius: the limits in ARENA are for the body's axis
 
@@ -22,7 +23,7 @@ export function createArena(ctx) {
   for (const w of walls) { w.moveOnly = true; w.userData.duelWall = true; }
 
   const R = ctx.render;
-  const optimizer = createOptimizer(ctx), quality = createQuality(ctx, optimizer);
+  const optimizer = createOptimizer(ctx), quality = createQuality(ctx, optimizer), stone = createStone(ctx, optimizer);
   // the wands and old hands are switched off for good in this boot: without them in the scene their
   // shaders are never compiled. stop() puts them back.
   const shelved = [];
@@ -34,6 +35,7 @@ export function createArena(ctx) {
   R.beforePrewarm.push(() => {
     shelve();
     optimizer.build();
+    stone.start();
     quality.start();
   });
   const draw = R.render;
@@ -45,7 +47,7 @@ export function createArena(ctx) {
 
   return {
     ...ARENA,
-    walls, optimizer, quality,
+    walls, optimizer, quality, stone,
     stop() { for (const [p, o] of shelved.splice(0)) p.add(o); },
     /** Keep a point inside the play space (margin: extra distance from the edge). */
     clamp(p, margin = 0) {
