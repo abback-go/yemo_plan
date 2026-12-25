@@ -19,7 +19,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const CUT_R = 0.07, STAB_R = 0.05;            // m, half thickness of the blow
 const ROWS = [0, 6, -6, 12, -12];             // deg off the path that still count (blade width, haste)
 const LIMB = 9;                               // deg of detour a torso contact is worth over a limb
-const RINGS = [0, 3, 6, 10, 14];              // deg around the crosshair a thrust looks at
+const RINGS = [0, 3, 6, 9, 12];               // deg around the crosshair a thrust looks at
 const STATIC = { hitboxes: false };
 
 export function createSweep(ctx, foeOf) {
@@ -95,14 +95,15 @@ export function createSweep(ctx, foeOf) {
   }
 
   return {
-    /** Is there anything to hit with this blow from here? Decides blade or sword-light. */
-    reaches(def) {
+    /** What this blow would meet from here: { h, dir, … } or null. Decides blade or sword-light, and tells the arm where to go. */
+    find(def) {
       const e = foeOf();
-      if (!e || Math.hypot(e.position.x - P.position.x, e.position.z - P.position.z) > def.reach) return false;
+      if (!e || Math.hypot(e.position.x - P.position.x, e.position.z - P.position.z) > def.reach) return null;
       view();
       const m = def.sweep ? onPath(def, 0) : inCone(def);
-      return !!m && ctx.physics.lineOfSight(P.eye, m.h.point);
+      return m && ctx.physics.lineOfSight(P.eye, m.h.point) ? m : null;
     },
+    reaches(def) { return !!this.find(def); },
     /** The contact of this tick, action time was -> now: { h, dir } with dir = the way the steel travels. */
     query(def, was, now) {
       if (!foeOf()) return null;
