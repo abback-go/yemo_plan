@@ -31,7 +31,7 @@ function toward(o, t, env) {
 
 export default [
   {
-    name: 'dash', dur: 0.3, out: [0.17, 0.46], in: { t: 0.06, snap: 0.5, carry: 0.5 }, mod: lean,
+    name: 'dash', dur: 0.3, out: [0.17, 0.46], in: { t: 0.06, snap: 0.5, carry: 0.5, point: 0.6 }, mod: lean,
     R: [
       { t: 0, p: [0.158, -0.166, -0.41], d: [-10, 25, 54], f: 'grip' },
       { t: 0.018, p: [0.166, -0.158, -0.475], to: [6.5, 3, 44], f: 'point' },
@@ -50,7 +50,7 @@ export default [
     ],
   },
   {
-    name: 'dash_pass_r', dur: 0.32, out: [0.19, 0.48], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
+    name: 'dash_pass_r', dur: 0.32, out: [0.19, 0.48], in: { t: 0.055, snap: 0.5, carry: 0.5, point: 0.6 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
     R: [
       { t: 0, p: [0.168, -0.166, -0.42], to: [0, 9, 48], f: 'grip' },
       { t: 0.025, p: [0.152, -0.156, -0.48], to: [3.5, 4, 36], f: 'grip', k: 0.7 },
@@ -70,7 +70,7 @@ export default [
     ],
   },
   {
-    name: 'dash_pass_l', dur: 0.34, out: [0.2, 0.5], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
+    name: 'dash_pass_l', dur: 0.34, out: [0.2, 0.5], in: { t: 0.055, snap: 0.5, carry: 0.5, point: 0.6 }, mod: toward, meet: { hold: 0.025, at: 0.055 },
     R: [
       { t: 0, p: [0.15, -0.166, -0.418], to: [-5, 11, 49], f: 'grip' },
       { t: 0.025, p: [0.128, -0.158, -0.468], to: [-6.5, 5, 40], f: 'grip', k: 0.7 },
@@ -90,7 +90,7 @@ export default [
     ],
   },
   {
-    name: 'dash_charge', dur: 0.32, out: [0.18, 0.46], in: { t: 0.055, snap: 0.5, carry: 0.5 }, mod: toward, meet: { hold: 0.06, at: 0.08 },
+    name: 'dash_charge', dur: 0.32, out: [0.18, 0.46], in: { t: 0.055, snap: 0.5, carry: 0.5, point: 0.6 }, mod: toward, meet: { hold: 0.06, at: 0.08 },
     R: [
       { t: 0, p: [0.164, -0.166, -0.415], to: [-1, 10, 48], f: 'grip' },
       { t: 0.022, p: [0.154, -0.152, -0.5], to: [1, 1.5, 34], f: 'point' },
@@ -109,7 +109,7 @@ export default [
     ],
   },
   {
-    name: 'dash_back', dur: 0.3, out: [0.17, 0.46], lag: 0.014, in: { t: 0.06, snap: 0.5, carry: 0.5 },
+    name: 'dash_back', dur: 0.3, out: [0.17, 0.46], lag: 0.014, in: { t: 0.06, snap: 0.5, carry: 0.5, point: 0.6 },
     R: [
       { t: 0, p: [0.17, -0.164, -0.385], d: [-9, 25, 55], f: 'grip' },
       { t: 0.03, p: [0.186, -0.142, -0.335], d: [-5, 10, 50], f: 'grip' },

@@ -15,6 +15,8 @@
 //                                   t = seconds, snap 0..1 = how abruptly it leaves (1 = at once),
 //                                   flow 0 = the clip starts at its own speed (attacks), 1 = speed is
 //                                   continuous (returns), carry = share of the old speed kept
+//                                   point 0..1 = whose way is the shortest when the palm turns over: 0 the forearm's, 1 the
+//                                   steel's (moves that must bring the point somewhere at once: 0.6)
 //     R: [ key, … ],  L: [ key, … ],                    right hand with sword, left hand
 //     S: [ key, … ],                                    finger play: the sword as seen from the hand. p, q = where the sword
 //                                   stands in the frame R describes (the sword of a closed fist). p 0 and no turn = held;

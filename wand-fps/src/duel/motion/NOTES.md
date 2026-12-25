@@ -27,7 +27,7 @@
 - **검무는 한 줄의 나선**: 오른쪽 위 → 왼쪽 아래(1타) → 왼쪽에서 작게 돌아 → 오른쪽(2타, 손등이 위인 백핸드) → 머리 위에서 접혀 → 곧장 앞으로(3타). 칼끝이 되짚어 가지 않는다. 두 베기의 결은 1타가 36°로 내리긋고 2타가 거의 수평이다(`moves.js` 의 `sweep` 9° 안에서 벌릴 수 있는 만큼. 더 벌리려면 combat 이 `sweep` 을 바꿔야 한다).
 - **가드는 조준점에서 12° 넘게 오른쪽**: 쉬는 검이 석상의 몸 위에 서 있으면 예고가 안 읽힌다. 석상이 치려는 동안(`blows.busy`)에는 저절로 이어지는 묘기를 시작하지 않고, 이미 도는 묘기는 손을 오른쪽으로 4 cm, 검을 15° 비켜 준다(`aside`).
 - **팔꿈치는 몸에 달려 있다**: 전에는 손의 자세에서 팔꿈치를 거꾸로 구해서, 손목이 뒤집히는 틱에 소매가 화면을 가로질렀다. 지금은 어깨와 손목 사이 두 뼈가 정하고(손 아래 5 cm, 화면 가운데에서 7 cm 바깥), 손목이 남는 각을 맡는다. 한 틱에 9 cm, 팔뚝 30° 를 넘지 않는다(`duel_motion_continuity`, `duel_arm_dash_cut`).
-- **주먹이 도는 길**: 넘어가는 회전을 팔뚝의 흔듦과 팔뚝을 축으로 한 비틂으로 나누고, 비틂은 팔이 할 수 있는 쪽으로만 간다. 짧은 쪽 호가 팔이 못 가는 쪽일 때 소매가 뒤집혔다.
+- **주먹이 도는 길**: 넘어가는 회전을 팔뚝의 흔듦과 팔뚝을 축으로 한 비틂으로 나누고, 비틂은 팔이 할 수 있는 쪽으로만 간다. 짧은 쪽 호가 팔이 못 가는 쪽일 때 소매가 뒤집혔다. 다만 손바닥이 크게 뒤집히는 전환(두 번째 베기 한가운데 → 찌르기, 막기, 순보)에서 팔뚝만 짧은 길로 보내면 검날이 원뿔을 그려 칼끝이 머리 위(화면 밖)를 돌아 접촉보다 늦게 닿는다. 그래서 칼끝을 곧바로 어디에 둬야 하는 클립은 `in.point: 0.6` 을 쓴다: 축을 팔뚝과 검날 사이에 두어 둘이 우회를 나눠 갖는다(1 이면 팔꿈치가 화면 왼쪽으로 끌려간다).
 - **손목 규칙(새 손 모양에서 실험으로 얻음)**: 손잡이가 손바닥을 비스듬히 지나므로 검의 방향이 곧 팔뚝의 방향을 정한다. 검이 오른쪽이면 roll 0~40 또는 190~250, 왼쪽 아래면 20~35 또는 190 이상, 앞을 향하면 0~60, 가드는 54. roll 70~170 은 검이 서 있을 때(왼쪽 el ≥ 10, 오른쪽 el ≥ 27)만 쓴다. 어기면 소매가 화면을 덮는다. 손목을 뒤집는 구간은 검이 서 있는 동안에 둔다.
 - **끊기**: 동작이 바뀌는 틱에 모든 채널(위치·회전·손가락 관절 하나하나)의 차이와 속도를 받아 45~90 ms 동안 5차 곡선으로 없앤다(`in: {t, snap, flow, carry}`). 거리가 멀면(손 12 cm, 검 75° 초과) 그만큼 시간이 늘어난다. 자세를 섞거나 저역 통과하지 않으므로 타격 타이밍은 키 그대로다.
 - **시작 틱**: 누른 틱에 이미 한 틱만큼 나아간 자세를 그린다(`st.lead`). 첫 화면이 곧 반응이다.
@@ -72,5 +72,5 @@
 - [core] 쓰러질 때: `clips/body.js` 의 `fall`. 손이 풀리고 검이 놓여 떨어진다.
 
 ## 확인하는 법
-`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`, `duel_dash_blade_meets`, `duel_flourish_cancel`(변형까지 14가지를 모든 틱에서 끊는다), `duel_flourish_auto`, 그리고 `playtest-arm.js` 의 `duel_arm_dash_cut`(2타를 순보로 끊기: 0~24틱 × 네 방향), `duel_arm_to_aim`(모든 동작 → 조준), `duel_reverse_fingers`, `duel_sight_kept`, `duel_blade_beside`, `duel_last_blow_stands`, `duel_flourish_gives_way`, `duel_volley_three_ways`.
+`node tools/strip.mjs --clips m_dance --vm --path` (모든 동작이 `clips.js` 에 `m_*` 로 있다). 시나리오: `duel_motion_continuity`, `duel_first_frame`, `duel_guard_on_screen`, `duel_blade_follows_sweep`, `duel_dash_blade_meets`, `duel_flourish_cancel`(변형까지 14가지를 모든 틱에서 끊는다), `duel_flourish_auto`, 그리고 `playtest-arm.js` 의 `duel_arm_dash_cut`(2타를 순보로 끊기: 0~24틱 × 네 방향), `duel_arm_to_aim`(모든 동작 → 조준), `duel_reverse_fingers`, `duel_sight_kept`, `duel_blade_beside`, `duel_last_blow_stands`, `duel_flourish_gives_way`, `duel_volley_three_ways`, `duel_point_short_way`.
 묘기는 `m_flourish1`·`1b`·`1c`, `2`·`2b`·`2c`, `3`·`3b`, `m_salute`, 자동 연결만 모은 `m_links_all`, 실제 흐름은 `m_links`, 키 여섯 번은 `m_flourish_key`.

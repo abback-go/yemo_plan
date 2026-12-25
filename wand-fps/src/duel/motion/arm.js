@@ -82,22 +82,25 @@ export function pronation(q, fore) {
 }
 
 /**
- * now = swing * want * twist: writes the swing of the forearm (rotation vector, view space) into swing and returns
- * the angle of the twist about `fore` (sword frame), taken the way a hand can go.
+ * now = swing * want * twist: writes the swing (rotation vector, view space) into swing and returns the angle of the twist,
+ * taken the way a hand can go. axis (sword frame) = what goes by the shortest way while the hand turns over about it: the
+ * forearm (`fore`), or the steel (BLADE) for a move that has to bring its point somewhere at once.
  */
-export function splitTurn(now, want, fore, swing) {
-  _z0.copy(fore).applyQuaternion(want).normalize(); _z1.copy(fore).applyQuaternion(now).normalize();
+export function splitTurn(now, want, fore, swing, axis = fore) {
+  _z0.copy(axis).applyQuaternion(want).normalize(); _z1.copy(axis).applyQuaternion(now).normalize();
   _S.setFromUnitVectors(_z0, _z1);
   logQ(_S, swing);
   _i.copy(want).invert().multiply(_S.invert()).multiply(now);
-  let a = 2 * Math.atan2(_i.x * fore.x + _i.y * fore.y + _i.z * fore.z, _i.w);
+  let a = 2 * Math.atan2(_i.x * axis.x + _i.y * axis.y + _i.z * axis.z, _i.w);
   // turning about the hand's own axis (toward the wrist) by +a turns the thumb the way pronation() counts negative or positive
   const way = pronation(want, fore) - pronation(now, fore);
   while (a - way > Math.PI) a -= 2 * Math.PI; while (a - way < -Math.PI) a += 2 * Math.PI;
   return a;
 }
-/** q = swing * q * twist. */
-export function applyTurn(q, swing, twist, fore) {
+/** The steel, away from the point (sword frame). */
+export const BLADE = V(0, 0, 1);
+/** q = swing * q * twist (about `axis`). */
+export function applyTurn(q, swing, twist, axis) {
   q.premultiply(expQ(swing, _q));
-  return q.multiply(expQ(_x.copy(fore).multiplyScalar(twist), _q));
+  return q.multiply(expQ(_x.copy(axis).multiplyScalar(twist), _q));
 }

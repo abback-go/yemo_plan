@@ -94,6 +94,22 @@ export default [
     checks.push(ok('놓고 받는 모든 틱에서 엄지 ≤ 10 mm', thumb <= 0.01, `${(thumb * 1000).toFixed(1)} mm, ${n}틱 ${out.slice(0, 3)}`), ok('다른 손가락 하나 ≤ 10 mm', other <= 0.01, `${(other * 1000).toFixed(1)} mm`));
     yield;
   }),
+  play('duel_point_short_way', '베기를 끊고 찌르거나 막거나 순보할 때 칼끝은 짧은 길로 간다: 머리 위를 돌아 뒤늦게 닿지 않는다', 6000, function* (ctx, k, checks) {
+    const D = ctx.duel, d = V(), last = V(), first = V(); let more = [0, ''], n = 0;
+    const dir = (o) => { const A = D.arms.anchorsView; return o.subVectors(A.tip, A.guard).normalize(); };
+    D.start({ ready: FAR, foe: false }); yield* wait(40);
+    for (const from of ['slash1', 'slash2', 'thrust']) for (const to of ['thrust', 'parry', 'dash', 'hurt']) for (const at of [3, 7, 12, 18, 26]) {
+      D.combat.reset(); D.motion.reset(); yield* wait(3);
+      D.combat.force(from); yield* wait(at);
+      dir(last); first.copy(last); D.combat.force(to, to === 'dash' ? { dir: V(0, 0, -1) } : undefined);
+      let way = 0;
+      for (let i = 0; i < 10; i++) { yield; way += dir(d).angleTo(last); last.copy(d); }
+      const over = (way - first.angleTo(last)) * DEG; n++;
+      if (over > more[0]) more = [over, `${from}+${at}>${to}`];
+      yield* wait(4);
+    }
+    checks.push(ok('60가지를 쟀다', n === 60, n), ok('곧은 길보다 85° 넘게 돌지 않는다', more[0] <= 85, `${more[0].toFixed(0)}° (${more[1]})`));
+  }),
   play('duel_volley_three_ways', '한 번 눌러 되받는 돌 셋은 서로 다른 세 동작이고, 칼은 닿는 순간 이미 달리고 있다. 돌이 틱의 어디에 오든', 4000, function* (ctx, k, checks) {
     const D = ctx.duel, hits = k.on(DEV.PARRY), all = [], lean = (l) => (Math.atan2(l[3] - l[1], l[0] - l[2]) * DEG + 360) % 360, turn = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
     for (const far of [10, 9.94, 9.88, 9.82]) {

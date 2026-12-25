@@ -63,7 +63,7 @@ const key = (t, [p, to], more) => ({ t, p, to, f: 'grip', ...more });
 const between = (a, b, w) => [a[0].map((v, i) => lerp(v, b[0][i], w)), a[1].map((v, i) => lerp(v, b[1][i], w))];
 
 const guard = (id, W) => ({
-  name: id === 'a' ? 'parry' : `parry_${id}`, dur: 0.36, out: [0.2, 0.44], in: { t: 0.055, snap: 0.45, carry: 0.4 },
+  name: id === 'a' ? 'parry' : `parry_${id}`, dur: 0.36, out: [0.2, 0.44], in: { t: 0.055, snap: 0.45, carry: 0.4, point: 0.6 },
   R: [key(0, W.lead), key(0.018, W.half), key(0.036, W.on), key(0.06, between(W.on, W.give, 0.25)), key(0.18, between(W.on, W.give, 0.5)), { t: 0.36, ...HOME_R }],
   L: LEFT.in(W.low || 0),
 });

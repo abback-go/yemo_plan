@@ -1,7 +1,7 @@
 // OWNER: duel/motion. What happens to the arms rather than by them: a blow taken, the end of the fight.
 export default [
   {
-    name: 'hurt', dur: 0.32, out: [0.1, 0.5], in: { t: 0.05, snap: 0.6, carry: 0.4 },
+    name: 'hurt', dur: 0.32, out: [0.1, 0.5], in: { t: 0.05, snap: 0.6, carry: 0.4, point: 0.6 },
     R: [
       { t: 0, p: [0.182, -0.19, -0.375], d: [-8, 42, 54], f: 'grip' },
       { t: 0.04, p: [0.212, -0.214, -0.335], d: [6, 54, 48], f: 'whip', k: 0.3 },

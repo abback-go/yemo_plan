@@ -11,7 +11,7 @@ import { MOVES, TINT } from '../moves.js';
 import { V, Q, RAD, clamp, ramp, smooth, smoother, fadeOffset, fadeSpeed, logQ, expQ, spring } from './math.js';
 import { CH, FN, PoseV, bakeClip, sampleClip, fingersToArray, arrayToFingers } from './clip.js';
 import { FINGERS, GRIPS, GRIP_OPEN, GUARD } from './poses.js';
-import { solveElbow, splitTurn, applyTurn, DEFAULT_POLE } from './arm.js';
+import { solveElbow, splitTurn, applyTurn, BLADE, DEFAULT_POLE } from './arm.js';
 import { createBase } from './base.js';
 import { createHold } from './hold.js';
 import { createLayers } from './layers.js';
@@ -98,7 +98,7 @@ export function createMotion(ctx, duel) {
   };
   const tickA = new PoseV(), tickB = new PoseV(), cur = new PoseV(), view = new PoseV(), smp = new PoseV(), aux = new PoseV();
   const OFF = CH.N + 10;                      // offset channels: scalars, then the swing of the right forearm, the turn of qL and of the sword as it is seen (rotation vectors), the twist of the right fist about its forearm
-  const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, Ts: 0, snap: 0, loose: false };
+  const off = { x0: new Float64Array(OFF), v0: new Float64Array(OFF), t: 9, T: 0, Ts: 0, snap: 0, loose: false, axis: V(0, 0, 1) };
   const seenA = steel(), seenB = steel(), seenC = steel(), seenN = steel();
   const st = {
     serial: -1, clip: null, t: 0, lead: 0, tail: false, link: false, cut: -1, dashTime: 0.16, idleT: 0, prevAct: 'idle', dtA: 1 / 120, init: false,
@@ -131,11 +131,13 @@ export function createMotion(ctx, duel) {
       off.x0[c] = now - aux.x[c];
       off.v0[c] = carry * (now - old) / d - (flow ? flow * (smp.x[c] - aux.x[c]) / d : 0);
     }
-    // the fist: forearm by the shortest way, and the hand turned over about it (arm.js)
-    off.x0[CH.N + 9] = splitTurn(tickB.qR, aux.qR, HS.fore, _v);
+    // the fist: forearm by the shortest way, and the hand turned over about it (arm.js); a move that has to put its point
+    // somewhere at once (in.point) sends the steel by the shortest way instead
+    off.axis.copy(HS.fore).lerp(BLADE, how.point || 0).normalize();
+    off.x0[CH.N + 9] = splitTurn(tickB.qR, aux.qR, HS.fore, _v, off.axis);
     logQ(_q.copy(tickB.qR).multiply(_q2.copy(tickA.qR).invert()), _w).multiplyScalar(carry / d);
     if (flow) _w.addScaledVector(logQ(_q.copy(smp.qR).multiply(_q2.copy(aux.qR).invert()), _u), -flow / d);
-    _u.copy(HS.fore).applyQuaternion(tickB.qR); off.v0[CH.N + 9] = _w.dot(_u); _w.addScaledVector(_u, -off.v0[CH.N + 9]);
+    _u.copy(off.axis).applyQuaternion(tickB.qR); off.v0[CH.N + 9] = _w.dot(_u); _w.addScaledVector(_u, -off.v0[CH.N + 9]);
     for (let k = 0; k < 3; k++) { off.x0[CH.N + k] = _v.getComponent(k); off.v0[CH.N + k] = _w.getComponent(k); }
     rotOffset(tickB.qL, tickA.qL, aux.qL, smp.qL, CH.N + 3, d, flow, carry);
     // the sword as it is seen, not as it lies in the hand: out of a reversed grip the steel takes its own shortest way
@@ -182,7 +184,7 @@ export function createMotion(ctx, duel) {
     if (loose) steelOf(o, S);                                // where the clip has it, before the hand is moved
     for (let c = 0; c < CH.N; c++) if (c < CH.Sp || c > CH.Sp + 2) o.x[c] += off.x0[c] * a + off.v0[c] * b;
     _v.set(off.x0[CH.N] * a + off.v0[CH.N] * b, off.x0[CH.N + 1] * a + off.v0[CH.N + 1] * b, off.x0[CH.N + 2] * a + off.v0[CH.N + 2] * b);
-    applyTurn(o.qR, _v, off.x0[CH.N + 9] * a + off.v0[CH.N + 9] * b, HS.fore);
+    applyTurn(o.qR, _v, off.x0[CH.N + 9] * a + off.v0[CH.N + 9] * b, off.axis);
     turnBy(o.qL, CH.N + 3, a, b);
     if (!loose) return;
     turnBy(S.q, CH.N + 6, as, bs);

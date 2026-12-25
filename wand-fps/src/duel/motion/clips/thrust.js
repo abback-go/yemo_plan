@@ -27,7 +27,7 @@ const LEFT = [
 
 export default [
   {
-    name: 'thrust', dur: 0.55, linkAt: 0.165, stand: 0.142, out: [0.3, 0.66], in: { t: 0.055, snap: 0.45, carry: 0.5 },
+    name: 'thrust', dur: 0.55, linkAt: 0.165, stand: 0.142, out: [0.3, 0.66], in: { t: 0.055, snap: 0.45, carry: 0.5, point: 0.6 },
     R: [
       { t: 0, p: [0.201, -0.123, -0.386], to: [25, 40, -40], f: 'whip' },
       { t: 0.018, p: [0.205, -0.13, -0.35], to: [11, 31, -4], f: 'whip' },
@@ -38,7 +38,7 @@ export default [
     L: LEFT,
   },
   {
-    name: 'thrust_lunge', act: 'thrust', dur: 0.55, linkAt: 0.165, stand: 0.142, out: [0.3, 0.66], in: { t: 0.05, snap: 0.5, carry: 0.3 },
+    name: 'thrust_lunge', act: 'thrust', dur: 0.55, linkAt: 0.165, stand: 0.142, out: [0.3, 0.66], in: { t: 0.05, snap: 0.5, carry: 0.3, point: 0.6 },
     R: [
       { t: 0, p: [0.158, -0.146, -0.44], to: [4.2, 1.2, 27], f: 'point' },
       { t: 0.016, p: [0.168, -0.142, -0.385], to: [4.6, 1.6, 28], f: 'whip' },
