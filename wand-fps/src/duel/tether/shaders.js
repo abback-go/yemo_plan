@@ -17,15 +17,16 @@ uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
 in vec3 position;
 in vec2 aUv;
-in vec4 aMisc;      // kind, half width (m) | p, seed, heat
+in vec4 aMisc;      // kind (a strand: 0 .. 0.4 = how much of a cord), half width (m) | p, seed, heat (a strand: below 0 = a thread)
 in vec4 aCol;       // linear colour, strength 0..1 (below 1 a strand breaks up)
 out vec2 vUv;
 out vec4 vCol;
 out vec3 vMisc;
 out float vDepth;
+out float vCord;
 flat out int vKind;
 void main() {
-  vUv = aUv; vCol = aCol; vMisc = aMisc.yzw; vKind = int(aMisc.x + 0.5);
+  vUv = aUv; vCol = aCol; vMisc = aMisc.yzw; vKind = int(aMisc.x + 0.5); vCord = clamp(aMisc.x / 0.4, 0.0, 1.0);
   vec4 mv = viewMatrix * vec4(position, 1.0);
   vDepth = -mv.z;
   vec4 c = projectionMatrix * mv;
@@ -50,6 +51,7 @@ in vec2 vUv;
 in vec4 vCol;
 in vec3 vMisc;
 in float vDepth;
+in float vCord;            // 0 light in the air .. 1 a cord bound on the stone
 flat in int vKind;
 out vec4 fragColor;
 float sq(float x) { return x * x; }
@@ -63,7 +65,7 @@ float noise2(vec2 p) {
 float linearDepth(float z) { float n = uDepthInfo.x, f = uDepthInfo.y; return 2.0 * n * f / (f + n - (z * 2.0 - 1.0) * (f - n)); }
 void main() {
   vec3 col = vCol.rgb, hot = mix(col, vec3(max(col.r, max(col.g, col.b))), 0.27);
-  float a = vCol.a, seed = vMisc.y, heat = vMisc.z;
+  float a = vCol.a, seed = vMisc.y, heat = max(vMisc.z, 0.0), slim = clamp(-vMisc.z, 0.0, 1.0);
   float px = max(vDepth * uPx, 1e-5);
   float behind = 1e3;                               // metres of air between the strand and what is behind it
   if (uSoft == 1) behind = linearDepth(texture(uDepth, gl_FragCoord.xy * uDepthInfo.zw).r) - vDepth;
@@ -75,12 +77,13 @@ void main() {
     float fl = (s - uTime * (15.0 + 7.0 * uTaut)) / 2.1 + seed * 3.7, cell = floor(fl), f = (fl - cell) * 2.1;
     float on = step(0.22, hash11(cell + seed * 17.0));
     float knot = on * (exp(-sq((f - 1.85) / 0.075)) + 0.55 * smoothstep(0.7, 1.85, f) * step(f, 1.85));
-    knot *= 0.55 + 0.6 * uTaut;
+    knot *= (0.55 + 0.6 * uTaut) * (1.0 - 0.6 * vCord) * (1.0 - 0.8 * slim);
     // ---- the plait
     float wander = (noise2(vec2(s * 4.0 - uTime * 11.0, seed * 9.0)) - 0.5) * 0.010 * (1.0 - 0.6 * uTaut);
     float xc = x - wander, fine = smoothstep(0.011, 0.0035, px);
-    float w = max(0.0034 * (1.0 + 0.9 * knot + 0.35 * heat), 0.62 * px);
-    float thin = sqrt(clamp(0.0034 / w * (1.0 + 0.9 * knot + 0.35 * heat), 0.0, 1.0));      // thinner than a pixel: drawn a pixel wide, but with less of its light
+    float swell = (1.0 + 0.9 * knot + 0.35 * heat) * (1.0 - 0.45 * slim), rc = 0.0034 * swell;
+    float w = max(rc, 0.62 * px);
+    float thin = sqrt(clamp(rc / w, 0.0, 1.0));      // thinner than a pixel: drawn a pixel wide, but with less of its light
     float core = exp(-sq(xc / w));
     // three threads, never alike: each swells, tightens and dies away on its own, so they read as torn light and not as a spring
     float wf = max(0.0019, 0.42 * px), plait = 0.0;
@@ -90,24 +93,34 @@ void main() {
       float r = 0.0175 * (1.0 + 0.7 * knot) * (0.25 + 1.1 * n);
       plait += exp(-sq((xc - r * sin(ph)) / wf)) * (0.30 + 0.70 * (0.5 + 0.5 * cos(ph))) * smoothstep(0.22, 0.72, m) * 1.7;
     }
-    plait *= fine;
+    plait *= fine * (1.0 - vCord) * (1.0 - 0.7 * slim);
     float edge = max(0.0, 1.0 - sq(x / hw)), ax = abs(xc);
-    float n1 = max(0.013, 0.6 * px), n2 = max(0.034, 1.1 * px);
-    float sheath = (exp(-ax / n1) * mix(0.80, 0.42, fine) * sqrt(0.013 / n1) + exp(-ax / n2) * 0.24 * (0.034 / n2) * (1.0 + knot)) * edge;      // close by, where the plait can be seen, the glow makes room for it
+    float n1 = max(0.011, 0.6 * px), n2 = max(0.024, 1.1 * px);
+    float sheath = (exp(-ax / n1) * mix(0.80, 0.42, fine) * sqrt(0.011 / n1) + exp(-ax / n2) * 0.22 * (0.024 / n2) * (1.0 + knot)) * edge * (1.0 - 0.7 * slim);      // close by, where the plait can be seen, the glow makes room for it
     sheath *= smoothstep(-0.04, 0.05, behind) * mix(0.25, 1.0, face);
     // ---- light on the stone right behind it
     float spill = 0.0;
     if (behind < 0.3) {
       vec2 g = vec2(dFdx(behind), dFdy(behind)) / px;                  // relief: slopes facing the strand catch more
       float across = length(vec2(dFdx(x), dFdy(x))) > 1e-7 ? dot(g, normalize(vec2(dFdx(x), dFdy(x)))) : 0.0;
-      spill = exp(-sq(max(behind, 0.0) / 0.075)) * exp(-sq(x / 0.055)) * edge * clamp(1.0 - 1.1 * sign(x) * across, 0.15, 1.9);
+      spill = exp(-sq(max(behind, 0.0) / 0.075)) * exp(-sq(x / mix(0.05, 0.021, vCord))) * edge * clamp(1.0 - 1.1 * sign(x) * across, 0.15, 1.9);
     }
     // ---- a strand that lets go breaks up along its length
     float keep = 1.0;
     if (a < 0.995) { float n = noise2(vec2(s * 13.0 + seed * 31.0, 3.0)) * 0.7 + noise2(vec2(s * 41.0, seed * 7.0)) * 0.3; keep = smoothstep(1.0 - a - 0.12, 1.0 - a + 0.12, n * 0.86 + 0.07) * (0.35 + 0.65 * a); }
     float c = core * keep;
-    vec3 e = hot * c * thin * mix(0.55, 1.0, face) * (2.3 + 2.4 * knot + 0.9 * heat) + col * keep * (plait * (1.5 + 1.2 * knot + 0.8 * heat) + sheath * (1.0 + 1.1 * knot + 0.3 * heat) + spill * (0.34 + 0.5 * knot + 0.3 * heat));
+    vec3 e = hot * c * thin * mix(0.55, 1.0, face) * (2.3 + 2.4 * knot + 0.9 * heat) * (1.0 - 0.45 * slim) + col * keep * (plait * (1.5 + 1.2 * knot + 0.8 * heat) + sheath * (1.0 + 1.1 * knot + 0.3 * heat) + spill * (0.34 + 0.5 * knot + 0.3 * heat));
     float cover = clamp(c * 0.92 * mix(1.0, thin, 0.5), 0.0, 0.92);
+    if (vCord > 0.0) {
+      // ---- bound on the stone: a cord of two plies as thick as a finger, its light held close; the stone right beside it lies in shade, so turns that run side by side stay apart
+      float wb = max(0.0085 * (1.0 + 0.35 * knot + 0.25 * heat), 0.85 * px), q = ax / wb, body = 1.0 - smoothstep(0.75, 1.25, q);
+      float ply = 0.5 + 0.5 * sin(s * 150.0 + x / wb * 2.2 * sign(seed - 0.5 + 1e-3)), near = smoothstep(0.009, 0.0035, px);
+      vec3 cord = mix(col, hot, 0.55 * exp(-q * q * 2.5)) * body * (1.55 + 1.5 * knot + 1.1 * heat) * mix(1.0, 0.62 + 0.55 * ply, near) * mix(0.7, 1.0, face);
+      float halo = exp(-max(0.0, q - 1.0) * 1.5) * (1.0 - body) * edge * smoothstep(-0.04, 0.03, behind);
+      cord += col * (halo * (0.20 + 0.25 * knot + 0.35 * heat) + spill * (0.10 + 0.2 * knot + 0.3 * heat));
+      float shade = max(body * 0.95, 0.5 * exp(-sq((q - 1.7) / 0.8)) * smoothstep(0.2, 0.02, behind));
+      e = mix(e, cord * keep, vCord); cover = mix(cover, shade * keep, vCord);
+    }
     if (cover + max(e.r, max(e.g, e.b)) < 0.003) discard;
     fragColor = vec4(e, cover);
   } else if (vKind == 1) {
