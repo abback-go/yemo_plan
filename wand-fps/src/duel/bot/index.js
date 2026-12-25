@@ -10,7 +10,7 @@ import { rngFor } from '../../engine/rng.js';
 import { createMind } from './mind.js';
 import { watch, over, inventory } from './fight.js';
 
-export const SEED = 21;                        // the fight of the video
+export const SEED = 31;                        // the fight of the video
 
 export function createBot(ctx, duel) {
   const rng = rngFor('duel:bot');
